@@ -1,0 +1,171 @@
+# port-ev-fleet-scheduler
+
+**港区电动集卡任务派发与协同充电调度系统。** 它在同一个决策周期里安排“哪辆车做哪项任务”和“哪辆车何时在哪个充电位补电”，在电量不低于安全余量的前提下，减少任务逾期、充电排队和单位任务能耗。
+
+问题规模是一个码头的单个班次：10 辆电动集卡、3 个充电位、40 项运输任务、8 小时。自带的 30 个合成场景上，先到先服务的固定基线准时率为 80.00%，压力场景只有 49.00%；本系统要在同一批场景上验证更好的派单与充电策略。
+
+面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
+
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链和前端页面外壳；调度内核、算法、API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+
+## 功能特性
+
+| 能力                | 说明                                                     | 状态   |
+| ------------------- | -------------------------------------------------------- | ------ |
+| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成            | 可用   |
+| 前端页面            | React 19 页面外壳                                        | 占位页 |
+| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束       | 未交付 |
+| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO       | 未交付 |
+| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值 | 未交付 |
+| 决策可解释          | 每次派单给出选择理由和被排除的候选                       | 未交付 |
+| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同       | 未交付 |
+| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻           | 未交付 |
+| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据   | 未交付 |
+
+## 快速开始
+
+### 前置条件
+
+| 工具                                                                         | 版本    | 用途                                       |
+| ---------------------------------------------------------------------------- | ------- | ------------------------------------------ |
+| [uv](https://docs.astral.sh/uv/)                                             | 0.11.7  | 下载 Python 3.12 并安装 Python 依赖        |
+| [pnpm](https://pnpm.io/)                                                     | 11.13.0 | 安装前端依赖、运行前端脚本                 |
+| [Node.js](https://nodejs.org/)                                               | 26.15.0 | 由 `.nvmrc` 固定                           |
+| [fnm](https://github.com/Schniz/fnm) 或 [nvm](https://github.com/nvm-sh/nvm) | 任意    | 把 Node 切到上面固定的版本；已激活时可省略 |
+| Git                                                                          | 任意    | 获取代码、安装提交钩子                     |
+
+Python 不需要预先安装。Windows 上请用 Git Bash 执行下面的命令。
+
+### 安装
+
+```bash
+git clone https://github.com/babybitter/port-ev-fleet-scheduler.git
+cd port-ev-fleet-scheduler
+bash infra/scripts/bootstrap.sh
+```
+
+预期输出的末尾：
+
+```
+[bootstrap] node 26.15.0 via fnm
+[bootstrap] uv 0.11.7
+[bootstrap] pnpm 11.13.0
+[bootstrap] python 3.12.13
+[bootstrap] frontend dependencies installed
+[bootstrap] git hooks installed
+[bootstrap] done. Common commands: ...
+```
+
+第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch。
+
+## 最小可用示例
+
+当前能独立运行的是环境自检和前端页面。
+
+**1. 运行测试，确认依赖完整：**
+
+```bash
+uv run pytest
+```
+
+```
+============================= 13 passed in 0.81s =============================
+```
+
+**2. 启动前端开发服务器：**
+
+```bash
+pnpm dev
+```
+
+```
+  VITE v8.4.2  ready in 238 ms
+
+  ➜  Local:   http://localhost:5173/
+```
+
+用浏览器打开 <http://localhost:5173>，页面上是系统标题和一行“应用外壳搭建中。”。按 `Ctrl+C` 停止。
+
+加载场景、运行调度策略并输出 KPI 的示例，会在仿真内核和评估命令交付后补充到本节。
+
+## 配置说明
+
+| 项                                      | 位置                               | 默认值                  | 说明                                                |
+| --------------------------------------- | ---------------------------------- | ----------------------- | --------------------------------------------------- |
+| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000` | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标            |
+| Node 版本                               | `.nvmrc`                           | `26.15.0`               | 首次安装时校验，见常见问题                          |
+| Python 版本                             | `.python-version`                  | `3.12`                  | uv 据此下载解释器                                   |
+| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`               |                                                     |
+| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置           | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘 |
+| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置          | fnm 不在 `PATH` 上时，引导脚本到这里查找            |
+
+常用命令：
+
+| 命令                                       | 作用                       |
+| ------------------------------------------ | -------------------------- |
+| `uv run pytest`                            | 运行测试                   |
+| `uv run ruff check .`                      | Python 静态检查            |
+| `uv run ruff format .`                     | Python 格式化              |
+| `uv run pyright`                           | Python 类型检查            |
+| `pnpm dev`                                 | 前端开发服务器             |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test` | ESLint、类型检查、单元测试 |
+| `pnpm build`                               | 前端生产构建               |
+| `pnpm format`、`pnpm format:check`         | Prettier 格式化与检查      |
+
+## 项目结构
+
+| 目录                 | 内容                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `apps/`              | 可执行入口：`api`、`worker`、`train`、`batch-eval`                                    |
+| `libs/`              | 库：`domain`、`sim`、`dispatch`、`charging`、`rl`、`eval`、`persistence`、`contracts` |
+| `web/`               | React 前端                                                                            |
+| `infra/`             | 脚本：`bootstrap.sh`、提交钩子用到的脚本                                              |
+| `tests/`             | 跨模块的端到端与契约测试                                                              |
+| `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                      |
+| `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                 |
+
+`apps/` 与 `libs/` 下的各个包目前只包含依赖清单和入口模块。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+
+## 常见问题
+
+**`pnpm install` 提示 `Node 26.15.0 is required (see .nvmrc)`**
+当前终端的 Node 不是固定版本。安装 fnm 或 nvm 后重新运行 `bash infra/scripts/bootstrap.sh`，它会自动切换。这个校验只在首次安装时执行。
+
+**Windows 上提示找不到 `bash`**
+引导脚本需要 Bash，请用 Git Bash 执行。
+
+**提交时提示 `prettier reformatted N file(s)` 或 `files were modified by this hook`**
+提交钩子自动格式化了文件，并中止了这次提交。检查改动，重新 `git add` 这些文件后再提交。
+
+**提交时提示 `The frontend toolchain is not installed`**
+运行 `bash infra/scripts/bootstrap.sh`。
+
+## 贡献方式
+
+1. 运行 `bash infra/scripts/bootstrap.sh` 完成本地准备，它会安装提交钩子。
+2. 提交前执行与持续集成相同的检查，全部通过后再提交：
+
+   ```bash
+   uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest
+   pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+   ```
+
+3. 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)，用英文书写。
+4. 方案文档没有写明、或与实际情况冲突的技术选择，记入 [`docs/adr/`](docs/adr/README.md)。
+5. 报告问题时附上复现步骤、预期行为和实际行为。
+
+## 许可证
+
+仓库目前没有附带许可证文件。在添加之前，代码默认保留全部权利，请勿未经授权使用或分发。
+
+## 相关文档
+
+- [技术架构设计](docs/全新系统搭建方案-1-技术架构设计.md)
+- [核心模块构建方案](docs/全新系统搭建方案-2-核心模块构建方案.md)
+- [数据库与数据流设计](docs/全新系统搭建方案-3-数据库与数据流设计.md)
+- [开发路线图](docs/全新系统搭建方案-4-开发路线图.md)
+- [调研与基线](docs/调研与基线.md)：规则口径、数据字典与验收目标
+
+## 致谢
+
+设计参考了四个开源项目：[port-logic](https://github.com/maebied23/port-logic)（后端骨架）、[PortDB](https://github.com/JFrusher/PortDB)（实时推送与三维）、[MutiRLScheduler](https://github.com/shu3777/MutiRLScheduler)（策略接口与强化学习）、[Opti-VGI](https://github.com/argonne-vci/Opti-VGI)（充电优化分层）。

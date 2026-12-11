@@ -1,0 +1,106 @@
+[project]
+name = "port-ev-fleet-scheduler"
+version = "0.1.0"
+description = "Task dispatch and coordinated charging scheduling for a fleet of electric terminal trucks"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Every workspace member is listed so that `uv sync` at the root installs the
+# whole system in one go and `uv run` can import any package from here.
+dependencies = [
+    "portev-api",
+    "portev-batch-eval",
+    "portev-charging",
+    "portev-contracts",
+    "portev-dispatch",
+    "portev-domain",
+    "portev-eval",
+    "portev-persistence",
+    "portev-rl",
+    "portev-sim",
+    "portev-train",
+    "portev-worker",
+]
+
+[dependency-groups]
+dev = [
+    "coverage[toml]>=7.18",
+    "hypothesis>=6.173",
+    "pre-commit>=4.7",
+    "pyright>=1.1.414",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "ruff>=0.17.7",
+]
+
+[tool.uv]
+# The root is a workspace container, not an installable package.
+package = false
+
+[tool.uv.workspace]
+members = ["apps/*", "libs/*"]
+
+[tool.uv.sources]
+portev-api = { workspace = true }
+portev-batch-eval = { workspace = true }
+portev-charging = { workspace = true }
+portev-contracts = { workspace = true }
+portev-dispatch = { workspace = true }
+portev-domain = { workspace = true }
+portev-eval = { workspace = true }
+portev-persistence = { workspace = true }
+portev-rl = { workspace = true }
+portev-sim = { workspace = true }
+portev-train = { workspace = true }
+portev-worker = { workspace = true }
+
+# PyPI's Linux wheels of torch bundle CUDA. This index serves CPU-only wheels on
+# every platform; only portev-rl opts in, through an explicit source.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# The design documents are reference material, not source. Ruff also formats
+# Python code blocks inside Markdown, which would silently rewrite them.
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "SIM", # flake8-simplify
+    "C4",  # flake8-comprehensions
+    "PIE", # flake8-pie
+    "RET", # flake8-return
+    "PGH", # pygrep-hooks
+    "RUF", # ruff-specific rules
+]
+
+[tool.pyright]
+include = ["apps", "libs", "tests"]
+pythonVersion = "3.12"
+# Stubs are resolved for all platforms so that Windows and Linux CI agree.
+pythonPlatform = "All"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+# The simulation kernel and the domain model are the parts that must stay pure,
+# so they are held to stricter analysis than the rest: no inferred `Any` leaking
+# out of untyped calls, and no silent weakening of overrides.
+executionEnvironments = [
+  { root = "libs/domain/src", reportUnknownMemberType = "error", reportUnknownArgumentType = "error", reportUnknownVariableType = "error", reportUnknownParameterType = "error", reportUnknownLambdaType = "error", reportIncompatibleMethodOverride = "error", reportIncompatibleVariableOverride = "error", reportOverlappingOverload = "error", reportPropertyTypeMismatch = "error", reportUntypedFunctionDecorator = "error", reportUntypedClassDecorator = "error", reportUntypedBaseClass = "error", reportInvalidTypeForm = "error" },
+  { root = "libs/sim/src", reportUnknownMemberType = "error", reportUnknownArgumentType = "error", reportUnknownVariableType = "error", reportUnknownParameterType = "error", reportUnknownLambdaType = "error", reportIncompatibleMethodOverride = "error", reportIncompatibleVariableOverride = "error", reportOverlappingOverload = "error", reportPropertyTypeMismatch = "error", reportUntypedFunctionDecorator = "error", reportUntypedClassDecorator = "error", reportUntypedBaseClass = "error", reportInvalidTypeForm = "error" },
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "libs", "apps"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+filterwarnings = ["error"]

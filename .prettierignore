@@ -1,0 +1,6 @@
+# Lockfiles are owned by uv and pnpm.
+pnpm-lock.yaml
+uv.lock
+
+# Types written by the contract generator. Regenerate them instead of editing.
+web/src/shared/api/generated/

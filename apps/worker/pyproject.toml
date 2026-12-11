@@ -1,0 +1,17 @@
+[project]
+name = "portev-worker"
+version = "0.1.0"
+description = "Simulation worker process: advances runs to decision points over a JSON-lines protocol."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "portev-charging",
+    "portev-dispatch",
+    "portev-sim",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/portev"]

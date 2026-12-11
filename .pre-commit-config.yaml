@@ -1,0 +1,51 @@
+# Runs on staged files when committing. Install once per checkout with
+# `uv run pre-commit install`; infra/scripts/bootstrap.sh does this for you.
+#
+# Python hooks come from pinned upstream releases. Node hooks come from the
+# pnpm workspace, so they always match the versions in web/package.json.
+#
+# docs/ holds frozen reference documents and the dataset. Only docs/adr/ is
+# maintained here, so hooks that rewrite files stay out of the rest of docs/.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=512]
+      - id: check-case-conflict
+      - id: check-illegal-windows-names
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: ^docs/(?!adr/)
+      - id: end-of-file-fixer
+        exclude: ^docs/(?!adr/)
+      - id: trailing-whitespace
+        exclude: ^docs/(?!adr/)
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: python infra/scripts/precommit_web.py format
+        language: python
+        pass_filenames: false
+        files: \.(js|jsx|ts|tsx|css|json|jsonc|html|md|ya?ml)$
+
+      - id: eslint
+        name: eslint
+        entry: python infra/scripts/precommit_web.py lint
+        language: python
+        pass_filenames: false
+        files: ^web/.*\.(js|jsx|ts|tsx)$
+        exclude: ^web/src/shared/api/generated/

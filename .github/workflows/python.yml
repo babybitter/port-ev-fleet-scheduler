@@ -1,0 +1,56 @@
+name: python
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: lint and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pyright
+
+  test:
+    name: tests against PostgreSQL 17
+    runs-on: ubuntu-latest
+    # Same minor version as infra/compose.yaml, so that constraint behaviour is identical.
+    services:
+      postgres:
+        image: postgres:17.12-bookworm
+        env:
+          POSTGRES_USER: portev
+          POSTGRES_PASSWORD: ci-only-disposable
+          POSTGRES_DB: portev_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U portev -d portev_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      PORTEV_TEST_DATABASE_URL: postgresql://portev:ci-only-disposable@127.0.0.1:5432/portev_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest

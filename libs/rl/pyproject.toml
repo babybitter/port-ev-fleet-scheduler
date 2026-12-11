@@ -1,0 +1,23 @@
+[project]
+name = "portev-rl"
+version = "0.1.0"
+description = "Gymnasium environment adapter around the simulation kernel, and MAPPO training and inference."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gymnasium>=1.4",
+    "numpy>=2.5",
+    "portev-dispatch",
+    "portev-sim",
+    "torch>=2.15",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/portev"]
+
+# CPU-only torch wheels on every platform; see [[tool.uv.index]] in the root pyproject.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]

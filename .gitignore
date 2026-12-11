@@ -1,0 +1,45 @@
+# Python: virtual environment, bytecode, tool caches and packaging metadata
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.pyright_cache/
+.hypothesis/
+
+# Build output: Vite bundles and Python distributions
+dist/
+build/
+
+# Test and coverage reports. pytest-cov writes at the repository root,
+# vitest and Playwright write under web/.
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+web/coverage/
+playwright-report/
+test-results/
+
+# Node dependencies
+node_modules/
+
+# Local configuration and secrets. The variables are documented in .env.example.
+.env
+.env.*
+!.env.example
+
+# Editor workspaces, backup and swap files
+.idea/
+.vscode/
+*.sw[a-z]
+*~
+
+# Files dropped by operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log

@@ -1,0 +1,27 @@
+{
+  "name": "port-ev-fleet-scheduler",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Task dispatch and coordinated charging scheduling for a fleet of electric terminal trucks",
+  "type": "module",
+  "packageManager": "pnpm@11.13.0",
+  "engines": {
+    "node": ">=26.15.0 <27.0.0",
+    "pnpm": "11.13.0"
+  },
+  "scripts": {
+    "preinstall": "node infra/scripts/check-node.mjs",
+    "bootstrap": "bash infra/scripts/bootstrap.sh",
+    "dev": "pnpm --dir web dev",
+    "build": "pnpm --dir web build",
+    "lint": "pnpm --dir web lint",
+    "typecheck": "pnpm --dir web typecheck",
+    "test": "pnpm --dir web test",
+    "test:e2e": "pnpm --dir web test:e2e",
+    "format": "prettier --write --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr \"*.{json,yml,yaml,md}\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr \"*.{json,yml,yaml,md}\""
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}
