@@ -2,6 +2,7 @@
   "name": "port-ev-fleet-scheduler",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "Task dispatch and coordinated charging scheduling for a fleet of electric terminal trucks",
   "type": "module",
   "packageManager": "pnpm@11.13.0",

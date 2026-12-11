@@ -1,6 +1,7 @@
 [project]
 name = "portev-batch-eval"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Batch evaluation CLI: scenarios x policies x seeds with paired comparison reports."
 requires-python = ">=3.12,<3.13"
 dependencies = [

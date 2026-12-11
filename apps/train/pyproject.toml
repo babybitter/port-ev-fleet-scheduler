@@ -1,6 +1,7 @@
 [project]
 name = "portev-train"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Offline training entry point for the MAPPO policy."
 requires-python = ">=3.12,<3.13"
 dependencies = ["portev-rl"]

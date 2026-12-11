@@ -1,6 +1,7 @@
 [project]
 name = "portev-domain"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Domain kernel: entities, units, invariants and the energy model. Pure Python, no I/O."
 requires-python = ">=3.12,<3.13"
 dependencies = []

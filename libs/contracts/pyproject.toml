@@ -1,6 +1,7 @@
 [project]
 name = "portev-contracts"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Versioned cross-boundary data models, generated from the JSON Schema under contracts/."
 requires-python = ">=3.12,<3.13"
 dependencies = ["pydantic>=2.14"]

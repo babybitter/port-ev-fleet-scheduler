@@ -1,6 +1,7 @@
 [project]
 name = "portev-dispatch"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Dispatcher protocol and the policy ladder: FCFS baseline, rolling heuristic, joint, CP-SAT, RL."
 requires-python = ">=3.12,<3.13"
 dependencies = ["portev-domain", "portev-sim"]

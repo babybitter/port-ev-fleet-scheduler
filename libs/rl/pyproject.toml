@@ -1,6 +1,7 @@
 [project]
 name = "portev-rl"
 version = "0.1.0"
+license = "Apache-2.0"
 description = "Gymnasium environment adapter around the simulation kernel, and MAPPO training and inference."
 requires-python = ">=3.12,<3.13"
 dependencies = [
