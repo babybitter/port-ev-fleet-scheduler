@@ -10,6 +10,7 @@
 | [0004](0004-local-working-directories-stay-out-of-shared-ignore-files.md) | 本机私有目录不写入公开的忽略规则 | 已采纳 |
 | [0005](0005-license-the-project-under-apache-2.0.md)                      | 许可证采用 Apache-2.0            | 已采纳 |
 | [0006](0006-port-reference-code-as-planned.md)                            | 参考项目的代码按方案移植         | 已采纳 |
+| [0007](0007-container-stack-decisions.md)                                 | 容器栈的取舍                     | 已采纳 |
 
 约定：
 

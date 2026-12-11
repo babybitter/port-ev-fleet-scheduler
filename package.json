@@ -13,6 +13,10 @@
   "scripts": {
     "preinstall": "node infra/scripts/check-node.mjs",
     "bootstrap": "bash infra/scripts/bootstrap.sh",
+    "stack:up": "bash infra/scripts/up.sh",
+    "stack:down": "bash infra/scripts/down.sh",
+    "stack:logs": "bash infra/scripts/logs.sh",
+    "stack:smoke": "bash infra/scripts/smoke.sh",
     "dev": "pnpm --dir web dev",
     "build": "pnpm --dir web build",
     "lint": "pnpm --dir web lint",

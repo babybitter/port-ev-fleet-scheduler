@@ -54,3 +54,20 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run pytest
+
+  stack:
+    name: container stack serves page, API and WebSocket
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: bash infra/scripts/up.sh
+      - run: uv run pytest tests/test_stack_smoke.py -v
+        env:
+          PORTEV_STACK_URL: http://127.0.0.1:8080
+      - name: stack logs
+        if: failure()
+        run: docker compose --file infra/compose.yaml logs --no-color

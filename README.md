@@ -6,21 +6,23 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链和前端页面外壳；调度内核、算法、API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
-| 能力                | 说明                                                     | 状态   |
-| ------------------- | -------------------------------------------------------- | ------ |
-| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成            | 可用   |
-| 前端页面            | React 19 页面外壳                                        | 占位页 |
-| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束       | 未交付 |
-| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO       | 未交付 |
-| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值 | 未交付 |
-| 决策可解释          | 每次派单给出选择理由和被排除的候选                       | 未交付 |
-| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同       | 未交付 |
-| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻           | 未交付 |
-| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据   | 未交付 |
+| 能力                | 说明                                                        | 状态   |
+| ------------------- | ----------------------------------------------------------- | ------ |
+| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成               | 可用   |
+| 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理 | 可用   |
+| API 健康检查        | 存活与就绪端点                                              | 可用   |
+| 前端页面            | React 19 页面外壳                                           | 占位页 |
+| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束          | 未交付 |
+| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO          | 未交付 |
+| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值    | 未交付 |
+| 决策可解释          | 每次派单给出选择理由和被排除的候选                          | 未交付 |
+| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同          | 未交付 |
+| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻              | 未交付 |
+| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据      | 未交付 |
 
 ## 快速开始
 
@@ -33,6 +35,7 @@
 | [Node.js](https://nodejs.org/)                                               | 26.15.0 | 由 `.nvmrc` 固定                           |
 | [fnm](https://github.com/Schniz/fnm) 或 [nvm](https://github.com/nvm-sh/nvm) | 任意    | 把 Node 切到上面固定的版本；已激活时可省略 |
 | Git                                                                          | 任意    | 获取代码、安装提交钩子                     |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/)            | 29.7    | 运行 PostgreSQL 17 与容器栈                |
 
 Python 不需要预先安装。Windows 上请用 Git Bash 执行下面的命令。
 
@@ -58,9 +61,28 @@ bash infra/scripts/bootstrap.sh
 
 第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch。
 
+### 启动容器栈
+
+```bash
+bash infra/scripts/up.sh
+```
+
+预期输出的末尾：
+
+```
+[up] the stack is healthy
+[up] page        http://127.0.0.1:8080
+[up] API health  http://127.0.0.1:8080/api/health
+[up] check       bash infra/scripts/smoke.sh
+[up] logs        bash infra/scripts/logs.sh
+[up] stop        bash infra/scripts/down.sh
+```
+
+首次运行会构建三个镜像，需要几分钟，之后只重建有改动的部分。`bash infra/scripts/down.sh` 停止并移除容器，默认保留数据库的数据卷。
+
 ## 最小可用示例
 
-当前能独立运行的是环境自检和前端页面。
+当前能独立运行的是环境自检、前端页面和容器栈。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -69,8 +91,10 @@ uv run pytest
 ```
 
 ```
-============================= 13 passed in 0.81s =============================
+======================== 20 passed, 8 skipped in 1.23s ========================
 ```
+
+跳过的 8 项是容器栈的冒烟测试，需要先启动容器栈（见第 3 步）。
 
 **2. 启动前端开发服务器：**
 
@@ -86,6 +110,18 @@ pnpm dev
 
 用浏览器打开 <http://localhost:5173>，页面上是系统标题和一行“应用外壳搭建中。”。按 `Ctrl+C` 停止。
 
+**3. 启动容器栈并自检：**
+
+```bash
+bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
+```
+
+```
+============================== 8 passed in 0.64s ==============================
+```
+
+这 8 项检查都经 nginx 访问：页面、`/api/health`、`/api/ready`，以及 WebSocket 握手。浏览器打开 <http://127.0.0.1:8080> 看到的是同一个页面；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`。
+
 加载场景、运行调度策略并输出 KPI 的示例，会在仿真内核和评估命令交付后补充到本节。
 
 ## 配置说明
@@ -99,6 +135,16 @@ pnpm dev
 | `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置           | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘 |
 | `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置          | fnm 不在 `PATH` 上时，引导脚本到这里查找            |
 
+容器栈的设置写在仓库根目录的 `.env` 里，模板是 [`.env.example`](.env.example)：
+
+| 变量                                                     | 默认值                        | 说明                           |
+| -------------------------------------------------------- | ----------------------------- | ------------------------------ |
+| `PORTEV_HTTP_PORT`                                       | `8080`                        | 页面、`/api`、`/ws` 的宿主端口 |
+| `PORTEV_DB_PORT`                                         | `5432`                        | PostgreSQL 的宿主端口          |
+| `PORTEV_DB_NAME`、`PORTEV_DB_USER`、`PORTEV_DB_PASSWORD` | `portev`                      | 开发数据库的库名与凭据         |
+| `PORTEV_PYPI_INDEX_URL`                                  | `https://pypi.org/simple`     | 构建 API 镜像用的包索引        |
+| `PORTEV_NPM_REGISTRY`                                    | `https://registry.npmjs.org/` | 构建前端镜像用的 npm 源        |
+
 常用命令：
 
 | 命令                                       | 作用                       |
@@ -111,20 +157,24 @@ pnpm dev
 | `pnpm lint`、`pnpm typecheck`、`pnpm test` | ESLint、类型检查、单元测试 |
 | `pnpm build`                               | 前端生产构建               |
 | `pnpm format`、`pnpm format:check`         | Prettier 格式化与检查      |
+| `pnpm stack:up`                            | 构建镜像并启动容器栈       |
+| `pnpm stack:smoke`                         | 容器栈端到端自检           |
+| `pnpm stack:logs`                          | 跟随容器栈日志             |
+| `pnpm stack:down`                          | 停止并移除容器             |
 
 ## 项目结构
 
-| 目录                 | 内容                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| `apps/`              | 可执行入口：`api`、`worker`、`train`、`batch-eval`                                    |
-| `libs/`              | 库：`domain`、`sim`、`dispatch`、`charging`、`rl`、`eval`、`persistence`、`contracts` |
-| `web/`               | React 前端                                                                            |
-| `infra/`             | 脚本：`bootstrap.sh`、提交钩子用到的脚本                                              |
-| `tests/`             | 跨模块的端到端与契约测试                                                              |
-| `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                      |
-| `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                 |
+| 目录                 | 内容                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `apps/`              | 可执行入口：`api`、`worker`、`train`、`batch-eval`                                                       |
+| `libs/`              | 库：`domain`、`sim`、`dispatch`、`charging`、`rl`、`eval`、`persistence`、`contracts`                    |
+| `web/`               | React 前端                                                                                               |
+| `infra/`             | 容器栈：`compose.yaml`、`docker/` 三个 Dockerfile、`nginx/` 代理配置、`postgres/` 初始化脚本、`scripts/` |
+| `tests/`             | 跨模块的端到端与契约测试                                                                                 |
+| `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
+| `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前只包含依赖清单和入口模块。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -139,6 +189,15 @@ pnpm dev
 
 **提交时提示 `The frontend toolchain is not installed`**
 运行 `bash infra/scripts/bootstrap.sh`。
+
+**`docker compose build` 报 `x-docker-expose-session-sharedkey ... non-printable ASCII characters`**
+仓库所在目录的名称含有中文等非 ASCII 字符，Compose 自带的构建器在这种路径下不可用。改用 `bash infra/scripts/up.sh`，它逐个构建镜像，不受目录名影响。
+
+**启动容器栈时提示端口被占用**
+在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
+
+**`uv run pytest` 里有 8 项显示 skipped**
+这些是容器栈的冒烟测试，需要栈处于运行状态：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
 
 ## 贡献方式
 

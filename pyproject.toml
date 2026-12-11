@@ -26,6 +26,7 @@ dependencies = [
 dev = [
     "coverage[toml]>=7.18",
     "hypothesis>=6.173",
+    "httpx2>=2.18",
     "pre-commit>=4.7",
     "pyright>=1.1.414",
     "pytest>=9.2",
@@ -84,6 +85,10 @@ select = [
     "RUF", # ruff-specific rules
 ]
 
+[tool.ruff.lint.isort]
+# Workspace members live under apps/*/src and libs/*/src, which Ruff cannot infer.
+known-first-party = ["portev"]
+
 [tool.pyright]
 include = ["apps", "libs", "tests"]
 pythonVersion = "3.12"
@@ -102,6 +107,6 @@ executionEnvironments = [
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs", "apps"]
 python_files = ["test_*.py"]
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 xfail_strict = true
 filterwarnings = ["error"]

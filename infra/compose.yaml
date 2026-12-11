@@ -1,0 +1,82 @@
+# Local stack: PostgreSQL 17, the API and nginx.
+#
+#   bash infra/scripts/up.sh       build if needed, start, wait until healthy
+#   bash infra/scripts/smoke.sh    check page, API and WebSocket through nginx
+#   bash infra/scripts/down.sh     stop and remove the containers
+#
+# Every setting can be overridden in a .env file next to this repository's root;
+# see .env.example. The project name is fixed because the name of the directory that
+# holds the checkout is not a valid project name on every machine.
+name: port-ev-fleet-scheduler
+
+services:
+  db:
+    image: port-ev-fleet-scheduler-db
+    build:
+      context: .
+      dockerfile: docker/db.Dockerfile
+    environment:
+      POSTGRES_USER: ${PORTEV_DB_USER:-portev}
+      POSTGRES_PASSWORD: ${PORTEV_DB_PASSWORD:-portev}
+      POSTGRES_DB: ${PORTEV_DB_NAME:-portev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Bound to loopback: the database is reachable from this machine only.
+      - "127.0.0.1:${PORTEV_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: port-ev-fleet-scheduler-api
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+      args:
+        PYPI_INDEX_URL: ${PORTEV_PYPI_INDEX_URL:-https://pypi.org/simple}
+    environment:
+      PORTEV_DATABASE_URL: postgresql+psycopg://${PORTEV_DB_USER:-portev}:${PORTEV_DB_PASSWORD:-portev}@db:5432/${PORTEV_DB_NAME:-portev}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Not published: the API is reached through nginx. During development it runs on
+    # the host with `uv run uvicorn ... --reload` and the Vite dev server proxies to it.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  web:
+    image: port-ev-fleet-scheduler-web
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        NPM_REGISTRY: ${PORTEV_NPM_REGISTRY:-https://registry.npmjs.org/}
+    environment:
+      API_UPSTREAM: api:8000
+    ports:
+      - "127.0.0.1:${PORTEV_HTTP_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    # Goes through nginx and the API, so a healthy result proves the proxy path too.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/health || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
