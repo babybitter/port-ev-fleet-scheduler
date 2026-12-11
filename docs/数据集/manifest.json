@@ -1,0 +1,32 @@
+{
+  "generator_version": "1.0.0",
+  "root_seed": 20261210,
+  "scenario_seed_rule": "root_seed + zero_based_scenario_index",
+  "scenario_count": 30,
+  "load_regime_counts": {
+    "normal": 10,
+    "peak": 10,
+    "stress": 10
+  },
+  "shift_length_min": 480,
+  "vehicle_count_per_scenario": 10,
+  "charger_count_per_scenario": 3,
+  "task_count_per_scenario": 40,
+  "time_range": "relative minutes 0 through 480; no real calendar timestamps",
+  "row_counts_excluding_headers": {
+    "scenarios.csv": 30,
+    "nodes.csv": 360,
+    "network_edges.csv": 510,
+    "travel_matrix.csv": 4320,
+    "tasks.csv": 1200,
+    "vehicles.csv": 300,
+    "chargers.csv": 90,
+    "scenario_events.csv": 120,
+    "data_quality_cases.csv": 480,
+    "baseline_task_results.csv": 1200,
+    "baseline_summary.csv": 30
+  },
+  "limitations": [
+    "All rows are real"
+  ]
+}

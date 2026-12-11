@@ -1,0 +1,481 @@
+﻿scenario_id,case_id,fault_type,entity_type,entity_id,field_name,injected_value,expected_handling,severity
+S001,S001-Q101,missing_soc,vehicle,S001-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S001,S001-Q102,missing_soc,vehicle,S001-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S001,S001-Q103,missing_soc,vehicle,S001-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S001,S001-Q104,missing_soc,vehicle,S001-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S001,S001-Q201,soc_outlier,vehicle,S001-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S001,S001-Q202,soc_outlier,vehicle,S001-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S001,S001-Q203,soc_outlier,vehicle,S001-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S001,S001-Q204,soc_outlier,vehicle,S001-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S001,S001-Q301,stale_charger_status,charger,S001-C02,status_timestamp_min,13.4,mark status stale and prevent unsafe reservation,high
+S001,S001-Q302,stale_charger_status,charger,S001-C03,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S001,S001-Q303,stale_charger_status,charger,S001-C02,status_timestamp_min,12.9,mark status stale and prevent unsafe reservation,high
+S001,S001-Q304,stale_charger_status,charger,S001-C01,status_timestamp_min,11.8,mark status stale and prevent unsafe reservation,high
+S001,S001-Q401,duplicate_task,task,S001-T038,task_id,S001-T038,deduplicate by stable task_id and log the rejected row,medium
+S001,S001-Q402,duplicate_task,task,S001-T017,task_id,S001-T017,deduplicate by stable task_id and log the rejected row,medium
+S001,S001-Q403,duplicate_task,task,S001-T025,task_id,S001-T025,deduplicate by stable task_id and log the rejected row,medium
+S001,S001-Q404,duplicate_task,task,S001-T017,task_id,S001-T017,deduplicate by stable task_id and log the rejected row,medium
+S002,S002-Q101,missing_soc,vehicle,S002-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S002,S002-Q102,missing_soc,vehicle,S002-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S002,S002-Q103,missing_soc,vehicle,S002-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S002,S002-Q104,missing_soc,vehicle,S002-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S002,S002-Q201,soc_outlier,vehicle,S002-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S002,S002-Q202,soc_outlier,vehicle,S002-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S002,S002-Q203,soc_outlier,vehicle,S002-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S002,S002-Q204,soc_outlier,vehicle,S002-V06,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S002,S002-Q301,stale_charger_status,charger,S002-C03,status_timestamp_min,12.7,mark status stale and prevent unsafe reservation,high
+S002,S002-Q302,stale_charger_status,charger,S002-C02,status_timestamp_min,8.2,mark status stale and prevent unsafe reservation,high
+S002,S002-Q303,stale_charger_status,charger,S002-C03,status_timestamp_min,14.0,mark status stale and prevent unsafe reservation,high
+S002,S002-Q304,stale_charger_status,charger,S002-C01,status_timestamp_min,13.5,mark status stale and prevent unsafe reservation,high
+S002,S002-Q401,duplicate_task,task,S002-T015,task_id,S002-T015,deduplicate by stable task_id and log the rejected row,medium
+S002,S002-Q402,duplicate_task,task,S002-T025,task_id,S002-T025,deduplicate by stable task_id and log the rejected row,medium
+S002,S002-Q403,duplicate_task,task,S002-T017,task_id,S002-T017,deduplicate by stable task_id and log the rejected row,medium
+S002,S002-Q404,duplicate_task,task,S002-T004,task_id,S002-T004,deduplicate by stable task_id and log the rejected row,medium
+S003,S003-Q101,missing_soc,vehicle,S003-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S003,S003-Q102,missing_soc,vehicle,S003-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S003,S003-Q103,missing_soc,vehicle,S003-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S003,S003-Q104,missing_soc,vehicle,S003-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S003,S003-Q201,soc_outlier,vehicle,S003-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S003,S003-Q202,soc_outlier,vehicle,S003-V05,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S003,S003-Q203,soc_outlier,vehicle,S003-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S003,S003-Q204,soc_outlier,vehicle,S003-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S003,S003-Q301,stale_charger_status,charger,S003-C03,status_timestamp_min,6.8,mark status stale and prevent unsafe reservation,high
+S003,S003-Q302,stale_charger_status,charger,S003-C02,status_timestamp_min,12.3,mark status stale and prevent unsafe reservation,high
+S003,S003-Q303,stale_charger_status,charger,S003-C03,status_timestamp_min,6.2,mark status stale and prevent unsafe reservation,high
+S003,S003-Q304,stale_charger_status,charger,S003-C01,status_timestamp_min,14.6,mark status stale and prevent unsafe reservation,high
+S003,S003-Q401,duplicate_task,task,S003-T025,task_id,S003-T025,deduplicate by stable task_id and log the rejected row,medium
+S003,S003-Q402,duplicate_task,task,S003-T040,task_id,S003-T040,deduplicate by stable task_id and log the rejected row,medium
+S003,S003-Q403,duplicate_task,task,S003-T018,task_id,S003-T018,deduplicate by stable task_id and log the rejected row,medium
+S003,S003-Q404,duplicate_task,task,S003-T012,task_id,S003-T012,deduplicate by stable task_id and log the rejected row,medium
+S004,S004-Q101,missing_soc,vehicle,S004-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S004,S004-Q102,missing_soc,vehicle,S004-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S004,S004-Q103,missing_soc,vehicle,S004-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S004,S004-Q104,missing_soc,vehicle,S004-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S004,S004-Q201,soc_outlier,vehicle,S004-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S004,S004-Q202,soc_outlier,vehicle,S004-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S004,S004-Q203,soc_outlier,vehicle,S004-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S004,S004-Q204,soc_outlier,vehicle,S004-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S004,S004-Q301,stale_charger_status,charger,S004-C02,status_timestamp_min,5.2,mark status stale and prevent unsafe reservation,high
+S004,S004-Q302,stale_charger_status,charger,S004-C03,status_timestamp_min,10.8,mark status stale and prevent unsafe reservation,high
+S004,S004-Q303,stale_charger_status,charger,S004-C02,status_timestamp_min,14.2,mark status stale and prevent unsafe reservation,high
+S004,S004-Q304,stale_charger_status,charger,S004-C01,status_timestamp_min,5.7,mark status stale and prevent unsafe reservation,high
+S004,S004-Q401,duplicate_task,task,S004-T031,task_id,S004-T031,deduplicate by stable task_id and log the rejected row,medium
+S004,S004-Q402,duplicate_task,task,S004-T001,task_id,S004-T001,deduplicate by stable task_id and log the rejected row,medium
+S004,S004-Q403,duplicate_task,task,S004-T004,task_id,S004-T004,deduplicate by stable task_id and log the rejected row,medium
+S004,S004-Q404,duplicate_task,task,S004-T016,task_id,S004-T016,deduplicate by stable task_id and log the rejected row,medium
+S005,S005-Q101,missing_soc,vehicle,S005-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S005,S005-Q102,missing_soc,vehicle,S005-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S005,S005-Q103,missing_soc,vehicle,S005-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S005,S005-Q104,missing_soc,vehicle,S005-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S005,S005-Q201,soc_outlier,vehicle,S005-V08,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S005,S005-Q202,soc_outlier,vehicle,S005-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S005,S005-Q203,soc_outlier,vehicle,S005-V10,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S005,S005-Q204,soc_outlier,vehicle,S005-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S005,S005-Q301,stale_charger_status,charger,S005-C03,status_timestamp_min,14.8,mark status stale and prevent unsafe reservation,high
+S005,S005-Q302,stale_charger_status,charger,S005-C01,status_timestamp_min,5.7,mark status stale and prevent unsafe reservation,high
+S005,S005-Q303,stale_charger_status,charger,S005-C02,status_timestamp_min,14.9,mark status stale and prevent unsafe reservation,high
+S005,S005-Q304,stale_charger_status,charger,S005-C02,status_timestamp_min,5.3,mark status stale and prevent unsafe reservation,high
+S005,S005-Q401,duplicate_task,task,S005-T026,task_id,S005-T026,deduplicate by stable task_id and log the rejected row,medium
+S005,S005-Q402,duplicate_task,task,S005-T017,task_id,S005-T017,deduplicate by stable task_id and log the rejected row,medium
+S005,S005-Q403,duplicate_task,task,S005-T024,task_id,S005-T024,deduplicate by stable task_id and log the rejected row,medium
+S005,S005-Q404,duplicate_task,task,S005-T037,task_id,S005-T037,deduplicate by stable task_id and log the rejected row,medium
+S006,S006-Q101,missing_soc,vehicle,S006-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S006,S006-Q102,missing_soc,vehicle,S006-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S006,S006-Q103,missing_soc,vehicle,S006-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S006,S006-Q104,missing_soc,vehicle,S006-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S006,S006-Q201,soc_outlier,vehicle,S006-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S006,S006-Q202,soc_outlier,vehicle,S006-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S006,S006-Q203,soc_outlier,vehicle,S006-V01,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S006,S006-Q204,soc_outlier,vehicle,S006-V05,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S006,S006-Q301,stale_charger_status,charger,S006-C03,status_timestamp_min,9.6,mark status stale and prevent unsafe reservation,high
+S006,S006-Q302,stale_charger_status,charger,S006-C02,status_timestamp_min,14.7,mark status stale and prevent unsafe reservation,high
+S006,S006-Q303,stale_charger_status,charger,S006-C01,status_timestamp_min,10.8,mark status stale and prevent unsafe reservation,high
+S006,S006-Q304,stale_charger_status,charger,S006-C01,status_timestamp_min,8.9,mark status stale and prevent unsafe reservation,high
+S006,S006-Q401,duplicate_task,task,S006-T037,task_id,S006-T037,deduplicate by stable task_id and log the rejected row,medium
+S006,S006-Q402,duplicate_task,task,S006-T022,task_id,S006-T022,deduplicate by stable task_id and log the rejected row,medium
+S006,S006-Q403,duplicate_task,task,S006-T038,task_id,S006-T038,deduplicate by stable task_id and log the rejected row,medium
+S006,S006-Q404,duplicate_task,task,S006-T017,task_id,S006-T017,deduplicate by stable task_id and log the rejected row,medium
+S007,S007-Q101,missing_soc,vehicle,S007-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S007,S007-Q102,missing_soc,vehicle,S007-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S007,S007-Q103,missing_soc,vehicle,S007-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S007,S007-Q104,missing_soc,vehicle,S007-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S007,S007-Q201,soc_outlier,vehicle,S007-V05,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S007,S007-Q202,soc_outlier,vehicle,S007-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S007,S007-Q203,soc_outlier,vehicle,S007-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S007,S007-Q204,soc_outlier,vehicle,S007-V06,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S007,S007-Q301,stale_charger_status,charger,S007-C02,status_timestamp_min,9.5,mark status stale and prevent unsafe reservation,high
+S007,S007-Q302,stale_charger_status,charger,S007-C01,status_timestamp_min,10.4,mark status stale and prevent unsafe reservation,high
+S007,S007-Q303,stale_charger_status,charger,S007-C01,status_timestamp_min,10.0,mark status stale and prevent unsafe reservation,high
+S007,S007-Q304,stale_charger_status,charger,S007-C01,status_timestamp_min,9.9,mark status stale and prevent unsafe reservation,high
+S007,S007-Q401,duplicate_task,task,S007-T012,task_id,S007-T012,deduplicate by stable task_id and log the rejected row,medium
+S007,S007-Q402,duplicate_task,task,S007-T023,task_id,S007-T023,deduplicate by stable task_id and log the rejected row,medium
+S007,S007-Q403,duplicate_task,task,S007-T035,task_id,S007-T035,deduplicate by stable task_id and log the rejected row,medium
+S007,S007-Q404,duplicate_task,task,S007-T018,task_id,S007-T018,deduplicate by stable task_id and log the rejected row,medium
+S008,S008-Q101,missing_soc,vehicle,S008-V05,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S008,S008-Q102,missing_soc,vehicle,S008-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S008,S008-Q103,missing_soc,vehicle,S008-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S008,S008-Q104,missing_soc,vehicle,S008-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S008,S008-Q201,soc_outlier,vehicle,S008-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S008,S008-Q202,soc_outlier,vehicle,S008-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S008,S008-Q203,soc_outlier,vehicle,S008-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S008,S008-Q204,soc_outlier,vehicle,S008-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S008,S008-Q301,stale_charger_status,charger,S008-C01,status_timestamp_min,7.6,mark status stale and prevent unsafe reservation,high
+S008,S008-Q302,stale_charger_status,charger,S008-C03,status_timestamp_min,12.4,mark status stale and prevent unsafe reservation,high
+S008,S008-Q303,stale_charger_status,charger,S008-C01,status_timestamp_min,9.8,mark status stale and prevent unsafe reservation,high
+S008,S008-Q304,stale_charger_status,charger,S008-C02,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S008,S008-Q401,duplicate_task,task,S008-T013,task_id,S008-T013,deduplicate by stable task_id and log the rejected row,medium
+S008,S008-Q402,duplicate_task,task,S008-T034,task_id,S008-T034,deduplicate by stable task_id and log the rejected row,medium
+S008,S008-Q403,duplicate_task,task,S008-T038,task_id,S008-T038,deduplicate by stable task_id and log the rejected row,medium
+S008,S008-Q404,duplicate_task,task,S008-T029,task_id,S008-T029,deduplicate by stable task_id and log the rejected row,medium
+S009,S009-Q101,missing_soc,vehicle,S009-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S009,S009-Q102,missing_soc,vehicle,S009-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S009,S009-Q103,missing_soc,vehicle,S009-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S009,S009-Q104,missing_soc,vehicle,S009-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S009,S009-Q201,soc_outlier,vehicle,S009-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S009,S009-Q202,soc_outlier,vehicle,S009-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S009,S009-Q203,soc_outlier,vehicle,S009-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S009,S009-Q204,soc_outlier,vehicle,S009-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S009,S009-Q301,stale_charger_status,charger,S009-C03,status_timestamp_min,13.0,mark status stale and prevent unsafe reservation,high
+S009,S009-Q302,stale_charger_status,charger,S009-C03,status_timestamp_min,12.2,mark status stale and prevent unsafe reservation,high
+S009,S009-Q303,stale_charger_status,charger,S009-C03,status_timestamp_min,6.6,mark status stale and prevent unsafe reservation,high
+S009,S009-Q304,stale_charger_status,charger,S009-C01,status_timestamp_min,9.6,mark status stale and prevent unsafe reservation,high
+S009,S009-Q401,duplicate_task,task,S009-T015,task_id,S009-T015,deduplicate by stable task_id and log the rejected row,medium
+S009,S009-Q402,duplicate_task,task,S009-T007,task_id,S009-T007,deduplicate by stable task_id and log the rejected row,medium
+S009,S009-Q403,duplicate_task,task,S009-T033,task_id,S009-T033,deduplicate by stable task_id and log the rejected row,medium
+S009,S009-Q404,duplicate_task,task,S009-T012,task_id,S009-T012,deduplicate by stable task_id and log the rejected row,medium
+S010,S010-Q101,missing_soc,vehicle,S010-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S010,S010-Q102,missing_soc,vehicle,S010-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S010,S010-Q103,missing_soc,vehicle,S010-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S010,S010-Q104,missing_soc,vehicle,S010-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S010,S010-Q201,soc_outlier,vehicle,S010-V08,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S010,S010-Q202,soc_outlier,vehicle,S010-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S010,S010-Q203,soc_outlier,vehicle,S010-V05,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S010,S010-Q204,soc_outlier,vehicle,S010-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S010,S010-Q301,stale_charger_status,charger,S010-C01,status_timestamp_min,11.0,mark status stale and prevent unsafe reservation,high
+S010,S010-Q302,stale_charger_status,charger,S010-C03,status_timestamp_min,14.0,mark status stale and prevent unsafe reservation,high
+S010,S010-Q303,stale_charger_status,charger,S010-C03,status_timestamp_min,8.3,mark status stale and prevent unsafe reservation,high
+S010,S010-Q304,stale_charger_status,charger,S010-C02,status_timestamp_min,6.5,mark status stale and prevent unsafe reservation,high
+S010,S010-Q401,duplicate_task,task,S010-T030,task_id,S010-T030,deduplicate by stable task_id and log the rejected row,medium
+S010,S010-Q402,duplicate_task,task,S010-T031,task_id,S010-T031,deduplicate by stable task_id and log the rejected row,medium
+S010,S010-Q403,duplicate_task,task,S010-T028,task_id,S010-T028,deduplicate by stable task_id and log the rejected row,medium
+S010,S010-Q404,duplicate_task,task,S010-T029,task_id,S010-T029,deduplicate by stable task_id and log the rejected row,medium
+S011,S011-Q101,missing_soc,vehicle,S011-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S011,S011-Q102,missing_soc,vehicle,S011-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S011,S011-Q103,missing_soc,vehicle,S011-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S011,S011-Q104,missing_soc,vehicle,S011-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S011,S011-Q201,soc_outlier,vehicle,S011-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S011,S011-Q202,soc_outlier,vehicle,S011-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S011,S011-Q203,soc_outlier,vehicle,S011-V03,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S011,S011-Q204,soc_outlier,vehicle,S011-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S011,S011-Q301,stale_charger_status,charger,S011-C02,status_timestamp_min,7.1,mark status stale and prevent unsafe reservation,high
+S011,S011-Q302,stale_charger_status,charger,S011-C02,status_timestamp_min,9.7,mark status stale and prevent unsafe reservation,high
+S011,S011-Q303,stale_charger_status,charger,S011-C01,status_timestamp_min,13.3,mark status stale and prevent unsafe reservation,high
+S011,S011-Q304,stale_charger_status,charger,S011-C01,status_timestamp_min,13.8,mark status stale and prevent unsafe reservation,high
+S011,S011-Q401,duplicate_task,task,S011-T017,task_id,S011-T017,deduplicate by stable task_id and log the rejected row,medium
+S011,S011-Q402,duplicate_task,task,S011-T010,task_id,S011-T010,deduplicate by stable task_id and log the rejected row,medium
+S011,S011-Q403,duplicate_task,task,S011-T021,task_id,S011-T021,deduplicate by stable task_id and log the rejected row,medium
+S011,S011-Q404,duplicate_task,task,S011-T032,task_id,S011-T032,deduplicate by stable task_id and log the rejected row,medium
+S012,S012-Q101,missing_soc,vehicle,S012-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S012,S012-Q102,missing_soc,vehicle,S012-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S012,S012-Q103,missing_soc,vehicle,S012-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S012,S012-Q104,missing_soc,vehicle,S012-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S012,S012-Q201,soc_outlier,vehicle,S012-V03,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S012,S012-Q202,soc_outlier,vehicle,S012-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S012,S012-Q203,soc_outlier,vehicle,S012-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S012,S012-Q204,soc_outlier,vehicle,S012-V01,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S012,S012-Q301,stale_charger_status,charger,S012-C03,status_timestamp_min,14.3,mark status stale and prevent unsafe reservation,high
+S012,S012-Q302,stale_charger_status,charger,S012-C02,status_timestamp_min,12.4,mark status stale and prevent unsafe reservation,high
+S012,S012-Q303,stale_charger_status,charger,S012-C02,status_timestamp_min,12.3,mark status stale and prevent unsafe reservation,high
+S012,S012-Q304,stale_charger_status,charger,S012-C03,status_timestamp_min,8.9,mark status stale and prevent unsafe reservation,high
+S012,S012-Q401,duplicate_task,task,S012-T008,task_id,S012-T008,deduplicate by stable task_id and log the rejected row,medium
+S012,S012-Q402,duplicate_task,task,S012-T029,task_id,S012-T029,deduplicate by stable task_id and log the rejected row,medium
+S012,S012-Q403,duplicate_task,task,S012-T014,task_id,S012-T014,deduplicate by stable task_id and log the rejected row,medium
+S012,S012-Q404,duplicate_task,task,S012-T036,task_id,S012-T036,deduplicate by stable task_id and log the rejected row,medium
+S013,S013-Q101,missing_soc,vehicle,S013-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S013,S013-Q102,missing_soc,vehicle,S013-V05,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S013,S013-Q103,missing_soc,vehicle,S013-V05,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S013,S013-Q104,missing_soc,vehicle,S013-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S013,S013-Q201,soc_outlier,vehicle,S013-V10,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S013,S013-Q202,soc_outlier,vehicle,S013-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S013,S013-Q203,soc_outlier,vehicle,S013-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S013,S013-Q204,soc_outlier,vehicle,S013-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S013,S013-Q301,stale_charger_status,charger,S013-C03,status_timestamp_min,7.3,mark status stale and prevent unsafe reservation,high
+S013,S013-Q302,stale_charger_status,charger,S013-C02,status_timestamp_min,6.0,mark status stale and prevent unsafe reservation,high
+S013,S013-Q303,stale_charger_status,charger,S013-C02,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S013,S013-Q304,stale_charger_status,charger,S013-C01,status_timestamp_min,8.5,mark status stale and prevent unsafe reservation,high
+S013,S013-Q401,duplicate_task,task,S013-T005,task_id,S013-T005,deduplicate by stable task_id and log the rejected row,medium
+S013,S013-Q402,duplicate_task,task,S013-T002,task_id,S013-T002,deduplicate by stable task_id and log the rejected row,medium
+S013,S013-Q403,duplicate_task,task,S013-T037,task_id,S013-T037,deduplicate by stable task_id and log the rejected row,medium
+S013,S013-Q404,duplicate_task,task,S013-T033,task_id,S013-T033,deduplicate by stable task_id and log the rejected row,medium
+S014,S014-Q101,missing_soc,vehicle,S014-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S014,S014-Q102,missing_soc,vehicle,S014-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S014,S014-Q103,missing_soc,vehicle,S014-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S014,S014-Q104,missing_soc,vehicle,S014-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S014,S014-Q201,soc_outlier,vehicle,S014-V01,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S014,S014-Q202,soc_outlier,vehicle,S014-V05,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S014,S014-Q203,soc_outlier,vehicle,S014-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S014,S014-Q204,soc_outlier,vehicle,S014-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S014,S014-Q301,stale_charger_status,charger,S014-C01,status_timestamp_min,10.2,mark status stale and prevent unsafe reservation,high
+S014,S014-Q302,stale_charger_status,charger,S014-C01,status_timestamp_min,5.3,mark status stale and prevent unsafe reservation,high
+S014,S014-Q303,stale_charger_status,charger,S014-C01,status_timestamp_min,9.0,mark status stale and prevent unsafe reservation,high
+S014,S014-Q304,stale_charger_status,charger,S014-C01,status_timestamp_min,7.6,mark status stale and prevent unsafe reservation,high
+S014,S014-Q401,duplicate_task,task,S014-T039,task_id,S014-T039,deduplicate by stable task_id and log the rejected row,medium
+S014,S014-Q402,duplicate_task,task,S014-T003,task_id,S014-T003,deduplicate by stable task_id and log the rejected row,medium
+S014,S014-Q403,duplicate_task,task,S014-T018,task_id,S014-T018,deduplicate by stable task_id and log the rejected row,medium
+S014,S014-Q404,duplicate_task,task,S014-T020,task_id,S014-T020,deduplicate by stable task_id and log the rejected row,medium
+S015,S015-Q101,missing_soc,vehicle,S015-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S015,S015-Q102,missing_soc,vehicle,S015-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S015,S015-Q103,missing_soc,vehicle,S015-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S015,S015-Q104,missing_soc,vehicle,S015-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S015,S015-Q201,soc_outlier,vehicle,S015-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S015,S015-Q202,soc_outlier,vehicle,S015-V05,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S015,S015-Q203,soc_outlier,vehicle,S015-V05,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S015,S015-Q204,soc_outlier,vehicle,S015-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S015,S015-Q301,stale_charger_status,charger,S015-C02,status_timestamp_min,8.4,mark status stale and prevent unsafe reservation,high
+S015,S015-Q302,stale_charger_status,charger,S015-C02,status_timestamp_min,5.8,mark status stale and prevent unsafe reservation,high
+S015,S015-Q303,stale_charger_status,charger,S015-C02,status_timestamp_min,7.3,mark status stale and prevent unsafe reservation,high
+S015,S015-Q304,stale_charger_status,charger,S015-C03,status_timestamp_min,11.4,mark status stale and prevent unsafe reservation,high
+S015,S015-Q401,duplicate_task,task,S015-T001,task_id,S015-T001,deduplicate by stable task_id and log the rejected row,medium
+S015,S015-Q402,duplicate_task,task,S015-T010,task_id,S015-T010,deduplicate by stable task_id and log the rejected row,medium
+S015,S015-Q403,duplicate_task,task,S015-T028,task_id,S015-T028,deduplicate by stable task_id and log the rejected row,medium
+S015,S015-Q404,duplicate_task,task,S015-T023,task_id,S015-T023,deduplicate by stable task_id and log the rejected row,medium
+S016,S016-Q101,missing_soc,vehicle,S016-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S016,S016-Q102,missing_soc,vehicle,S016-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S016,S016-Q103,missing_soc,vehicle,S016-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S016,S016-Q104,missing_soc,vehicle,S016-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S016,S016-Q201,soc_outlier,vehicle,S016-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S016,S016-Q202,soc_outlier,vehicle,S016-V01,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S016,S016-Q203,soc_outlier,vehicle,S016-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S016,S016-Q204,soc_outlier,vehicle,S016-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S016,S016-Q301,stale_charger_status,charger,S016-C03,status_timestamp_min,9.4,mark status stale and prevent unsafe reservation,high
+S016,S016-Q302,stale_charger_status,charger,S016-C02,status_timestamp_min,11.8,mark status stale and prevent unsafe reservation,high
+S016,S016-Q303,stale_charger_status,charger,S016-C01,status_timestamp_min,5.9,mark status stale and prevent unsafe reservation,high
+S016,S016-Q304,stale_charger_status,charger,S016-C02,status_timestamp_min,5.5,mark status stale and prevent unsafe reservation,high
+S016,S016-Q401,duplicate_task,task,S016-T022,task_id,S016-T022,deduplicate by stable task_id and log the rejected row,medium
+S016,S016-Q402,duplicate_task,task,S016-T037,task_id,S016-T037,deduplicate by stable task_id and log the rejected row,medium
+S016,S016-Q403,duplicate_task,task,S016-T004,task_id,S016-T004,deduplicate by stable task_id and log the rejected row,medium
+S016,S016-Q404,duplicate_task,task,S016-T033,task_id,S016-T033,deduplicate by stable task_id and log the rejected row,medium
+S017,S017-Q101,missing_soc,vehicle,S017-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S017,S017-Q102,missing_soc,vehicle,S017-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S017,S017-Q103,missing_soc,vehicle,S017-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S017,S017-Q104,missing_soc,vehicle,S017-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S017,S017-Q201,soc_outlier,vehicle,S017-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S017,S017-Q202,soc_outlier,vehicle,S017-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S017,S017-Q203,soc_outlier,vehicle,S017-V01,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S017,S017-Q204,soc_outlier,vehicle,S017-V01,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S017,S017-Q301,stale_charger_status,charger,S017-C03,status_timestamp_min,12.5,mark status stale and prevent unsafe reservation,high
+S017,S017-Q302,stale_charger_status,charger,S017-C03,status_timestamp_min,8.1,mark status stale and prevent unsafe reservation,high
+S017,S017-Q303,stale_charger_status,charger,S017-C03,status_timestamp_min,14.4,mark status stale and prevent unsafe reservation,high
+S017,S017-Q304,stale_charger_status,charger,S017-C01,status_timestamp_min,6.6,mark status stale and prevent unsafe reservation,high
+S017,S017-Q401,duplicate_task,task,S017-T040,task_id,S017-T040,deduplicate by stable task_id and log the rejected row,medium
+S017,S017-Q402,duplicate_task,task,S017-T037,task_id,S017-T037,deduplicate by stable task_id and log the rejected row,medium
+S017,S017-Q403,duplicate_task,task,S017-T011,task_id,S017-T011,deduplicate by stable task_id and log the rejected row,medium
+S017,S017-Q404,duplicate_task,task,S017-T035,task_id,S017-T035,deduplicate by stable task_id and log the rejected row,medium
+S018,S018-Q101,missing_soc,vehicle,S018-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S018,S018-Q102,missing_soc,vehicle,S018-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S018,S018-Q103,missing_soc,vehicle,S018-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S018,S018-Q104,missing_soc,vehicle,S018-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S018,S018-Q201,soc_outlier,vehicle,S018-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S018,S018-Q202,soc_outlier,vehicle,S018-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S018,S018-Q203,soc_outlier,vehicle,S018-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S018,S018-Q204,soc_outlier,vehicle,S018-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S018,S018-Q301,stale_charger_status,charger,S018-C01,status_timestamp_min,9.5,mark status stale and prevent unsafe reservation,high
+S018,S018-Q302,stale_charger_status,charger,S018-C02,status_timestamp_min,7.7,mark status stale and prevent unsafe reservation,high
+S018,S018-Q303,stale_charger_status,charger,S018-C01,status_timestamp_min,9.1,mark status stale and prevent unsafe reservation,high
+S018,S018-Q304,stale_charger_status,charger,S018-C02,status_timestamp_min,9.1,mark status stale and prevent unsafe reservation,high
+S018,S018-Q401,duplicate_task,task,S018-T005,task_id,S018-T005,deduplicate by stable task_id and log the rejected row,medium
+S018,S018-Q402,duplicate_task,task,S018-T037,task_id,S018-T037,deduplicate by stable task_id and log the rejected row,medium
+S018,S018-Q403,duplicate_task,task,S018-T006,task_id,S018-T006,deduplicate by stable task_id and log the rejected row,medium
+S018,S018-Q404,duplicate_task,task,S018-T026,task_id,S018-T026,deduplicate by stable task_id and log the rejected row,medium
+S019,S019-Q101,missing_soc,vehicle,S019-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S019,S019-Q102,missing_soc,vehicle,S019-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S019,S019-Q103,missing_soc,vehicle,S019-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S019,S019-Q104,missing_soc,vehicle,S019-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S019,S019-Q201,soc_outlier,vehicle,S019-V06,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S019,S019-Q202,soc_outlier,vehicle,S019-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S019,S019-Q203,soc_outlier,vehicle,S019-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S019,S019-Q204,soc_outlier,vehicle,S019-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S019,S019-Q301,stale_charger_status,charger,S019-C03,status_timestamp_min,14.9,mark status stale and prevent unsafe reservation,high
+S019,S019-Q302,stale_charger_status,charger,S019-C03,status_timestamp_min,7.5,mark status stale and prevent unsafe reservation,high
+S019,S019-Q303,stale_charger_status,charger,S019-C01,status_timestamp_min,10.3,mark status stale and prevent unsafe reservation,high
+S019,S019-Q304,stale_charger_status,charger,S019-C01,status_timestamp_min,6.5,mark status stale and prevent unsafe reservation,high
+S019,S019-Q401,duplicate_task,task,S019-T002,task_id,S019-T002,deduplicate by stable task_id and log the rejected row,medium
+S019,S019-Q402,duplicate_task,task,S019-T007,task_id,S019-T007,deduplicate by stable task_id and log the rejected row,medium
+S019,S019-Q403,duplicate_task,task,S019-T009,task_id,S019-T009,deduplicate by stable task_id and log the rejected row,medium
+S019,S019-Q404,duplicate_task,task,S019-T036,task_id,S019-T036,deduplicate by stable task_id and log the rejected row,medium
+S020,S020-Q101,missing_soc,vehicle,S020-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S020,S020-Q102,missing_soc,vehicle,S020-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S020,S020-Q103,missing_soc,vehicle,S020-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S020,S020-Q104,missing_soc,vehicle,S020-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S020,S020-Q201,soc_outlier,vehicle,S020-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S020,S020-Q202,soc_outlier,vehicle,S020-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S020,S020-Q203,soc_outlier,vehicle,S020-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S020,S020-Q204,soc_outlier,vehicle,S020-V05,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S020,S020-Q301,stale_charger_status,charger,S020-C01,status_timestamp_min,9.0,mark status stale and prevent unsafe reservation,high
+S020,S020-Q302,stale_charger_status,charger,S020-C03,status_timestamp_min,13.8,mark status stale and prevent unsafe reservation,high
+S020,S020-Q303,stale_charger_status,charger,S020-C03,status_timestamp_min,8.1,mark status stale and prevent unsafe reservation,high
+S020,S020-Q304,stale_charger_status,charger,S020-C02,status_timestamp_min,12.7,mark status stale and prevent unsafe reservation,high
+S020,S020-Q401,duplicate_task,task,S020-T019,task_id,S020-T019,deduplicate by stable task_id and log the rejected row,medium
+S020,S020-Q402,duplicate_task,task,S020-T031,task_id,S020-T031,deduplicate by stable task_id and log the rejected row,medium
+S020,S020-Q403,duplicate_task,task,S020-T029,task_id,S020-T029,deduplicate by stable task_id and log the rejected row,medium
+S020,S020-Q404,duplicate_task,task,S020-T023,task_id,S020-T023,deduplicate by stable task_id and log the rejected row,medium
+S021,S021-Q101,missing_soc,vehicle,S021-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S021,S021-Q102,missing_soc,vehicle,S021-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S021,S021-Q103,missing_soc,vehicle,S021-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S021,S021-Q104,missing_soc,vehicle,S021-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S021,S021-Q201,soc_outlier,vehicle,S021-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S021,S021-Q202,soc_outlier,vehicle,S021-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S021,S021-Q203,soc_outlier,vehicle,S021-V01,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S021,S021-Q204,soc_outlier,vehicle,S021-V02,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S021,S021-Q301,stale_charger_status,charger,S021-C02,status_timestamp_min,14.3,mark status stale and prevent unsafe reservation,high
+S021,S021-Q302,stale_charger_status,charger,S021-C03,status_timestamp_min,9.1,mark status stale and prevent unsafe reservation,high
+S021,S021-Q303,stale_charger_status,charger,S021-C03,status_timestamp_min,11.1,mark status stale and prevent unsafe reservation,high
+S021,S021-Q304,stale_charger_status,charger,S021-C03,status_timestamp_min,7.5,mark status stale and prevent unsafe reservation,high
+S021,S021-Q401,duplicate_task,task,S021-T029,task_id,S021-T029,deduplicate by stable task_id and log the rejected row,medium
+S021,S021-Q402,duplicate_task,task,S021-T004,task_id,S021-T004,deduplicate by stable task_id and log the rejected row,medium
+S021,S021-Q403,duplicate_task,task,S021-T005,task_id,S021-T005,deduplicate by stable task_id and log the rejected row,medium
+S021,S021-Q404,duplicate_task,task,S021-T037,task_id,S021-T037,deduplicate by stable task_id and log the rejected row,medium
+S022,S022-Q101,missing_soc,vehicle,S022-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S022,S022-Q102,missing_soc,vehicle,S022-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S022,S022-Q103,missing_soc,vehicle,S022-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S022,S022-Q104,missing_soc,vehicle,S022-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S022,S022-Q201,soc_outlier,vehicle,S022-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S022,S022-Q202,soc_outlier,vehicle,S022-V08,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S022,S022-Q203,soc_outlier,vehicle,S022-V01,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S022,S022-Q204,soc_outlier,vehicle,S022-V10,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S022,S022-Q301,stale_charger_status,charger,S022-C02,status_timestamp_min,14.2,mark status stale and prevent unsafe reservation,high
+S022,S022-Q302,stale_charger_status,charger,S022-C03,status_timestamp_min,13.3,mark status stale and prevent unsafe reservation,high
+S022,S022-Q303,stale_charger_status,charger,S022-C03,status_timestamp_min,12.6,mark status stale and prevent unsafe reservation,high
+S022,S022-Q304,stale_charger_status,charger,S022-C03,status_timestamp_min,7.1,mark status stale and prevent unsafe reservation,high
+S022,S022-Q401,duplicate_task,task,S022-T037,task_id,S022-T037,deduplicate by stable task_id and log the rejected row,medium
+S022,S022-Q402,duplicate_task,task,S022-T037,task_id,S022-T037,deduplicate by stable task_id and log the rejected row,medium
+S022,S022-Q403,duplicate_task,task,S022-T018,task_id,S022-T018,deduplicate by stable task_id and log the rejected row,medium
+S022,S022-Q404,duplicate_task,task,S022-T034,task_id,S022-T034,deduplicate by stable task_id and log the rejected row,medium
+S023,S023-Q101,missing_soc,vehicle,S023-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S023,S023-Q102,missing_soc,vehicle,S023-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S023,S023-Q103,missing_soc,vehicle,S023-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S023,S023-Q104,missing_soc,vehicle,S023-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S023,S023-Q201,soc_outlier,vehicle,S023-V06,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S023,S023-Q202,soc_outlier,vehicle,S023-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S023,S023-Q203,soc_outlier,vehicle,S023-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S023,S023-Q204,soc_outlier,vehicle,S023-V09,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S023,S023-Q301,stale_charger_status,charger,S023-C02,status_timestamp_min,5.1,mark status stale and prevent unsafe reservation,high
+S023,S023-Q302,stale_charger_status,charger,S023-C03,status_timestamp_min,10.2,mark status stale and prevent unsafe reservation,high
+S023,S023-Q303,stale_charger_status,charger,S023-C02,status_timestamp_min,5.7,mark status stale and prevent unsafe reservation,high
+S023,S023-Q304,stale_charger_status,charger,S023-C02,status_timestamp_min,6.3,mark status stale and prevent unsafe reservation,high
+S023,S023-Q401,duplicate_task,task,S023-T004,task_id,S023-T004,deduplicate by stable task_id and log the rejected row,medium
+S023,S023-Q402,duplicate_task,task,S023-T039,task_id,S023-T039,deduplicate by stable task_id and log the rejected row,medium
+S023,S023-Q403,duplicate_task,task,S023-T007,task_id,S023-T007,deduplicate by stable task_id and log the rejected row,medium
+S023,S023-Q404,duplicate_task,task,S023-T039,task_id,S023-T039,deduplicate by stable task_id and log the rejected row,medium
+S024,S024-Q101,missing_soc,vehicle,S024-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S024,S024-Q102,missing_soc,vehicle,S024-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S024,S024-Q103,missing_soc,vehicle,S024-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S024,S024-Q104,missing_soc,vehicle,S024-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S024,S024-Q201,soc_outlier,vehicle,S024-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S024,S024-Q202,soc_outlier,vehicle,S024-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S024,S024-Q203,soc_outlier,vehicle,S024-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S024,S024-Q204,soc_outlier,vehicle,S024-V01,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S024,S024-Q301,stale_charger_status,charger,S024-C02,status_timestamp_min,8.7,mark status stale and prevent unsafe reservation,high
+S024,S024-Q302,stale_charger_status,charger,S024-C02,status_timestamp_min,14.4,mark status stale and prevent unsafe reservation,high
+S024,S024-Q303,stale_charger_status,charger,S024-C03,status_timestamp_min,11.0,mark status stale and prevent unsafe reservation,high
+S024,S024-Q304,stale_charger_status,charger,S024-C03,status_timestamp_min,9.0,mark status stale and prevent unsafe reservation,high
+S024,S024-Q401,duplicate_task,task,S024-T012,task_id,S024-T012,deduplicate by stable task_id and log the rejected row,medium
+S024,S024-Q402,duplicate_task,task,S024-T030,task_id,S024-T030,deduplicate by stable task_id and log the rejected row,medium
+S024,S024-Q403,duplicate_task,task,S024-T002,task_id,S024-T002,deduplicate by stable task_id and log the rejected row,medium
+S024,S024-Q404,duplicate_task,task,S024-T013,task_id,S024-T013,deduplicate by stable task_id and log the rejected row,medium
+S025,S025-Q101,missing_soc,vehicle,S025-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S025,S025-Q102,missing_soc,vehicle,S025-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S025,S025-Q103,missing_soc,vehicle,S025-V06,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S025,S025-Q104,missing_soc,vehicle,S025-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S025,S025-Q201,soc_outlier,vehicle,S025-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S025,S025-Q202,soc_outlier,vehicle,S025-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S025,S025-Q203,soc_outlier,vehicle,S025-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S025,S025-Q204,soc_outlier,vehicle,S025-V06,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S025,S025-Q301,stale_charger_status,charger,S025-C02,status_timestamp_min,12.3,mark status stale and prevent unsafe reservation,high
+S025,S025-Q302,stale_charger_status,charger,S025-C02,status_timestamp_min,10.7,mark status stale and prevent unsafe reservation,high
+S025,S025-Q303,stale_charger_status,charger,S025-C01,status_timestamp_min,6.1,mark status stale and prevent unsafe reservation,high
+S025,S025-Q304,stale_charger_status,charger,S025-C01,status_timestamp_min,6.3,mark status stale and prevent unsafe reservation,high
+S025,S025-Q401,duplicate_task,task,S025-T011,task_id,S025-T011,deduplicate by stable task_id and log the rejected row,medium
+S025,S025-Q402,duplicate_task,task,S025-T005,task_id,S025-T005,deduplicate by stable task_id and log the rejected row,medium
+S025,S025-Q403,duplicate_task,task,S025-T022,task_id,S025-T022,deduplicate by stable task_id and log the rejected row,medium
+S025,S025-Q404,duplicate_task,task,S025-T010,task_id,S025-T010,deduplicate by stable task_id and log the rejected row,medium
+S026,S026-Q101,missing_soc,vehicle,S026-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S026,S026-Q102,missing_soc,vehicle,S026-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S026,S026-Q103,missing_soc,vehicle,S026-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S026,S026-Q104,missing_soc,vehicle,S026-V01,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S026,S026-Q201,soc_outlier,vehicle,S026-V07,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S026,S026-Q202,soc_outlier,vehicle,S026-V08,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S026,S026-Q203,soc_outlier,vehicle,S026-V04,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S026,S026-Q204,soc_outlier,vehicle,S026-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S026,S026-Q301,stale_charger_status,charger,S026-C02,status_timestamp_min,11.5,mark status stale and prevent unsafe reservation,high
+S026,S026-Q302,stale_charger_status,charger,S026-C01,status_timestamp_min,12.7,mark status stale and prevent unsafe reservation,high
+S026,S026-Q303,stale_charger_status,charger,S026-C01,status_timestamp_min,9.7,mark status stale and prevent unsafe reservation,high
+S026,S026-Q304,stale_charger_status,charger,S026-C03,status_timestamp_min,8.2,mark status stale and prevent unsafe reservation,high
+S026,S026-Q401,duplicate_task,task,S026-T020,task_id,S026-T020,deduplicate by stable task_id and log the rejected row,medium
+S026,S026-Q402,duplicate_task,task,S026-T008,task_id,S026-T008,deduplicate by stable task_id and log the rejected row,medium
+S026,S026-Q403,duplicate_task,task,S026-T024,task_id,S026-T024,deduplicate by stable task_id and log the rejected row,medium
+S026,S026-Q404,duplicate_task,task,S026-T011,task_id,S026-T011,deduplicate by stable task_id and log the rejected row,medium
+S027,S027-Q101,missing_soc,vehicle,S027-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S027,S027-Q102,missing_soc,vehicle,S027-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S027,S027-Q103,missing_soc,vehicle,S027-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S027,S027-Q104,missing_soc,vehicle,S027-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S027,S027-Q201,soc_outlier,vehicle,S027-V03,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S027,S027-Q202,soc_outlier,vehicle,S027-V10,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S027,S027-Q203,soc_outlier,vehicle,S027-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S027,S027-Q204,soc_outlier,vehicle,S027-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S027,S027-Q301,stale_charger_status,charger,S027-C01,status_timestamp_min,10.4,mark status stale and prevent unsafe reservation,high
+S027,S027-Q302,stale_charger_status,charger,S027-C01,status_timestamp_min,6.9,mark status stale and prevent unsafe reservation,high
+S027,S027-Q303,stale_charger_status,charger,S027-C03,status_timestamp_min,12.8,mark status stale and prevent unsafe reservation,high
+S027,S027-Q304,stale_charger_status,charger,S027-C03,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S027,S027-Q401,duplicate_task,task,S027-T005,task_id,S027-T005,deduplicate by stable task_id and log the rejected row,medium
+S027,S027-Q402,duplicate_task,task,S027-T005,task_id,S027-T005,deduplicate by stable task_id and log the rejected row,medium
+S027,S027-Q403,duplicate_task,task,S027-T016,task_id,S027-T016,deduplicate by stable task_id and log the rejected row,medium
+S027,S027-Q404,duplicate_task,task,S027-T036,task_id,S027-T036,deduplicate by stable task_id and log the rejected row,medium
+S028,S028-Q101,missing_soc,vehicle,S028-V08,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S028,S028-Q102,missing_soc,vehicle,S028-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S028,S028-Q103,missing_soc,vehicle,S028-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S028,S028-Q104,missing_soc,vehicle,S028-V03,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S028,S028-Q201,soc_outlier,vehicle,S028-V03,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S028,S028-Q202,soc_outlier,vehicle,S028-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S028,S028-Q203,soc_outlier,vehicle,S028-V10,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S028,S028-Q204,soc_outlier,vehicle,S028-V07,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S028,S028-Q301,stale_charger_status,charger,S028-C01,status_timestamp_min,7.6,mark status stale and prevent unsafe reservation,high
+S028,S028-Q302,stale_charger_status,charger,S028-C02,status_timestamp_min,7.3,mark status stale and prevent unsafe reservation,high
+S028,S028-Q303,stale_charger_status,charger,S028-C02,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S028,S028-Q304,stale_charger_status,charger,S028-C01,status_timestamp_min,11.1,mark status stale and prevent unsafe reservation,high
+S028,S028-Q401,duplicate_task,task,S028-T009,task_id,S028-T009,deduplicate by stable task_id and log the rejected row,medium
+S028,S028-Q402,duplicate_task,task,S028-T036,task_id,S028-T036,deduplicate by stable task_id and log the rejected row,medium
+S028,S028-Q403,duplicate_task,task,S028-T033,task_id,S028-T033,deduplicate by stable task_id and log the rejected row,medium
+S028,S028-Q404,duplicate_task,task,S028-T031,task_id,S028-T031,deduplicate by stable task_id and log the rejected row,medium
+S029,S029-Q101,missing_soc,vehicle,S029-V07,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S029,S029-Q102,missing_soc,vehicle,S029-V05,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S029,S029-Q103,missing_soc,vehicle,S029-V04,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S029,S029-Q104,missing_soc,vehicle,S029-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S029,S029-Q201,soc_outlier,vehicle,S029-V03,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S029,S029-Q202,soc_outlier,vehicle,S029-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S029,S029-Q203,soc_outlier,vehicle,S029-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S029,S029-Q204,soc_outlier,vehicle,S029-V09,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S029,S029-Q301,stale_charger_status,charger,S029-C01,status_timestamp_min,5.1,mark status stale and prevent unsafe reservation,high
+S029,S029-Q302,stale_charger_status,charger,S029-C03,status_timestamp_min,6.1,mark status stale and prevent unsafe reservation,high
+S029,S029-Q303,stale_charger_status,charger,S029-C02,status_timestamp_min,10.6,mark status stale and prevent unsafe reservation,high
+S029,S029-Q304,stale_charger_status,charger,S029-C01,status_timestamp_min,12.0,mark status stale and prevent unsafe reservation,high
+S029,S029-Q401,duplicate_task,task,S029-T021,task_id,S029-T021,deduplicate by stable task_id and log the rejected row,medium
+S029,S029-Q402,duplicate_task,task,S029-T037,task_id,S029-T037,deduplicate by stable task_id and log the rejected row,medium
+S029,S029-Q403,duplicate_task,task,S029-T029,task_id,S029-T029,deduplicate by stable task_id and log the rejected row,medium
+S029,S029-Q404,duplicate_task,task,S029-T002,task_id,S029-T002,deduplicate by stable task_id and log the rejected row,medium
+S030,S030-Q101,missing_soc,vehicle,S030-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S030,S030-Q102,missing_soc,vehicle,S030-V10,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S030,S030-Q103,missing_soc,vehicle,S030-V09,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S030,S030-Q104,missing_soc,vehicle,S030-V02,initial_soc_pct,,reject candidate or use safe fallback; never coerce to zero,high
+S030,S030-Q201,soc_outlier,vehicle,S030-V06,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S030,S030-Q202,soc_outlier,vehicle,S030-V04,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S030,S030-Q203,soc_outlier,vehicle,S030-V02,initial_soc_pct,-25.0,range-check and flag before scheduling,medium
+S030,S030-Q204,soc_outlier,vehicle,S030-V08,initial_soc_pct,25.0,range-check and flag before scheduling,medium
+S030,S030-Q301,stale_charger_status,charger,S030-C01,status_timestamp_min,6.8,mark status stale and prevent unsafe reservation,high
+S030,S030-Q302,stale_charger_status,charger,S030-C03,status_timestamp_min,13.0,mark status stale and prevent unsafe reservation,high
+S030,S030-Q303,stale_charger_status,charger,S030-C02,status_timestamp_min,5.8,mark status stale and prevent unsafe reservation,high
+S030,S030-Q304,stale_charger_status,charger,S030-C03,status_timestamp_min,7.3,mark status stale and prevent unsafe reservation,high
+S030,S030-Q401,duplicate_task,task,S030-T026,task_id,S030-T026,deduplicate by stable task_id and log the rejected row,medium
+S030,S030-Q402,duplicate_task,task,S030-T027,task_id,S030-T027,deduplicate by stable task_id and log the rejected row,medium
+S030,S030-Q403,duplicate_task,task,S030-T021,task_id,S030-T021,deduplicate by stable task_id and log the rejected row,medium
+S030,S030-Q404,duplicate_task,task,S030-T013,task_id,S030-T013,deduplicate by stable task_id and log the rejected row,medium
