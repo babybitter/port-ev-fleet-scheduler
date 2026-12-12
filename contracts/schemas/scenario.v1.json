@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/scenario.v1.json",
+  "title": "Scenario",
+  "description": "Complete input of one simulation run. The API assembles it from master data and from the world configuration (stations, chargers, tariff) that the run references, then hands it to the simulation worker. Field names follow the columns of the dataset CSV files. Times are shift minutes as floats and SOC is a percentage.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario_id",
+    "seed",
+    "load_regime",
+    "shift_length_min",
+    "generation_version",
+    "nodes",
+    "edges",
+    "travel_matrix",
+    "tasks",
+    "vehicles",
+    "stations",
+    "chargers",
+    "tariff",
+    "disturbances",
+    "quality_cases"
+  ],
+  "properties": {
+    "scenario_id": { "type": "string", "minLength": 1 },
+    "seed": {
+      "type": "integer",
+      "description": "Seed of the scenario, shared by every policy compared on it."
+    },
+    "load_regime": { "enum": ["normal", "peak", "stress"] },
+    "shift_length_min": { "type": "number", "exclusiveMinimum": 0 },
+    "release_profile": { "type": ["string", "null"] },
+    "generation_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the generator that produced the scenario."
+    },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/Node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/$defs/Edge" } },
+    "travel_matrix": {
+      "type": "array",
+      "description": "Shortest path between every pair of nodes, empty and loaded.",
+      "items": { "$ref": "#/$defs/TravelLeg" }
+    },
+    "tasks": { "type": "array", "items": { "$ref": "#/$defs/Task" } },
+    "vehicles": { "type": "array", "items": { "$ref": "#/$defs/Vehicle" } },
+    "stations": { "type": "array", "items": { "$ref": "#/$defs/Station" } },
+    "chargers": { "type": "array", "items": { "$ref": "#/$defs/Charger" } },
+    "tariff": {
+      "type": "array",
+      "description": "Tariff periods; together they cover the whole shift without overlap.",
+      "items": { "$ref": "#/$defs/TariffPeriod" }
+    },
+    "disturbances": {
+      "type": "array",
+      "description": "Disturbances scheduled in advance; the run applies each at start_min.",
+      "items": { "$ref": "#/$defs/Disturbance" }
+    },
+    "quality_cases": {
+      "type": "array",
+      "description": "Faulty values planted in the scenario; the run checks that each is handled as expected.",
+      "items": { "$ref": "#/$defs/DataQualityCase" }
+    }
+  },
+  "$defs": {
+    "Node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "grid_row", "grid_col", "x_km", "y_km", "zone_type"],
+      "properties": {
+        "node_id": { "type": "string", "minLength": 1 },
+        "grid_row": { "type": "integer", "minimum": 0 },
+        "grid_col": { "type": "integer", "minimum": 0 },
+        "x_km": { "type": "number", "minimum": 0 },
+        "y_km": { "type": "number", "minimum": 0 },
+        "zone_type": { "enum": ["yard", "transfer"] }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "edge_id",
+        "from_node",
+        "to_node",
+        "distance_km",
+        "travel_min_empty",
+        "traffic_factor",
+        "direction"
+      ],
+      "properties": {
+        "edge_id": { "type": "string", "minLength": 1 },
+        "from_node": { "type": "string", "minLength": 1 },
+        "to_node": { "type": "string", "minLength": 1 },
+        "distance_km": { "type": "number", "minimum": 0 },
+        "travel_min_empty": { "type": "number", "minimum": 0 },
+        "traffic_factor": { "type": "number", "exclusiveMinimum": 0 },
+        "direction": { "enum": ["bidirectional", "oneway"] }
+      }
+    },
+    "TravelLeg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from_node",
+        "to_node",
+        "empty_distance_km",
+        "empty_travel_min",
+        "loaded_distance_km",
+        "loaded_travel_min"
+      ],
+      "properties": {
+        "from_node": { "type": "string", "minLength": 1 },
+        "to_node": { "type": "string", "minLength": 1 },
+        "empty_distance_km": { "type": "number", "minimum": 0 },
+        "empty_travel_min": { "type": "number", "minimum": 0 },
+        "loaded_distance_km": { "type": "number", "minimum": 0 },
+        "loaded_travel_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "Task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "release_min",
+        "deadline_min",
+        "priority",
+        "origin_node",
+        "destination_node",
+        "load_class",
+        "loaded_distance_km",
+        "loaded_travel_min",
+        "handling_min",
+        "loaded_kwh_per_km",
+        "handling_energy_kwh"
+      ],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "release_min": { "type": "number", "minimum": 0 },
+        "deadline_min": { "type": "number", "exclusiveMinimum": 0 },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "1 is the highest priority."
+        },
+        "origin_node": { "type": "string", "minLength": 1 },
+        "destination_node": { "type": "string", "minLength": 1 },
+        "load_class": { "enum": ["standard", "heavy"] },
+        "loaded_distance_km": { "type": "number", "minimum": 0 },
+        "loaded_travel_min": { "type": "number", "minimum": 0 },
+        "handling_min": { "type": "number", "minimum": 0 },
+        "loaded_kwh_per_km": { "type": "number", "minimum": 0 },
+        "handling_energy_kwh": { "type": "number", "minimum": 0 }
+      }
+    },
+    "Vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "initial_node",
+        "initial_soc_pct",
+        "battery_capacity_kwh",
+        "reserve_soc_pct",
+        "charge_threshold_pct",
+        "charge_target_pct",
+        "empty_kwh_per_km"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "initial_node": { "type": "string", "minLength": 1 },
+        "initial_soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "battery_capacity_kwh": { "type": "number", "exclusiveMinimum": 0 },
+        "reserve_soc_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "SOC a vehicle must never drop below while working."
+        },
+        "charge_threshold_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "SOC at or below which a vehicle needs to charge."
+        },
+        "charge_target_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "SOC charged up to when there is no reason to charge further."
+        },
+        "empty_kwh_per_km": { "type": "number", "minimum": 0 }
+      }
+    },
+    "Station": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["station_id", "node_id", "max_power_kw"],
+      "properties": {
+        "station_id": { "type": "string", "minLength": 1 },
+        "node_id": { "type": "string", "minLength": 1 },
+        "max_power_kw": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Upper limit of the sum of the power drawn by the chargers of the station."
+        }
+      }
+    },
+    "Charger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "charger_id",
+        "station_id",
+        "node_id",
+        "power_kw",
+        "available_from_min",
+        "available_to_min"
+      ],
+      "properties": {
+        "charger_id": { "type": "string", "minLength": 1 },
+        "station_id": { "type": "string", "minLength": 1 },
+        "node_id": { "type": "string", "minLength": 1 },
+        "power_kw": { "type": "number", "exclusiveMinimum": 0 },
+        "available_from_min": { "type": "number", "minimum": 0 },
+        "available_to_min": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "TariffPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_min", "end_min", "price_per_kwh", "period_type"],
+      "properties": {
+        "start_min": { "type": "number", "minimum": 0 },
+        "end_min": { "type": "number", "exclusiveMinimum": 0 },
+        "price_per_kwh": { "type": "number", "minimum": 0 },
+        "period_type": { "enum": ["valley", "flat", "peak", "sharp"] }
+      }
+    },
+    "Disturbance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "event_type",
+        "start_min",
+        "duration_min",
+        "target_id",
+        "magnitude",
+        "unit"
+      ],
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "event_type": {
+          "enum": ["charger_outage", "travel_time_surge", "urgent_task_surge", "vehicle_delay"]
+        },
+        "start_min": { "type": "number", "minimum": 0 },
+        "duration_min": { "type": "number", "minimum": 0 },
+        "target_id": {
+          "type": "string",
+          "description": "Identifier of the affected charger, task or vehicle; empty when the disturbance has no single target."
+        },
+        "magnitude": {
+          "type": "number",
+          "description": "Size of the disturbance, in the unit named by `unit`."
+        },
+        "unit": {
+          "enum": [
+            "charger_count",
+            "travel_time_multiplier",
+            "additional_tasks",
+            "vehicle_unavailable"
+          ]
+        }
+      }
+    },
+    "DataQualityCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "fault_type",
+        "entity_type",
+        "entity_id",
+        "field_name",
+        "injected_value",
+        "expected_handling",
+        "severity"
+      ],
+      "properties": {
+        "case_id": { "type": "string", "minLength": 1 },
+        "fault_type": {
+          "enum": ["duplicate_task", "missing_soc", "soc_outlier", "stale_charger_status"]
+        },
+        "entity_type": { "enum": ["task", "vehicle", "charger"] },
+        "entity_id": { "type": "string", "minLength": 1 },
+        "field_name": { "type": ["string", "null"] },
+        "injected_value": {
+          "type": ["string", "null"],
+          "description": "The faulty value as planted; null when the value is missing."
+        },
+        "expected_handling": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["low", "medium", "high"] }
+      }
+    }
+  }
+}

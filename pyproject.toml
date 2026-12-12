@@ -32,6 +32,11 @@ dev = [
     "pytest>=9.2",
     "pytest-cov>=7.1",
     "ruff>=0.17.7",
+    # Code generators are pinned exactly: a new release may lay out the files
+    # under libs/contracts/.../generated differently and break the freshness check.
+    "datamodel-code-generator==0.111.0",
+    # Validates contracts/ against the JSON Schema metaschema and the examples.
+    "jsonschema==4.26.0",
 ]
 
 [tool.uv]
@@ -88,6 +93,11 @@ select = [
 [tool.ruff.lint.isort]
 # Workspace members live under apps/*/src and libs/*/src, which Ruff cannot infer.
 known-first-party = ["portev"]
+
+[tool.ruff.lint.per-file-ignores]
+# Generated from the schemas, which carry the descriptions as single strings.
+# contracts/generate.py applies the same exemption while it formats its output.
+"libs/contracts/src/portev/contracts/generated/*.py" = ["E501"]
 
 [tool.pyright]
 include = ["apps", "libs", "tests"]

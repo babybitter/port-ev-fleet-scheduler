@@ -1,0 +1,1024 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/sim-event.v1.json",
+  "title": "SimEvent",
+  "description": "One event of the event catalog v1: emitted by the simulation worker, stored by the API and applied by the browser. The event type selects the shape of the payload. The catalog is contracts/events/catalog.v1.json.",
+  "oneOf": [
+    { "$ref": "#/$defs/RunStartedEvent" },
+    { "$ref": "#/$defs/RunPausedEvent" },
+    { "$ref": "#/$defs/RunResumedEvent" },
+    { "$ref": "#/$defs/RunFinishedEvent" },
+    { "$ref": "#/$defs/TaskReleasedEvent" },
+    { "$ref": "#/$defs/TaskAssignedEvent" },
+    { "$ref": "#/$defs/TaskStartedEvent" },
+    { "$ref": "#/$defs/TaskCompletedEvent" },
+    { "$ref": "#/$defs/TaskUnassignedEvent" },
+    { "$ref": "#/$defs/VehicleDepartedEvent" },
+    { "$ref": "#/$defs/VehicleArrivedEvent" },
+    { "$ref": "#/$defs/VehicleIdleEvent" },
+    { "$ref": "#/$defs/VehicleDelayedEvent" },
+    { "$ref": "#/$defs/ChargeQueuedEvent" },
+    { "$ref": "#/$defs/ChargeStartedEvent" },
+    { "$ref": "#/$defs/ChargeEndedEvent" },
+    { "$ref": "#/$defs/ChargeCancelledEvent" },
+    { "$ref": "#/$defs/ChargerOutageEvent" },
+    { "$ref": "#/$defs/ChargerRestoredEvent" },
+    { "$ref": "#/$defs/ChargerStaleEvent" },
+    { "$ref": "#/$defs/SocLowEvent" },
+    { "$ref": "#/$defs/SocCriticalEvent" },
+    { "$ref": "#/$defs/SocInvalidEvent" },
+    { "$ref": "#/$defs/DisturbanceInjectedEvent" },
+    { "$ref": "#/$defs/DisturbanceAppliedEvent" },
+    { "$ref": "#/$defs/DisturbanceExpiredEvent" },
+    { "$ref": "#/$defs/QualityQuarantinedEvent" },
+    { "$ref": "#/$defs/QualityDeduplicatedEvent" },
+    { "$ref": "#/$defs/QualityStaleEvent" },
+    { "$ref": "#/$defs/PlanProposedEvent" },
+    { "$ref": "#/$defs/PlanApprovedEvent" },
+    { "$ref": "#/$defs/PlanRejectedEvent" },
+    { "$ref": "#/$defs/PlanSupersededEvent" }
+  ],
+  "$defs": {
+    "EventEnvelope": {
+      "description": "Fields shared by every event.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "t", "type", "entity", "payload"],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Position of the event in its run. Increases by one per event and never repeats, so consumers can drop duplicates and resume after a gap."
+        },
+        "t": { "type": "number", "minimum": 0, "description": "Simulation time in shift minutes." },
+        "type": { "type": "string", "description": "Event type, as listed in the catalog." },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the subject of the event: a run, task, vehicle, charger, disturbance, plan or data record."
+        },
+        "payload": { "type": "object", "description": "Fields specific to the event type." }
+      }
+    },
+    "RunPayload": {
+      "description": "Payload of the run.* events.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "sim_time_min", "speed"],
+      "properties": {
+        "run_id": { "type": "string", "minLength": 1 },
+        "sim_time_min": { "type": "number", "minimum": 0 },
+        "speed": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Playback speed as a multiple of real time; 0 while paused."
+        },
+        "policy": {
+          "enum": [
+            "fcfs_baseline",
+            "rolling_heuristic",
+            "joint_rolling",
+            "cpsat_rolling",
+            "rl_policy"
+          ],
+          "description": "Policy of the run. Set on run.started."
+        },
+        "outcome": {
+          "enum": ["completed", "cancelled", "failed"],
+          "description": "How the run ended. Set on run.finished."
+        }
+      }
+    },
+    "TaskReleasedPayload": {
+      "description": "Payload of task.released.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "vehicle_id",
+        "origin_node",
+        "destination_node",
+        "release_min",
+        "deadline_min",
+        "priority"
+      ],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": {
+          "type": ["string", "null"],
+          "description": "Vehicle that holds the task before the event; null until it is assigned. A task that is re-released carries the vehicle that gave it up."
+        },
+        "origin_node": { "type": "string", "minLength": 1 },
+        "destination_node": { "type": "string", "minLength": 1 },
+        "release_min": { "type": "number", "minimum": 0 },
+        "deadline_min": { "type": "number", "minimum": 0 },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "1 is the highest priority."
+        }
+      }
+    },
+    "TaskAssignedPayload": {
+      "description": "Payload of task.assigned.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "vehicle_id",
+        "plan_id",
+        "plan_version",
+        "planned_start_min",
+        "planned_finish_min"
+      ],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "plan_id": { "type": "string", "minLength": 1 },
+        "plan_version": { "type": "integer", "minimum": 1 },
+        "planned_start_min": { "type": "number", "minimum": 0 },
+        "planned_finish_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "TaskStartedPayload": {
+      "description": "Payload of task.started.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "vehicle_id", "start_min"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "start_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "TaskCompletedPayload": {
+      "description": "Payload of task.completed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "vehicle_id",
+        "start_min",
+        "finish_min",
+        "deadline_min",
+        "tardiness_min",
+        "on_time",
+        "energy_kwh"
+      ],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "start_min": { "type": "number", "minimum": 0 },
+        "finish_min": { "type": "number", "minimum": 0 },
+        "deadline_min": { "type": "number", "minimum": 0 },
+        "tardiness_min": { "type": "number", "minimum": 0 },
+        "on_time": { "type": "boolean" },
+        "energy_kwh": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Energy used for driving and handling while doing the task."
+        }
+      }
+    },
+    "TaskUnassignedPayload": {
+      "description": "Payload of task.unassigned.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "vehicle_id", "reason"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": {
+          "type": ["string", "null"],
+          "description": "Vehicle that held the task, if any; null when no vehicle was ever assigned."
+        },
+        "reason": {
+          "enum": [
+            "no_feasible_vehicle",
+            "preempted",
+            "vehicle_unavailable",
+            "deadline_passed",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    "VehicleDepartedPayload": {
+      "description": "Payload of vehicle.departed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "from_node",
+        "to_node",
+        "path",
+        "purpose",
+        "depart_min",
+        "arrive_min",
+        "soc_pct"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "from_node": { "type": "string", "minLength": 1 },
+        "to_node": { "type": "string", "minLength": 1 },
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Nodes the vehicle passes, from_node first and to_node last."
+        },
+        "purpose": {
+          "enum": ["empty", "loaded", "to_charger"],
+          "description": "Why the vehicle moves: to reach the origin of its task, to carry out a task, or to reach a charger."
+        },
+        "depart_min": { "type": "number", "minimum": 0 },
+        "arrive_min": { "type": "number", "minimum": 0 },
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "VehicleArrivedPayload": {
+      "description": "Payload of vehicle.arrived.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicle_id", "node_id", "arrive_min", "soc_pct", "distance_km", "task_id"],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "node_id": { "type": "string", "minLength": 1 },
+        "arrive_min": { "type": "number", "minimum": 0 },
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "distance_km": { "type": "number", "minimum": 0 },
+        "task_id": {
+          "type": ["string", "null"],
+          "description": "Task the vehicle is serving with this move; null when the vehicle is not serving a task."
+        }
+      }
+    },
+    "VehicleIdlePayload": {
+      "description": "Payload of vehicle.idle.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicle_id", "node_id", "since_min", "soc_pct"],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "node_id": { "type": "string", "minLength": 1 },
+        "since_min": { "type": "number", "minimum": 0 },
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "VehicleDelayedPayload": {
+      "description": "Payload of vehicle.delayed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicle_id", "delay_min", "until_min", "reason", "task_id"],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "delay_min": { "type": "number", "exclusiveMinimum": 0 },
+        "until_min": { "type": "number", "minimum": 0 },
+        "reason": { "enum": ["disturbance", "traffic", "charger_queue"] },
+        "task_id": { "type": ["string", "null"] }
+      }
+    },
+    "ChargeQueuedPayload": {
+      "description": "Payload of charge.queued.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicle_id", "charger_id", "queued_at_min", "queue_position"],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "charger_id": { "type": "string", "minLength": 1 },
+        "queued_at_min": { "type": "number", "minimum": 0 },
+        "queue_position": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "ChargeStartedPayload": {
+      "description": "Payload of charge.started.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "charger_id",
+        "start_min",
+        "wait_min",
+        "soc_before_pct",
+        "planned_end_min"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "charger_id": { "type": "string", "minLength": 1 },
+        "start_min": { "type": "number", "minimum": 0 },
+        "wait_min": { "type": "number", "minimum": 0 },
+        "soc_before_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "planned_end_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "ChargeEndedPayload": {
+      "description": "Payload of charge.ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "charger_id",
+        "start_min",
+        "end_min",
+        "energy_kwh",
+        "soc_before_pct",
+        "soc_after_pct",
+        "wait_min",
+        "reason"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "charger_id": { "type": "string", "minLength": 1 },
+        "start_min": { "type": "number", "minimum": 0 },
+        "end_min": { "type": "number", "minimum": 0 },
+        "energy_kwh": { "type": "number", "minimum": 0 },
+        "soc_before_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "soc_after_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "wait_min": { "type": "number", "minimum": 0 },
+        "reason": {
+          "enum": ["target_reached", "need_covered", "preempted", "charger_outage", "shift_end"]
+        }
+      }
+    },
+    "ChargeCancelledPayload": {
+      "description": "Payload of charge.cancelled.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "charger_id",
+        "cancelled_at_min",
+        "reservation_start_min",
+        "reason"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "charger_id": { "type": "string", "minLength": 1 },
+        "cancelled_at_min": { "type": "number", "minimum": 0 },
+        "reservation_start_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Start of the reservation that was dropped; null when the session had already started."
+        },
+        "reason": {
+          "enum": ["vehicle_unavailable", "charger_outage", "preempted", "plan_superseded"]
+        }
+      }
+    },
+    "ChargerOutagePayload": {
+      "description": "Payload of charger.outage.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["until_min"],
+      "properties": {
+        "until_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shift minute from which the charger can be used again."
+        }
+      }
+    },
+    "ChargerRestoredPayload": {
+      "description": "Payload of charger.restored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["restored_min"],
+      "properties": {
+        "restored_min": { "type": "number", "minimum": 0 }
+      }
+    },
+    "ChargerStalePayload": {
+      "description": "Payload of charger.stale.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stale_since_min"],
+      "properties": {
+        "stale_since_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shift minute of the last status report that can be trusted. The charger is not reserved until a newer report arrives."
+        }
+      }
+    },
+    "SocLowPayload": {
+      "description": "Payload of soc.low.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["soc_pct"],
+      "properties": {
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "threshold_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Charge threshold the vehicle fell to or below."
+        }
+      }
+    },
+    "SocCriticalPayload": {
+      "description": "Payload of soc.critical.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["soc_pct", "reserve_pct"],
+      "properties": {
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "reserve_pct": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "SocInvalidPayload": {
+      "description": "Payload of soc.invalid.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["soc_pct", "fault_type"],
+      "properties": {
+        "soc_pct": {
+          "type": ["number", "null"],
+          "description": "The reported SOC; null when it is missing."
+        },
+        "fault_type": { "enum": ["missing_soc", "soc_outlier"] }
+      }
+    },
+    "DisturbancePayload": {
+      "description": "Payload of the disturbance.* events. Which fields are set depends on the event type.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disturbance_id", "event_type", "target_id", "magnitude", "unit"],
+      "properties": {
+        "disturbance_id": { "type": "string", "minLength": 1 },
+        "event_type": {
+          "enum": ["charger_outage", "travel_time_surge", "urgent_task_surge", "vehicle_delay"]
+        },
+        "target_id": {
+          "type": "string",
+          "description": "Identifier of the affected charger or vehicle; empty when the disturbance has no single target."
+        },
+        "magnitude": {
+          "type": "number",
+          "description": "Size of the disturbance, in the unit named by `unit`."
+        },
+        "unit": {
+          "enum": [
+            "charger_count",
+            "travel_time_multiplier",
+            "additional_tasks",
+            "vehicle_unavailable"
+          ]
+        },
+        "apply_at_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shift minute at which the disturbance will take effect. Set on disturbance.injected."
+        },
+        "start_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shift minute at which the disturbance took effect. Set on disturbance.applied."
+        },
+        "duration_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Length of the disturbance. Set on disturbance.applied."
+        },
+        "end_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shift minute at which the disturbance ended. Set on disturbance.expired."
+        }
+      }
+    },
+    "QualityPayload": {
+      "description": "Payload of the quality.* events.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["case_id", "entity_type", "entity_id", "fault_type", "handling"],
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the planted case, when the faulty value belongs to one."
+        },
+        "entity_type": { "enum": ["task", "vehicle", "charger"] },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record kept. On quality.deduplicated it is the record whose stable key wins."
+        },
+        "fault_type": {
+          "enum": ["duplicate_task", "missing_soc", "soc_outlier", "stale_charger_status"]
+        },
+        "handling": {
+          "enum": ["quarantine", "deduplicate", "mark_stale", "fallback"],
+          "description": "How the faulty value was handled."
+        },
+        "field_name": {
+          "type": ["string", "null"],
+          "description": "Field that carries the faulty value; null when the whole record is affected."
+        },
+        "injected_value": {
+          "type": ["string", "null"],
+          "description": "The faulty value as planted; null when it was missing."
+        }
+      }
+    },
+    "PlanProposedPayload": {
+      "description": "Payload of plan.proposed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_id",
+        "plan_version",
+        "base_revision",
+        "policy",
+        "trigger",
+        "assignments",
+        "charging_sessions",
+        "kpi_delta"
+      ],
+      "properties": {
+        "plan_id": { "type": "string", "minLength": 1 },
+        "plan_version": { "type": "integer", "minimum": 1 },
+        "base_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Revision of the run state the plan was computed from. Approving the plan against a newer revision is rejected."
+        },
+        "policy": {
+          "enum": [
+            "fcfs_baseline",
+            "rolling_heuristic",
+            "joint_rolling",
+            "cpsat_rolling",
+            "rl_policy"
+          ]
+        },
+        "trigger": {
+          "enum": ["initial", "event", "config_change", "manual"],
+          "description": "Why the plan was computed."
+        },
+        "assignments": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tasks the plan assigns."
+        },
+        "charging_sessions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Charging sessions the plan reserves."
+        },
+        "kpi_delta": {
+          "type": "object",
+          "additionalProperties": { "type": "number" },
+          "description": "Projected change of each KPI against the plan in force, keyed by KPI name."
+        }
+      }
+    },
+    "PlanDecidedPayload": {
+      "description": "Payload of plan.approved, plan.rejected and plan.superseded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan_id", "plan_version", "reason", "actor", "superseded_by"],
+      "properties": {
+        "plan_id": { "type": "string", "minLength": 1 },
+        "plan_version": { "type": "integer", "minimum": 1 },
+        "reason": { "type": ["string", "null"] },
+        "actor": {
+          "type": ["string", "null"],
+          "description": "User who approved or rejected the plan; null when the system decided."
+        },
+        "superseded_by": {
+          "type": ["string", "null"],
+          "description": "Identifier of the plan that replaces this one. Set on plan.superseded."
+        }
+      }
+    },
+    "RunStartedEvent": {
+      "description": "A run was created and started to advance.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "run.started" },
+            "payload": { "$ref": "#/$defs/RunPayload" }
+          }
+        }
+      ]
+    },
+    "RunPausedEvent": {
+      "description": "Playback was paused.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "run.paused" },
+            "payload": { "$ref": "#/$defs/RunPayload" }
+          }
+        }
+      ]
+    },
+    "RunResumedEvent": {
+      "description": "Playback resumed.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "run.resumed" },
+            "payload": { "$ref": "#/$defs/RunPayload" }
+          }
+        }
+      ]
+    },
+    "RunFinishedEvent": {
+      "description": "The run reached the end of the shift or stopped early; see outcome.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "run.finished" },
+            "payload": { "$ref": "#/$defs/RunPayload" }
+          }
+        }
+      ]
+    },
+    "TaskReleasedEvent": {
+      "description": "A task became known to the dispatcher.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "task.released" },
+            "payload": { "$ref": "#/$defs/TaskReleasedPayload" }
+          }
+        }
+      ]
+    },
+    "TaskAssignedEvent": {
+      "description": "The dispatcher assigned a task to a vehicle under a plan.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "task.assigned" },
+            "payload": { "$ref": "#/$defs/TaskAssignedPayload" }
+          }
+        }
+      ]
+    },
+    "TaskStartedEvent": {
+      "description": "A vehicle began handling a task.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "task.started" },
+            "payload": { "$ref": "#/$defs/TaskStartedPayload" }
+          }
+        }
+      ]
+    },
+    "TaskCompletedEvent": {
+      "description": "A task was completed.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "task.completed" },
+            "payload": { "$ref": "#/$defs/TaskCompletedPayload" }
+          }
+        }
+      ]
+    },
+    "TaskUnassignedEvent": {
+      "description": "A task lost its vehicle or never got one; reason says why.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "task.unassigned" },
+            "payload": { "$ref": "#/$defs/TaskUnassignedPayload" }
+          }
+        }
+      ]
+    },
+    "VehicleDepartedEvent": {
+      "description": "A vehicle left a node for another node.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "vehicle.departed" },
+            "payload": { "$ref": "#/$defs/VehicleDepartedPayload" }
+          }
+        }
+      ]
+    },
+    "VehicleArrivedEvent": {
+      "description": "A vehicle reached a node.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "vehicle.arrived" },
+            "payload": { "$ref": "#/$defs/VehicleArrivedPayload" }
+          }
+        }
+      ]
+    },
+    "VehicleIdleEvent": {
+      "description": "A vehicle has no work and waits at a node.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "vehicle.idle" },
+            "payload": { "$ref": "#/$defs/VehicleIdlePayload" }
+          }
+        }
+      ]
+    },
+    "VehicleDelayedEvent": {
+      "description": "A disturbance delays a vehicle.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "vehicle.delayed" },
+            "payload": { "$ref": "#/$defs/VehicleDelayedPayload" }
+          }
+        }
+      ]
+    },
+    "ChargeQueuedEvent": {
+      "description": "A vehicle joined the queue of a charger.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charge.queued" },
+            "payload": { "$ref": "#/$defs/ChargeQueuedPayload" }
+          }
+        }
+      ]
+    },
+    "ChargeStartedEvent": {
+      "description": "Charging began after a wait.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charge.started" },
+            "payload": { "$ref": "#/$defs/ChargeStartedPayload" }
+          }
+        }
+      ]
+    },
+    "ChargeEndedEvent": {
+      "description": "A charging session ended; reason says why.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charge.ended" },
+            "payload": { "$ref": "#/$defs/ChargeEndedPayload" }
+          }
+        }
+      ]
+    },
+    "ChargeCancelledEvent": {
+      "description": "A charging reservation or session was dropped before completing.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charge.cancelled" },
+            "payload": { "$ref": "#/$defs/ChargeCancelledPayload" }
+          }
+        }
+      ]
+    },
+    "ChargerOutageEvent": {
+      "description": "A charger went out of service.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charger.outage" },
+            "payload": { "$ref": "#/$defs/ChargerOutagePayload" }
+          }
+        }
+      ]
+    },
+    "ChargerRestoredEvent": {
+      "description": "A charger is available again.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charger.restored" },
+            "payload": { "$ref": "#/$defs/ChargerRestoredPayload" }
+          }
+        }
+      ]
+    },
+    "ChargerStaleEvent": {
+      "description": "The status of a charger has not been reported for too long.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "charger.stale" },
+            "payload": { "$ref": "#/$defs/ChargerStalePayload" }
+          }
+        }
+      ]
+    },
+    "SocLowEvent": {
+      "description": "The state of charge of a vehicle fell to its charge threshold.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "soc.low" },
+            "payload": { "$ref": "#/$defs/SocLowPayload" }
+          }
+        }
+      ]
+    },
+    "SocCriticalEvent": {
+      "description": "The state of charge of a vehicle came close to the reserve.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "soc.critical" },
+            "payload": { "$ref": "#/$defs/SocCriticalPayload" }
+          }
+        }
+      ]
+    },
+    "SocInvalidEvent": {
+      "description": "The reported state of charge of a vehicle is missing or out of range.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "soc.invalid" },
+            "payload": { "$ref": "#/$defs/SocInvalidPayload" }
+          }
+        }
+      ]
+    },
+    "DisturbanceInjectedEvent": {
+      "description": "A disturbance command was accepted and scheduled.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "disturbance.injected" },
+            "payload": { "$ref": "#/$defs/DisturbancePayload" }
+          }
+        }
+      ]
+    },
+    "DisturbanceAppliedEvent": {
+      "description": "A disturbance took effect.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "disturbance.applied" },
+            "payload": { "$ref": "#/$defs/DisturbancePayload" }
+          }
+        }
+      ]
+    },
+    "DisturbanceExpiredEvent": {
+      "description": "A disturbance ended.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "disturbance.expired" },
+            "payload": { "$ref": "#/$defs/DisturbancePayload" }
+          }
+        }
+      ]
+    },
+    "QualityQuarantinedEvent": {
+      "description": "A faulty value was set aside and not used for scheduling.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "quality.quarantined" },
+            "payload": { "$ref": "#/$defs/QualityPayload" }
+          }
+        }
+      ]
+    },
+    "QualityDeduplicatedEvent": {
+      "description": "A duplicated record was dropped.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "quality.deduplicated" },
+            "payload": { "$ref": "#/$defs/QualityPayload" }
+          }
+        }
+      ]
+    },
+    "QualityStaleEvent": {
+      "description": "A record was marked stale and kept out of reservation.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "quality.stale" },
+            "payload": { "$ref": "#/$defs/QualityPayload" }
+          }
+        }
+      ]
+    },
+    "PlanProposedEvent": {
+      "description": "The dispatcher proposed a plan.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "plan.proposed" },
+            "payload": { "$ref": "#/$defs/PlanProposedPayload" }
+          }
+        }
+      ]
+    },
+    "PlanApprovedEvent": {
+      "description": "A proposed plan was adopted.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "plan.approved" },
+            "payload": { "$ref": "#/$defs/PlanDecidedPayload" }
+          }
+        }
+      ]
+    },
+    "PlanRejectedEvent": {
+      "description": "A proposed plan was rejected.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "plan.rejected" },
+            "payload": { "$ref": "#/$defs/PlanDecidedPayload" }
+          }
+        }
+      ]
+    },
+    "PlanSupersededEvent": {
+      "description": "A plan was replaced by a newer one.",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "required": ["type", "payload"],
+          "properties": {
+            "type": { "const": "plan.superseded" },
+            "payload": { "$ref": "#/$defs/PlanDecidedPayload" }
+          }
+        }
+      ]
+    }
+  }
+}

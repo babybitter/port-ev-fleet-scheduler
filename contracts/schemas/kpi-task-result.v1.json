@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/kpi-task-result.v1.json",
+  "title": "KpiTaskResult",
+  "description": "Result of one task in one run. The fields are the columns of baseline_task_results.csv, so that old results can be compared task by task. Empty cells of the CSV are null here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scenario_id",
+    "task_id",
+    "status",
+    "vehicle_id",
+    "release_min",
+    "deadline_min",
+    "task_start_min",
+    "task_finish_min",
+    "tardiness_min",
+    "on_time",
+    "charger_id",
+    "charge_wait_min",
+    "charge_kwh",
+    "soc_before_pct",
+    "soc_after_pct",
+    "energy_kwh",
+    "empty_distance_km"
+  ],
+  "properties": {
+    "scenario_id": { "type": "string", "minLength": 1 },
+    "task_id": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["completed", "completed_after_shift", "unassigned_no_feasible_vehicle"] },
+    "vehicle_id": {
+      "type": ["string", "null"],
+      "description": "Vehicle that did the task; null when the task is unassigned."
+    },
+    "release_min": { "type": "number", "minimum": 0 },
+    "deadline_min": { "type": "number", "minimum": 0 },
+    "task_start_min": { "type": ["number", "null"], "minimum": 0 },
+    "task_finish_min": { "type": ["number", "null"], "minimum": 0 },
+    "tardiness_min": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "max(0, task_finish_min - deadline_min); null when the task is unassigned."
+    },
+    "on_time": {
+      "type": "boolean",
+      "description": "task_finish_min is not later than deadline_min."
+    },
+    "charger_id": {
+      "type": ["string", "null"],
+      "description": "Charger the vehicle used while doing the task; null when it did not charge."
+    },
+    "charge_wait_min": { "type": "number", "minimum": 0 },
+    "charge_kwh": { "type": "number", "minimum": 0 },
+    "soc_before_pct": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100,
+      "description": "SOC when the task was dispatched."
+    },
+    "soc_after_pct": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100,
+      "description": "SOC after the task was completed."
+    },
+    "energy_kwh": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Energy used for driving and handling while doing the task."
+    },
+    "empty_distance_km": { "type": "number", "minimum": 0 }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "config_version_id": "objective-balanced",
+  "kind": "objective_weights",
+  "version": 1,
+  "created_by": null,
+  "payload": {
+    "tardiness": 1.0,
+    "queue_wait": 0.3,
+    "energy": 0.1,
+    "unfinished": 50.0,
+    "reserve_penalty": 100.0,
+    "energy_cost": 0.2,
+    "peak_power": 0.05,
+    "plan_deviation": 0.1
+  }
+}

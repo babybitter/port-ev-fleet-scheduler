@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/config.v1.json",
+  "title": "ConfigVersion",
+  "description": "One immutable, versioned configuration profile. Saving a configuration always creates a new version, and a run references the versions it used, so any result can be reproduced. `kind` selects the shape of `payload`.",
+  "oneOf": [{ "$ref": "#/$defs/ObjectiveWeightsConfig" }, { "$ref": "#/$defs/SolverConfig" }],
+  "$defs": {
+    "ConfigEnvelope": {
+      "description": "Fields shared by every configuration profile.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config_version_id", "kind", "version", "payload"],
+      "properties": {
+        "config_version_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the profile; one profile has one version history."
+        },
+        "kind": { "type": "string", "description": "Which configuration the profile holds." },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Position of this version in the history of the profile."
+        },
+        "created_by": {
+          "type": ["string", "null"],
+          "description": "User who saved the version; null for versions shipped with the system."
+        },
+        "payload": { "type": "object" }
+      }
+    },
+    "ObjectiveWeightsPayload": {
+      "description": "Weights of the scheduling objective. Hard rules such as the SOC reserve are constraints and have no weight; a larger weight puts more emphasis on the term.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tardiness",
+        "queue_wait",
+        "energy",
+        "unfinished",
+        "reserve_penalty",
+        "energy_cost",
+        "peak_power",
+        "plan_deviation"
+      ],
+      "properties": {
+        "tardiness": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the priority-weighted task tardiness."
+        },
+        "queue_wait": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the time vehicles wait for a charger."
+        },
+        "energy": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the energy used for driving and handling."
+        },
+        "unfinished": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Penalty for each task that is not completed."
+        },
+        "reserve_penalty": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Penalty for a reserve violation."
+        },
+        "energy_cost": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the cost of the energy charged."
+        },
+        "peak_power": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the peak charging power of the shift."
+        },
+        "plan_deviation": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Weight of the change against the plan currently in force."
+        }
+      }
+    },
+    "SolverPayload": {
+      "description": "How the dispatching and charging optimizers are run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "time_limit_ms", "fallback_chain", "seed", "plugin_options"],
+      "properties": {
+        "algorithm": {
+          "enum": ["auto", "heuristic", "milp_pulp", "cpsat"],
+          "description": "Optimizer asked for; `auto` lets the registry pick the strongest one that can solve the problem."
+        },
+        "time_limit_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 30000,
+          "description": "Wall-clock budget of one optimization."
+        },
+        "fallback_chain": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["heuristic", "milp_pulp", "cpsat"] },
+          "description": "Optimizers to try, in order, when the previous one fails or runs out of time."
+        },
+        "seed": {
+          "type": ["integer", "null"],
+          "description": "Seed of the optimizers; null uses the seed of the run."
+        },
+        "plugin_options": {
+          "type": "object",
+          "description": "Private options of the optimizer plugins, validated against the option schema each plugin publishes."
+        }
+      }
+    },
+    "ObjectiveWeightsConfig": {
+      "description": "Profile holding the weights of the scheduling objective.",
+      "allOf": [
+        { "$ref": "#/$defs/ConfigEnvelope" },
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": { "const": "objective_weights" },
+            "payload": { "$ref": "#/$defs/ObjectiveWeightsPayload" }
+          }
+        }
+      ]
+    },
+    "SolverConfig": {
+      "description": "Profile holding the solver settings.",
+      "allOf": [
+        { "$ref": "#/$defs/ConfigEnvelope" },
+        {
+          "type": "object",
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": { "const": "solver" },
+            "payload": { "$ref": "#/$defs/SolverPayload" }
+          }
+        }
+      ]
+    }
+  }
+}

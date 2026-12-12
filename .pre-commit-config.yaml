@@ -49,3 +49,12 @@ repos:
         pass_filenames: false
         files: ^web/.*\.(js|jsx|ts|tsx)$
         exclude: ^web/src/shared/api/generated/
+
+      # Runs the workspace itself, not a managed environment, because the
+      # generator imports the API package and the tools pinned in the lock files.
+      - id: contracts
+        name: generated code matches contracts/
+        entry: uv run --frozen python contracts/generate.py --check
+        language: system
+        pass_filenames: false
+        files: ^(contracts/|libs/contracts/src/portev/contracts/generated/|web/src/shared/api/generated/|apps/api/src/|pyproject\.toml$|uv\.lock$|web/package\.json$|pnpm-lock\.yaml$)

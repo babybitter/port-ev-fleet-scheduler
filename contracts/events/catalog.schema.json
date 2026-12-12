@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/events/catalog.schema.json",
+  "title": "EventCatalog",
+  "description": "Shape of an event catalog. A catalog lists the event types of one protocol version together with what the schemas cannot express: the category used to group them in the interface, the kind of identifier carried by `entity`, and a display label.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "categories", "events"],
+  "properties": {
+    "$schema": { "const": "./catalog.schema.json" },
+    "version": { "const": "v1" },
+    "categories": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/category" } },
+    "events": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/event" } }
+  },
+  "$defs": {
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label"],
+      "properties": {
+        "key": { "$ref": "#/$defs/name" },
+        "label": { "$ref": "#/$defs/label" }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "category", "subject", "label", "payload"],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/name",
+          "description": "Event type, equal to the `type` of the matching event variant in sim-event.v1.json."
+        },
+        "category": { "$ref": "#/$defs/name" },
+        "subject": {
+          "$ref": "#/$defs/name",
+          "description": "Kind of identifier carried by `entity`."
+        },
+        "label": { "$ref": "#/$defs/label" },
+        "payload": {
+          "$ref": "#/$defs/definition",
+          "description": "Name of the definition in sim-event.v1.json that shapes `payload`."
+        }
+      }
+    },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+    "definition": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+    "label": { "type": "string", "minLength": 1 }
+  }
+}

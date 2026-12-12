@@ -27,6 +27,25 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pyright
 
+  contracts:
+    name: generated code matches the contracts
+    runs-on: ubuntu-latest
+    # The generator needs both toolchains: the Node side writes the TypeScript.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: uv sync --locked
+      - run: pnpm install --frozen-lockfile
+      - run: uv run python contracts/generate.py --check
+
   test:
     name: tests against PostgreSQL 17
     runs-on: ubuntu-latest

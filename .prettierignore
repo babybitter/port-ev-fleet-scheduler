@@ -2,5 +2,8 @@
 pnpm-lock.yaml
 uv.lock
 
-# Types written by the contract generator. Regenerate them instead of editing.
+# Written by the contract generator, in the layout the generator chooses.
+# Regenerate them instead of editing or reformatting.
 web/src/shared/api/generated/
+contracts/openapi/openapi.json
+contracts/events/catalog.v1.md

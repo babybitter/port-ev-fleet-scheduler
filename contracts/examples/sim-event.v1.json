@@ -1,0 +1,451 @@
+[
+  {
+    "seq": 1,
+    "t": 0.0,
+    "type": "run.started",
+    "entity": "RUN-7F3A",
+    "payload": {
+      "run_id": "RUN-7F3A",
+      "sim_time_min": 0.0,
+      "speed": 8.0,
+      "policy": "rolling_heuristic"
+    }
+  },
+  {
+    "seq": 2,
+    "t": 0.0,
+    "type": "plan.proposed",
+    "entity": "PLAN-0001",
+    "payload": {
+      "plan_id": "PLAN-0001",
+      "plan_version": 1,
+      "base_revision": 1,
+      "policy": "rolling_heuristic",
+      "trigger": "initial",
+      "assignments": 6,
+      "charging_sessions": 1,
+      "kpi_delta": { "mean_tardiness_min": 0.0, "on_time_completion_rate_pct": 0.0 }
+    }
+  },
+  {
+    "seq": 3,
+    "t": 0.0,
+    "type": "plan.approved",
+    "entity": "PLAN-0001",
+    "payload": {
+      "plan_id": "PLAN-0001",
+      "plan_version": 1,
+      "reason": null,
+      "actor": null,
+      "superseded_by": null
+    }
+  },
+  {
+    "seq": 4,
+    "t": 0.374,
+    "type": "task.released",
+    "entity": "S003-T003",
+    "payload": {
+      "task_id": "S003-T003",
+      "vehicle_id": null,
+      "origin_node": "N04",
+      "destination_node": "N07",
+      "release_min": 0.374,
+      "deadline_min": 36.201,
+      "priority": 1
+    }
+  },
+  {
+    "seq": 5,
+    "t": 0.4,
+    "type": "task.assigned",
+    "entity": "S003-T003",
+    "payload": {
+      "task_id": "S003-T003",
+      "vehicle_id": "S003-V04",
+      "plan_id": "PLAN-0001",
+      "plan_version": 1,
+      "planned_start_min": 2.7,
+      "planned_finish_min": 29.8
+    }
+  },
+  {
+    "seq": 6,
+    "t": 0.45,
+    "type": "vehicle.departed",
+    "entity": "S003-V04",
+    "payload": {
+      "vehicle_id": "S003-V04",
+      "from_node": "N03",
+      "to_node": "N04",
+      "path": ["N03", "N04"],
+      "purpose": "empty",
+      "depart_min": 0.45,
+      "arrive_min": 2.7,
+      "soc_pct": 66.4
+    }
+  },
+  {
+    "seq": 7,
+    "t": 2.7,
+    "type": "vehicle.arrived",
+    "entity": "S003-V04",
+    "payload": {
+      "vehicle_id": "S003-V04",
+      "node_id": "N04",
+      "arrive_min": 2.7,
+      "soc_pct": 66.44,
+      "distance_km": 0.5987,
+      "task_id": "S003-T003"
+    }
+  },
+  {
+    "seq": 8,
+    "t": 2.723,
+    "type": "task.started",
+    "entity": "S003-T003",
+    "payload": { "task_id": "S003-T003", "vehicle_id": "S003-V04", "start_min": 2.723 }
+  },
+  {
+    "seq": 9,
+    "t": 2.8,
+    "type": "vehicle.departed",
+    "entity": "S003-V04",
+    "payload": {
+      "vehicle_id": "S003-V04",
+      "from_node": "N04",
+      "to_node": "N07",
+      "path": ["N04", "N05", "N06", "N07"],
+      "purpose": "loaded",
+      "depart_min": 2.8,
+      "arrive_min": 11.98,
+      "soc_pct": 66.44
+    }
+  },
+  {
+    "seq": 10,
+    "t": 11.98,
+    "type": "vehicle.arrived",
+    "entity": "S003-V04",
+    "payload": {
+      "vehicle_id": "S003-V04",
+      "node_id": "N07",
+      "arrive_min": 11.98,
+      "soc_pct": 60.4,
+      "distance_km": 1.8262,
+      "task_id": "S003-T003"
+    }
+  },
+  {
+    "seq": 11,
+    "t": 18.2,
+    "type": "soc.low",
+    "entity": "S003-V01",
+    "payload": { "soc_pct": 34.6, "threshold_pct": 35.0 }
+  },
+  {
+    "seq": 12,
+    "t": 19.0,
+    "type": "charge.queued",
+    "entity": "S003-V01",
+    "payload": {
+      "vehicle_id": "S003-V01",
+      "charger_id": "S003-C02",
+      "queued_at_min": 19.0,
+      "queue_position": 1
+    }
+  },
+  {
+    "seq": 13,
+    "t": 19.5,
+    "type": "charge.started",
+    "entity": "S003-V01",
+    "payload": {
+      "vehicle_id": "S003-V01",
+      "charger_id": "S003-C02",
+      "start_min": 19.5,
+      "wait_min": 0.5,
+      "soc_before_pct": 33.8,
+      "planned_end_min": 63.3
+    }
+  },
+  {
+    "seq": 14,
+    "t": 29.84,
+    "type": "task.completed",
+    "entity": "S003-T003",
+    "payload": {
+      "task_id": "S003-T003",
+      "vehicle_id": "S003-V04",
+      "start_min": 2.723,
+      "finish_min": 29.84,
+      "deadline_min": 36.201,
+      "tardiness_min": 0.0,
+      "on_time": true,
+      "energy_kwh": 11.812
+    }
+  },
+  {
+    "seq": 15,
+    "t": 29.9,
+    "type": "vehicle.idle",
+    "entity": "S003-V04",
+    "payload": { "vehicle_id": "S003-V04", "node_id": "N07", "since_min": 29.84, "soc_pct": 56.97 }
+  },
+  {
+    "seq": 16,
+    "t": 63.3,
+    "type": "charge.ended",
+    "entity": "S003-V01",
+    "payload": {
+      "vehicle_id": "S003-V01",
+      "charger_id": "S003-C02",
+      "start_min": 19.5,
+      "end_min": 63.3,
+      "energy_kwh": 43.7,
+      "soc_before_pct": 33.8,
+      "soc_after_pct": 74.5,
+      "wait_min": 0.5,
+      "reason": "target_reached"
+    }
+  },
+  {
+    "seq": 17,
+    "t": 80.0,
+    "type": "quality.deduplicated",
+    "entity": "S003-T017",
+    "payload": {
+      "case_id": "S003-Q412",
+      "entity_type": "task",
+      "entity_id": "S003-T017",
+      "fault_type": "duplicate_task",
+      "handling": "deduplicate",
+      "field_name": null,
+      "injected_value": null
+    }
+  },
+  {
+    "seq": 18,
+    "t": 90.0,
+    "type": "soc.invalid",
+    "entity": "S003-V02",
+    "payload": { "soc_pct": null, "fault_type": "missing_soc" }
+  },
+  {
+    "seq": 19,
+    "t": 90.0,
+    "type": "quality.quarantined",
+    "entity": "S003-V02",
+    "payload": {
+      "case_id": "S003-Q101",
+      "entity_type": "vehicle",
+      "entity_id": "S003-V02",
+      "fault_type": "missing_soc",
+      "handling": "quarantine",
+      "field_name": "initial_soc_pct",
+      "injected_value": null
+    }
+  },
+  {
+    "seq": 20,
+    "t": 100.0,
+    "type": "charger.stale",
+    "entity": "S003-C03",
+    "payload": { "stale_since_min": 92.5 }
+  },
+  {
+    "seq": 21,
+    "t": 100.5,
+    "type": "quality.stale",
+    "entity": "S003-C03",
+    "payload": {
+      "case_id": "S003-Q407",
+      "entity_type": "charger",
+      "entity_id": "S003-C03",
+      "fault_type": "stale_charger_status",
+      "handling": "mark_stale",
+      "field_name": "status",
+      "injected_value": "available"
+    }
+  },
+  {
+    "seq": 22,
+    "t": 105.0,
+    "type": "disturbance.injected",
+    "entity": "S003-D01",
+    "payload": {
+      "disturbance_id": "S003-D01",
+      "event_type": "charger_outage",
+      "target_id": "S003-C02",
+      "magnitude": 1.0,
+      "unit": "charger_count",
+      "apply_at_min": 121.05
+    }
+  },
+  {
+    "seq": 23,
+    "t": 121.05,
+    "type": "charger.outage",
+    "entity": "S003-C02",
+    "payload": { "until_min": 185.98 }
+  },
+  {
+    "seq": 24,
+    "t": 121.05,
+    "type": "disturbance.applied",
+    "entity": "S003-D01",
+    "payload": {
+      "disturbance_id": "S003-D01",
+      "event_type": "charger_outage",
+      "target_id": "S003-C02",
+      "magnitude": 1.0,
+      "unit": "charger_count",
+      "start_min": 121.05,
+      "duration_min": 64.932
+    }
+  },
+  {
+    "seq": 25,
+    "t": 121.05,
+    "type": "soc.low",
+    "entity": "S003-V01",
+    "payload": { "soc_pct": 18.4 }
+  },
+  {
+    "seq": 26,
+    "t": 121.1,
+    "type": "charge.cancelled",
+    "entity": "S003-V05",
+    "payload": {
+      "vehicle_id": "S003-V05",
+      "charger_id": "S003-C02",
+      "cancelled_at_min": 121.1,
+      "reservation_start_min": 130.0,
+      "reason": "charger_outage"
+    }
+  },
+  {
+    "seq": 27,
+    "t": 121.2,
+    "type": "plan.proposed",
+    "entity": "PLAN-0002",
+    "payload": {
+      "plan_id": "PLAN-0002",
+      "plan_version": 2,
+      "base_revision": 7,
+      "policy": "rolling_heuristic",
+      "trigger": "event",
+      "assignments": 5,
+      "charging_sessions": 2,
+      "kpi_delta": { "mean_tardiness_min": 0.842, "total_charge_queue_min": 6.5 }
+    }
+  },
+  {
+    "seq": 28,
+    "t": 121.5,
+    "type": "plan.approved",
+    "entity": "PLAN-0002",
+    "payload": {
+      "plan_id": "PLAN-0002",
+      "plan_version": 2,
+      "reason": null,
+      "actor": "dispatcher",
+      "superseded_by": null
+    }
+  },
+  {
+    "seq": 29,
+    "t": 121.5,
+    "type": "plan.superseded",
+    "entity": "PLAN-0001",
+    "payload": {
+      "plan_id": "PLAN-0001",
+      "plan_version": 1,
+      "reason": null,
+      "actor": null,
+      "superseded_by": "PLAN-0002"
+    }
+  },
+  {
+    "seq": 30,
+    "t": 121.6,
+    "type": "soc.critical",
+    "entity": "S003-V01",
+    "payload": { "soc_pct": 15.8, "reserve_pct": 15.0 }
+  },
+  {
+    "seq": 31,
+    "t": 130.0,
+    "type": "task.unassigned",
+    "entity": "S003-T028",
+    "payload": { "task_id": "S003-T028", "vehicle_id": null, "reason": "no_feasible_vehicle" }
+  },
+  {
+    "seq": 32,
+    "t": 150.0,
+    "type": "vehicle.delayed",
+    "entity": "S003-V07",
+    "payload": {
+      "vehicle_id": "S003-V07",
+      "delay_min": 18.5,
+      "until_min": 168.5,
+      "reason": "disturbance",
+      "task_id": "S003-T031"
+    }
+  },
+  {
+    "seq": 33,
+    "t": 185.98,
+    "type": "charger.restored",
+    "entity": "S003-C02",
+    "payload": { "restored_min": 185.98 }
+  },
+  {
+    "seq": 34,
+    "t": 185.98,
+    "type": "disturbance.expired",
+    "entity": "S003-D01",
+    "payload": {
+      "disturbance_id": "S003-D01",
+      "event_type": "charger_outage",
+      "target_id": "S003-C02",
+      "magnitude": 1.0,
+      "unit": "charger_count",
+      "end_min": 185.98
+    }
+  },
+  {
+    "seq": 35,
+    "t": 200.0,
+    "type": "plan.rejected",
+    "entity": "PLAN-0003",
+    "payload": {
+      "plan_id": "PLAN-0003",
+      "plan_version": 1,
+      "reason": "keeps V02 busy past its reserve",
+      "actor": "dispatcher",
+      "superseded_by": null
+    }
+  },
+  {
+    "seq": 36,
+    "t": 420.0,
+    "type": "run.paused",
+    "entity": "RUN-7F3A",
+    "payload": { "run_id": "RUN-7F3A", "sim_time_min": 420.0, "speed": 0.0 }
+  },
+  {
+    "seq": 37,
+    "t": 425.0,
+    "type": "run.resumed",
+    "entity": "RUN-7F3A",
+    "payload": { "run_id": "RUN-7F3A", "sim_time_min": 425.0, "speed": 8.0 }
+  },
+  {
+    "seq": 38,
+    "t": 480.0,
+    "type": "run.finished",
+    "entity": "RUN-7F3A",
+    "payload": { "run_id": "RUN-7F3A", "sim_time_min": 480.0, "speed": 0.0, "outcome": "completed" }
+  }
+]

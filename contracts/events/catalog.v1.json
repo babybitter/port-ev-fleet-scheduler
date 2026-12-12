@@ -1,0 +1,248 @@
+{
+  "$schema": "./catalog.schema.json",
+  "version": "v1",
+  "categories": [
+    { "key": "run", "label": "运行" },
+    { "key": "task", "label": "任务" },
+    { "key": "vehicle", "label": "车辆" },
+    { "key": "charge", "label": "充电" },
+    { "key": "facility", "label": "设施" },
+    { "key": "soc", "label": "电量" },
+    { "key": "disturbance", "label": "扰动" },
+    { "key": "quality", "label": "数据质量" },
+    { "key": "plan", "label": "计划" }
+  ],
+  "events": [
+    {
+      "type": "run.started",
+      "category": "run",
+      "subject": "run",
+      "label": "运行开始",
+      "payload": "RunPayload"
+    },
+    {
+      "type": "run.paused",
+      "category": "run",
+      "subject": "run",
+      "label": "运行暂停",
+      "payload": "RunPayload"
+    },
+    {
+      "type": "run.resumed",
+      "category": "run",
+      "subject": "run",
+      "label": "运行继续",
+      "payload": "RunPayload"
+    },
+    {
+      "type": "run.finished",
+      "category": "run",
+      "subject": "run",
+      "label": "运行结束",
+      "payload": "RunPayload"
+    },
+    {
+      "type": "task.released",
+      "category": "task",
+      "subject": "task",
+      "label": "任务下达",
+      "payload": "TaskReleasedPayload"
+    },
+    {
+      "type": "task.assigned",
+      "category": "task",
+      "subject": "task",
+      "label": "任务已派发",
+      "payload": "TaskAssignedPayload"
+    },
+    {
+      "type": "task.started",
+      "category": "task",
+      "subject": "task",
+      "label": "任务开始",
+      "payload": "TaskStartedPayload"
+    },
+    {
+      "type": "task.completed",
+      "category": "task",
+      "subject": "task",
+      "label": "任务完成",
+      "payload": "TaskCompletedPayload"
+    },
+    {
+      "type": "task.unassigned",
+      "category": "task",
+      "subject": "task",
+      "label": "任务未分配",
+      "payload": "TaskUnassignedPayload"
+    },
+    {
+      "type": "vehicle.departed",
+      "category": "vehicle",
+      "subject": "vehicle",
+      "label": "车辆出发",
+      "payload": "VehicleDepartedPayload"
+    },
+    {
+      "type": "vehicle.arrived",
+      "category": "vehicle",
+      "subject": "vehicle",
+      "label": "车辆到达",
+      "payload": "VehicleArrivedPayload"
+    },
+    {
+      "type": "vehicle.idle",
+      "category": "vehicle",
+      "subject": "vehicle",
+      "label": "车辆空闲",
+      "payload": "VehicleIdlePayload"
+    },
+    {
+      "type": "vehicle.delayed",
+      "category": "vehicle",
+      "subject": "vehicle",
+      "label": "车辆延误",
+      "payload": "VehicleDelayedPayload"
+    },
+    {
+      "type": "charge.queued",
+      "category": "charge",
+      "subject": "vehicle",
+      "label": "进入充电队列",
+      "payload": "ChargeQueuedPayload"
+    },
+    {
+      "type": "charge.started",
+      "category": "charge",
+      "subject": "vehicle",
+      "label": "开始充电",
+      "payload": "ChargeStartedPayload"
+    },
+    {
+      "type": "charge.ended",
+      "category": "charge",
+      "subject": "vehicle",
+      "label": "充电结束",
+      "payload": "ChargeEndedPayload"
+    },
+    {
+      "type": "charge.cancelled",
+      "category": "charge",
+      "subject": "vehicle",
+      "label": "充电取消",
+      "payload": "ChargeCancelledPayload"
+    },
+    {
+      "type": "charger.outage",
+      "category": "facility",
+      "subject": "charger",
+      "label": "充电桩停运",
+      "payload": "ChargerOutagePayload"
+    },
+    {
+      "type": "charger.restored",
+      "category": "facility",
+      "subject": "charger",
+      "label": "充电桩恢复",
+      "payload": "ChargerRestoredPayload"
+    },
+    {
+      "type": "charger.stale",
+      "category": "facility",
+      "subject": "charger",
+      "label": "充电桩状态过期",
+      "payload": "ChargerStalePayload"
+    },
+    {
+      "type": "soc.low",
+      "category": "soc",
+      "subject": "vehicle",
+      "label": "电量偏低",
+      "payload": "SocLowPayload"
+    },
+    {
+      "type": "soc.critical",
+      "category": "soc",
+      "subject": "vehicle",
+      "label": "电量告急",
+      "payload": "SocCriticalPayload"
+    },
+    {
+      "type": "soc.invalid",
+      "category": "soc",
+      "subject": "vehicle",
+      "label": "电量数据无效",
+      "payload": "SocInvalidPayload"
+    },
+    {
+      "type": "disturbance.injected",
+      "category": "disturbance",
+      "subject": "disturbance",
+      "label": "扰动已受理",
+      "payload": "DisturbancePayload"
+    },
+    {
+      "type": "disturbance.applied",
+      "category": "disturbance",
+      "subject": "disturbance",
+      "label": "扰动生效",
+      "payload": "DisturbancePayload"
+    },
+    {
+      "type": "disturbance.expired",
+      "category": "disturbance",
+      "subject": "disturbance",
+      "label": "扰动结束",
+      "payload": "DisturbancePayload"
+    },
+    {
+      "type": "quality.quarantined",
+      "category": "quality",
+      "subject": "record",
+      "label": "数据已隔离",
+      "payload": "QualityPayload"
+    },
+    {
+      "type": "quality.deduplicated",
+      "category": "quality",
+      "subject": "record",
+      "label": "重复数据已去重",
+      "payload": "QualityPayload"
+    },
+    {
+      "type": "quality.stale",
+      "category": "quality",
+      "subject": "record",
+      "label": "数据已标记过期",
+      "payload": "QualityPayload"
+    },
+    {
+      "type": "plan.proposed",
+      "category": "plan",
+      "subject": "plan",
+      "label": "计划已提出",
+      "payload": "PlanProposedPayload"
+    },
+    {
+      "type": "plan.approved",
+      "category": "plan",
+      "subject": "plan",
+      "label": "计划已采纳",
+      "payload": "PlanDecidedPayload"
+    },
+    {
+      "type": "plan.rejected",
+      "category": "plan",
+      "subject": "plan",
+      "label": "计划已拒绝",
+      "payload": "PlanDecidedPayload"
+    },
+    {
+      "type": "plan.superseded",
+      "category": "plan",
+      "subject": "plan",
+      "label": "计划已被取代",
+      "payload": "PlanDecidedPayload"
+    }
+  ]
+}

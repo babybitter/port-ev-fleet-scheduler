@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/charging-problem.v1.json",
+  "title": "ChargingProblem",
+  "description": "Input of a charging optimizer: the state of vehicles, chargers, station and tariff over a horizon, plus the options of the call. Flat and explicit so that it can later be turned into a protobuf message.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "scenario_id",
+    "horizon",
+    "vehicles",
+    "chargers",
+    "station",
+    "tariff",
+    "options"
+  ],
+  "properties": {
+    "request_id": { "type": "string" },
+    "scenario_id": { "type": "string" },
+    "run_id": { "type": "string" },
+    "horizon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_min", "end_min", "slot_min"],
+      "properties": {
+        "start_min": { "type": "number", "minimum": 0 },
+        "end_min": { "type": "number", "exclusiveMinimum": 0 },
+        "slot_min": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "vehicles": { "type": "array", "items": { "$ref": "#/$defs/vehicle" } },
+    "chargers": { "type": "array", "items": { "$ref": "#/$defs/charger" } },
+    "station": { "$ref": "#/$defs/station" },
+    "tariff": { "type": "array", "items": { "$ref": "#/$defs/period" } },
+    "options": { "$ref": "#/$defs/options" }
+  },
+  "$defs": {
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "node_id",
+        "free_from_min",
+        "free_to_min",
+        "battery_capacity_kwh",
+        "soc_pct",
+        "reserve_soc_pct",
+        "target_soc_pct",
+        "empty_kwh_per_km",
+        "quality_status"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string" },
+        "node_id": { "type": "string" },
+        "free_from_min": { "type": "number", "minimum": 0 },
+        "free_to_min": { "type": ["number", "null"] },
+        "battery_capacity_kwh": { "type": "number", "exclusiveMinimum": 0 },
+        "soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "reserve_soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "target_soc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "empty_kwh_per_km": { "type": "number", "minimum": 0 },
+        "max_charge_rate_kw": { "type": "number", "exclusiveMinimum": 0 },
+        "energy_need_kwh": { "type": "number", "minimum": 0 },
+        "need_by_min": { "type": ["number", "null"] },
+        "quality_status": { "enum": ["valid", "missing_soc", "soc_outlier", "stale"] }
+      }
+    },
+    "charger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["charger_id", "node_id", "power_kw", "status"],
+      "properties": {
+        "charger_id": { "type": "string" },
+        "node_id": { "type": "string" },
+        "power_kw": { "type": "number", "exclusiveMinimum": 0 },
+        "status": { "enum": ["available", "out_of_service", "stale"] },
+        "available_from_min": { "type": "number", "minimum": 0 },
+        "available_to_min": { "type": "number" },
+        "outages": { "type": "array", "items": { "$ref": "#/$defs/window" } },
+        "bookings": { "type": "array", "items": { "$ref": "#/$defs/booking" } }
+      }
+    },
+    "station": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["station_id", "max_power_kw"],
+      "properties": {
+        "station_id": { "type": "string" },
+        "max_power_kw": { "type": "number", "exclusiveMinimum": 0 },
+        "base_load_kw": {
+          "type": "array",
+          "items": { "type": "number" },
+          "description": "Power the station draws for other consumers in each slot, in kW. Elements are not constrained: a constraint on array items makes the model generator wrap them, which changes the wire shape."
+        }
+      }
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_min", "end_min", "price_per_kwh", "period_type"],
+      "properties": {
+        "start_min": { "type": "number", "minimum": 0 },
+        "end_min": { "type": "number", "exclusiveMinimum": 0 },
+        "price_per_kwh": { "type": "number", "minimum": 0 },
+        "period_type": { "enum": ["valley", "flat", "peak", "sharp"] }
+      }
+    },
+    "window": {
+      "type": "object",
+      "required": ["start_min", "end_min"],
+      "properties": {
+        "start_min": { "type": "number" },
+        "end_min": { "type": "number" }
+      }
+    },
+    "booking": {
+      "type": "object",
+      "required": ["vehicle_id", "start_min", "end_min"],
+      "properties": {
+        "vehicle_id": { "type": "string" },
+        "start_min": { "type": "number" },
+        "end_min": { "type": "number" }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "time_limit_ms"],
+      "properties": {
+        "algorithm": { "enum": ["auto", "heuristic", "milp_pulp", "cpsat"] },
+        "time_limit_ms": { "type": "integer", "minimum": 50, "maximum": 30000 },
+        "seed": { "type": "integer" },
+        "plugin_options": { "type": "object" },
+        "max_alternatives": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "weights": {
+          "type": "object",
+          "properties": {
+            "tardiness": { "type": "number", "minimum": 0 },
+            "queue_wait": { "type": "number", "minimum": 0 },
+            "energy_cost": { "type": "number", "minimum": 0 },
+            "peak_power": { "type": "number", "minimum": 0 },
+            "plan_deviation": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

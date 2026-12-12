@@ -1,0 +1,19 @@
+{
+  "scenario_id": "S001",
+  "task_id": "S001-T003",
+  "status": "completed",
+  "vehicle_id": "S001-V04",
+  "release_min": 0.374,
+  "deadline_min": 36.201,
+  "task_start_min": 2.723,
+  "task_finish_min": 29.84,
+  "tardiness_min": 0.0,
+  "on_time": true,
+  "charger_id": null,
+  "charge_wait_min": 0.0,
+  "charge_kwh": 0.0,
+  "soc_before_pct": 66.438,
+  "soc_after_pct": 56.974,
+  "energy_kwh": 11.812,
+  "empty_distance_km": 0.5987
+}

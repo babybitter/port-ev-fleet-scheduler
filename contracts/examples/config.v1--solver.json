@@ -1,0 +1,13 @@
+{
+  "config_version_id": "solver-default",
+  "kind": "solver",
+  "version": 1,
+  "created_by": null,
+  "payload": {
+    "algorithm": "auto",
+    "time_limit_ms": 2000,
+    "fallback_chain": ["milp_pulp", "cpsat", "heuristic"],
+    "seed": null,
+    "plugin_options": {}
+  }
+}

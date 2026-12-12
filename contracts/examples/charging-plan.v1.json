@@ -1,0 +1,40 @@
+{
+  "request_id": "REQ-7F3A",
+  "status": "optimal",
+  "algorithm": {
+    "name": "milp_pulp",
+    "version": "1.0.0",
+    "config_hash": "9c1e7d",
+    "fallback_from": null
+  },
+  "solver": {
+    "engine": "cbc",
+    "status": "Optimal",
+    "objective": 38.42,
+    "best_bound": 38.42,
+    "gap": 0,
+    "wall_time_ms": 412
+  },
+  "sessions": [
+    {
+      "vehicle_id": "S003-V01",
+      "charger_id": "S003-C02",
+      "start_min": 93.43,
+      "end_min": 163.13,
+      "energy_kwh": 69.7,
+      "soc_before_pct": 23.75,
+      "soc_after_pct": 74.47,
+      "wait_min": 0
+    }
+  ],
+  "rejected": [],
+  "station_load": [{ "start_min": 93.43, "end_min": 163.13, "power_kw": 60.0 }],
+  "metrics": {
+    "total_energy_kwh": 69.7,
+    "energy_cost": 41.82,
+    "peak_power_kw": 60.0,
+    "total_wait_min": 0,
+    "reserve_violations": 0
+  },
+  "warnings": []
+}

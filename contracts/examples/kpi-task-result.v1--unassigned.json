@@ -1,0 +1,19 @@
+{
+  "scenario_id": "S001",
+  "task_id": "S001-T017",
+  "status": "unassigned_no_feasible_vehicle",
+  "vehicle_id": null,
+  "release_min": 95.4,
+  "deadline_min": 138.2,
+  "task_start_min": null,
+  "task_finish_min": null,
+  "tardiness_min": null,
+  "on_time": false,
+  "charger_id": null,
+  "charge_wait_min": 0.0,
+  "charge_kwh": 0.0,
+  "soc_before_pct": null,
+  "soc_after_pct": null,
+  "energy_kwh": 0.0,
+  "empty_distance_km": 0.0
+}

@@ -1,0 +1,74 @@
+{
+  "request_id": "REQ-7F3A",
+  "scenario_id": "S003",
+  "run_id": "RUN-7F3A",
+  "horizon": { "start_min": 90.0, "end_min": 480.0, "slot_min": 5 },
+  "vehicles": [
+    {
+      "vehicle_id": "S003-V01",
+      "node_id": "N06",
+      "free_from_min": 90.0,
+      "free_to_min": null,
+      "battery_capacity_kwh": 137.4,
+      "soc_pct": 23.75,
+      "reserve_soc_pct": 15.0,
+      "target_soc_pct": 80.0,
+      "empty_kwh_per_km": 2.4,
+      "max_charge_rate_kw": 60.0,
+      "energy_need_kwh": 69.7,
+      "need_by_min": 200.0,
+      "quality_status": "valid"
+    }
+  ],
+  "chargers": [
+    {
+      "charger_id": "S003-C01",
+      "node_id": "N00",
+      "power_kw": 60.0,
+      "status": "available",
+      "available_from_min": 0.0,
+      "available_to_min": 480.0,
+      "outages": [],
+      "bookings": [{ "vehicle_id": "S003-V05", "start_min": 90.0, "end_min": 135.0 }]
+    },
+    {
+      "charger_id": "S003-C02",
+      "node_id": "N06",
+      "power_kw": 60.0,
+      "status": "available",
+      "available_from_min": 0.0,
+      "available_to_min": 480.0,
+      "outages": [],
+      "bookings": []
+    },
+    {
+      "charger_id": "S003-C03",
+      "node_id": "N11",
+      "power_kw": 60.0,
+      "status": "out_of_service",
+      "available_from_min": 0.0,
+      "available_to_min": 480.0,
+      "outages": [{ "start_min": 121.05, "end_min": 185.98 }],
+      "bookings": []
+    }
+  ],
+  "station": { "station_id": "S003-ST01", "max_power_kw": 180.0, "base_load_kw": [] },
+  "tariff": [
+    { "start_min": 0.0, "end_min": 240.0, "price_per_kwh": 0.6, "period_type": "valley" },
+    { "start_min": 240.0, "end_min": 480.0, "price_per_kwh": 1.2, "period_type": "peak" }
+  ],
+  "options": {
+    "algorithm": "auto",
+    "time_limit_ms": 2000,
+    "seed": 20261212,
+    "plugin_options": {},
+    "max_alternatives": 1,
+    "weights": {
+      "tardiness": 1.0,
+      "queue_wait": 0.3,
+      "energy_cost": 0.2,
+      "peak_power": 0.05,
+      "plan_deviation": 0.1
+    }
+  }
+}

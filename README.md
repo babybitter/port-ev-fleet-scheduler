@@ -6,23 +6,24 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
-| 能力                | 说明                                                        | 状态   |
-| ------------------- | ----------------------------------------------------------- | ------ |
-| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成               | 可用   |
-| 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理 | 可用   |
-| API 健康检查        | 存活与就绪端点                                              | 可用   |
-| 前端页面            | React 19 页面外壳                                           | 占位页 |
-| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束          | 未交付 |
-| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO          | 未交付 |
-| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值    | 未交付 |
-| 决策可解释          | 每次派单给出选择理由和被排除的候选                          | 未交付 |
-| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同          | 未交付 |
-| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻              | 未交付 |
-| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据      | 未交付 |
+| 能力                | 说明                                                                                               | 状态   |
+| ------------------- | -------------------------------------------------------------------------------------------------- | ------ |
+| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成                                                      | 可用   |
+| 数据契约            | 事件目录 v1 与领域数据的 JSON Schema，生成 Python 模型与 TypeScript 类型，改动后未重新生成会被拦下 | 可用   |
+| 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                        | 可用   |
+| API 健康检查        | 存活与就绪端点                                                                                     | 可用   |
+| 前端页面            | React 19 页面外壳                                                                                  | 占位页 |
+| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                 | 未交付 |
+| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO                                                 | 未交付 |
+| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值                                           | 未交付 |
+| 决策可解释          | 每次派单给出选择理由和被排除的候选                                                                 | 未交付 |
+| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                 | 未交付 |
+| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                     | 未交付 |
+| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据                                             | 未交付 |
 
 ## 快速开始
 
@@ -82,7 +83,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、前端页面和容器栈。
+当前能独立运行的是环境自检、契约检查、前端页面和容器栈。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -91,12 +92,24 @@ uv run pytest
 ```
 
 ```
-======================== 20 passed, 8 skipped in 1.23s ========================
+======================== 66 passed, 8 skipped in 2.53s ========================
 ```
 
-跳过的 8 项是容器栈的冒烟测试，需要先启动容器栈（见第 3 步）。
+其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 8 项是容器栈的冒烟测试，需要先启动容器栈（见第 4 步）。
 
-**2. 启动前端开发服务器：**
+**2. 检查生成的代码与契约一致：**
+
+```bash
+uv run python contracts/generate.py --check
+```
+
+```
+contracts: 21 generated files are up to date.
+```
+
+契约是 `contracts/` 下的七份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
+
+**3. 启动前端开发服务器：**
 
 ```bash
 pnpm dev
@@ -110,7 +123,7 @@ pnpm dev
 
 用浏览器打开 <http://localhost:5173>，页面上是系统标题和一行“应用外壳搭建中。”。按 `Ctrl+C` 停止。
 
-**3. 启动容器栈并自检：**
+**4. 启动容器栈并自检：**
 
 ```bash
 bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
@@ -147,20 +160,22 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 
 常用命令：
 
-| 命令                                       | 作用                       |
-| ------------------------------------------ | -------------------------- |
-| `uv run pytest`                            | 运行测试                   |
-| `uv run ruff check .`                      | Python 静态检查            |
-| `uv run ruff format .`                     | Python 格式化              |
-| `uv run pyright`                           | Python 类型检查            |
-| `pnpm dev`                                 | 前端开发服务器             |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test` | ESLint、类型检查、单元测试 |
-| `pnpm build`                               | 前端生产构建               |
-| `pnpm format`、`pnpm format:check`         | Prettier 格式化与检查      |
-| `pnpm stack:up`                            | 构建镜像并启动容器栈       |
-| `pnpm stack:smoke`                         | 容器栈端到端自检           |
-| `pnpm stack:logs`                          | 跟随容器栈日志             |
-| `pnpm stack:down`                          | 停止并移除容器             |
+| 命令                                          | 作用                       |
+| --------------------------------------------- | -------------------------- |
+| `uv run pytest`                               | 运行测试                   |
+| `uv run ruff check .`                         | Python 静态检查            |
+| `uv run ruff format .`                        | Python 格式化              |
+| `uv run pyright`                              | Python 类型检查            |
+| `uv run python contracts/generate.py`         | 从契约重新生成代码         |
+| `uv run python contracts/generate.py --check` | 检查生成的代码与契约一致   |
+| `pnpm dev`                                    | 前端开发服务器             |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`    | ESLint、类型检查、单元测试 |
+| `pnpm build`                                  | 前端生产构建               |
+| `pnpm format`、`pnpm format:check`            | Prettier 格式化与检查      |
+| `pnpm stack:up`                               | 构建镜像并启动容器栈       |
+| `pnpm stack:smoke`                            | 容器栈端到端自检           |
+| `pnpm stack:logs`                             | 跟随容器栈日志             |
+| `pnpm stack:down`                             | 停止并移除容器             |
 
 ## 项目结构
 
@@ -169,12 +184,13 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 | `apps/`              | 可执行入口：`api`、`worker`、`train`、`batch-eval`                                                       |
 | `libs/`              | 库：`domain`、`sim`、`dispatch`、`charging`、`rl`、`eval`、`persistence`、`contracts`                    |
 | `web/`               | React 前端                                                                                               |
+| `contracts/`         | 数据契约：`schemas/` 下的 JSON Schema、`examples/` 样例、`events/` 事件目录、`openapi/` 快照、生成脚本   |
 | `infra/`             | 容器栈：`compose.yaml`、`docker/` 三个 Dockerfile、`nginx/` 代理配置、`postgres/` 初始化脚本、`scripts/` |
 | `tests/`             | 跨模块的端到端与契约测试                                                                                 |
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -189,6 +205,9 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 
 **提交时提示 `The frontend toolchain is not installed`**
 运行 `bash infra/scripts/bootstrap.sh`。
+
+**提交时提示 `Generated files do not match contracts/`**
+改动了一份契约、API 路由或生成器的版本，却没有重新生成。运行 `uv run python contracts/generate.py`，把列出的文件一起 `git add` 后再提交。
 
 **`docker compose build` 报 `x-docker-expose-session-sharedkey ... non-printable ASCII characters`**
 仓库所在目录的名称含有中文等非 ASCII 字符，Compose 自带的构建器在这种路径下不可用。改用 `bash infra/scripts/up.sh`，它逐个构建镜像，不受目录名影响。
@@ -206,6 +225,7 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 
    ```bash
    uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest
+   uv run python contracts/generate.py --check
    pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
    ```
 
@@ -224,6 +244,7 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 - [数据库与数据流设计](docs/全新系统搭建方案-3-数据库与数据流设计.md)
 - [开发路线图](docs/全新系统搭建方案-4-开发路线图.md)
 - [调研与基线](docs/调研与基线.md)：规则口径、数据字典与验收目标
+- [契约说明](contracts/README.md)与[事件目录 v1](contracts/events/catalog.v1.md)
 
 ## 致谢
 
