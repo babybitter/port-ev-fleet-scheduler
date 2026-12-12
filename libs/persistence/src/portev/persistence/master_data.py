@@ -300,9 +300,11 @@ class Charger(Base):
 class TariffPeriod(Base):
     __tablename__ = "tariff_period"
 
-    # A tariff belongs to a configuration version. The foreign key towards
-    # config_profile is added by the migration that creates that table.
-    config_version_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The configuration version the periods belong to; the table of those
+    # versions is created by migration 0002, which also adds the key.
+    config_version_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("config_profile.config_version_id"), primary_key=True
+    )
     seq: Mapped[int] = mapped_column(Integer, primary_key=True)
     start_min: Mapped[float] = mapped_column(Double)
     end_min: Mapped[float] = mapped_column(Double)

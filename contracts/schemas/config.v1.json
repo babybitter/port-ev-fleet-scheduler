@@ -14,13 +14,13 @@
         "config_version_id": {
           "type": "string",
           "minLength": 1,
-          "description": "Identifier of the profile; one profile has one version history."
+          "description": "Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them."
         },
         "kind": { "type": "string", "description": "Which configuration the profile holds." },
         "version": {
           "type": "integer",
           "minimum": 1,
-          "description": "Position of this version in the history of the profile."
+          "description": "Number of this version among the versions of the same configuration; the first is 1."
         },
         "created_by": {
           "type": ["string", "null"],

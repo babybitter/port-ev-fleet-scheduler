@@ -19,14 +19,17 @@ class ConfigEnvelope(BaseModel):
     config_version_id: Annotated[
         str,
         Field(
-            description="Identifier of the profile; one profile has one version history.",
+            description="Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them.",
             min_length=1,
         ),
     ]
     kind: Annotated[str, Field(description="Which configuration the profile holds.")]
     version: Annotated[
         int,
-        Field(description="Position of this version in the history of the profile.", ge=1),
+        Field(
+            description="Number of this version among the versions of the same configuration; the first is 1.",
+            ge=1,
+        ),
     ]
     created_by: Annotated[
         str | None,
@@ -123,14 +126,17 @@ class ObjectiveWeightsConfig(BaseModel):
     config_version_id: Annotated[
         str,
         Field(
-            description="Identifier of the profile; one profile has one version history.",
+            description="Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them.",
             min_length=1,
         ),
     ]
     kind: Literal["objective_weights"] = "objective_weights"
     version: Annotated[
         int,
-        Field(description="Position of this version in the history of the profile.", ge=1),
+        Field(
+            description="Number of this version among the versions of the same configuration; the first is 1.",
+            ge=1,
+        ),
     ]
     created_by: Annotated[
         str | None,
@@ -150,14 +156,17 @@ class SolverConfig(BaseModel):
     config_version_id: Annotated[
         str,
         Field(
-            description="Identifier of the profile; one profile has one version history.",
+            description="Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them.",
             min_length=1,
         ),
     ]
     kind: Literal["solver"] = "solver"
     version: Annotated[
         int,
-        Field(description="Position of this version in the history of the profile.", ge=1),
+        Field(
+            description="Number of this version among the versions of the same configuration; the first is 1.",
+            ge=1,
+        ),
     ]
     created_by: Annotated[
         str | None,

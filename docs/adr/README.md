@@ -14,6 +14,7 @@
 | [0008](0008-contract-layout-and-code-generation.md)                       | 契约的布局与代码生成             | 已采纳 |
 | [0009](0009-master-data-tables-and-migrations.md)                         | 主数据表的建模与迁移             | 已采纳 |
 | [0010](0010-data-packs-are-read-validated-and-imported.md)                | 数据包的读取、校验与导入         | 已采纳 |
+| [0011](0011-runtime-decision-and-evaluation-tables.md)                    | 运行态、决策与评估表的建模与迁移 | 已采纳 |
 
 约定：
 

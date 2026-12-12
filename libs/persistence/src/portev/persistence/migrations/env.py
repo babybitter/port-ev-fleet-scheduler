@@ -10,7 +10,8 @@ one transaction.
 from alembic import context
 from sqlalchemy import Connection, create_engine, pool
 
-import portev.persistence.master_data  # noqa: F401  (registers the models)
+# Importing the models is what registers the tables on the metadata.
+import portev.persistence.models  # noqa: F401
 from portev.persistence.base import Base
 from portev.persistence.config import database_url
 

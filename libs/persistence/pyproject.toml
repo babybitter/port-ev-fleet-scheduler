@@ -6,6 +6,7 @@ description = "PostgreSQL 17 persistence: SQLAlchemy models, Alembic migrations 
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20",
+    "portev-contracts",
     "psycopg[binary,pool]>=3.3",
     "sqlalchemy>=2.1",
 ]

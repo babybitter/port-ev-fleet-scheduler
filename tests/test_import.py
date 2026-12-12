@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from portev.persistence import migrate
 from portev.persistence.__main__ import main as command_line
 from portev.persistence.base import Base
+from portev.persistence.master_data import MASTER_DATA_TABLES
 from portev.persistence.pack import (
     DataPack,
     LoadResult,
@@ -64,11 +65,13 @@ def imported(store: Engine) -> LoadResult:
 
 
 def rows_in(engine: Engine) -> dict[str, int]:
-    """How many rows every table of the master data has."""
+    """How many rows every master data table has."""
     with engine.connect() as connection:
         return {
-            table.name: connection.execute(select(func.count()).select_from(table)).scalar_one()
-            for table in Base.metadata.sorted_tables
+            model.__tablename__: connection.execute(
+                select(func.count()).select_from(model)
+            ).scalar_one()
+            for model in MASTER_DATA_TABLES
         }
 
 

@@ -23,7 +23,7 @@ from typing import Any
 
 from sqlalchemy import Column, Double, Integer, Table
 
-import portev.persistence.master_data  # noqa: F401  (registers the models on Base)
+import portev.persistence.models  # noqa: F401  (registers the models on Base)
 from portev.persistence.base import Base
 from portev.persistence.pack.problem import Issue, PackError
 

@@ -117,6 +117,8 @@ executionEnvironments = [
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs", "apps"]
 python_files = ["test_*.py"]
+# The tests are a package, so that a test module can use what tests/support holds.
+pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 xfail_strict = true
 filterwarnings = ["error"]

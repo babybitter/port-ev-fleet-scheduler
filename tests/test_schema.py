@@ -1,11 +1,11 @@
-"""Tests of the database schema: the migrations, and the constraints of every table.
+"""Tests of the database schema: the migrations, and the master data tables.
 
 The constraint tests are exhaustive by construction. The constraints found in a
-migrated database must be exactly the ones a violating row is written for here,
-and each of those rows must be rejected with its constraint named.
+migrated database must be exactly the ones a violating row is written for here
+and in tests/test_runtime_schema.py, and each of those rows must be rejected
+with its constraint named. tests/test_schema_coverage.py makes that comparison.
 """
 
-import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -19,33 +19,26 @@ from sqlalchemy import (
     insert,
     inspect,
     select,
-    text,
 )
-from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.schema import CreateTable
 
+import portev.persistence.models  # noqa: F401  (every table, not only the master data)
 from portev.persistence import migrate
 from portev.persistence.base import Base
 from portev.persistence.master_data import MASTER_DATA_TABLES
+from tests.support.schema import (
+    broken,
+    constraint_names,
+    model_constraint_names,
+    revision_of,
+    rows_in,
+    tables_of,
+)
 
 TABLES: dict[str, Any] = {table.name: table for table in Base.metadata.sorted_tables}
 
 
 # --- migrations --------------------------------------------------------------------------
-
-
-def tables_of(engine: Engine) -> set[str]:
-    return set(inspect(engine).get_table_names(schema="public"))
-
-
-def revision_of(engine: Engine) -> str | None:
-    """The revision recorded in the database; None when nothing is recorded."""
-    if "alembic_version" not in tables_of(engine):
-        return None
-    with engine.connect() as connection:
-        recorded = connection.execute(text("SELECT version_num FROM alembic_version"))
-        return recorded.scalar_one_or_none()
 
 
 @pytest.fixture
@@ -63,6 +56,7 @@ def test_upgrade_takes_an_empty_database_to_the_latest_revision(engine: Engine) 
 
     assert tables_of(engine) - {"alembic_version"} == set(TABLES)
     assert revision_of(engine) == migrate.head()
+    assert len(TABLES) == 31
     assert len(MASTER_DATA_TABLES) == 11
 
 
@@ -86,35 +80,6 @@ def test_upgrade_and_downgrade_can_be_repeated(engine: Engine) -> None:
 
 
 # --- the migrated database against the models ---------------------------------------------
-
-
-def constraint_names(
-    connection: Connection, table: str, kinds: tuple[str, ...] = ("p", "f", "u", "c")
-) -> set[str]:
-    """The names of the constraints of `table` of the given kinds.
-
-    The kinds are the ones of pg_constraint: primary key, foreign key, unique and
-    check by default. NOT NULL is left out. This PostgreSQL records it as a
-    constraint of its own, reported as a CHECK by the information schema, with a
-    system-made name and nothing that a row could break.
-    """
-    rows = connection.execute(
-        text(
-            "SELECT c.conname FROM pg_constraint c"
-            " JOIN pg_class t ON t.oid = c.conrelid"
-            " JOIN pg_namespace n ON n.oid = t.relnamespace"
-            " WHERE n.nspname = 'public' AND t.relname = :table"
-            " AND c.contype = ANY(:kinds)"
-        ),
-        {"table": table, "kinds": list(kinds)},
-    )
-    return set(rows.scalars())
-
-
-def model_constraint_names(table: Any) -> set[str]:
-    """The names that the naming rules of the models give to the constraints of `table`."""
-    ddl = str(CreateTable(table).compile(dialect=postgresql.dialect()))
-    return set(re.findall(r"CONSTRAINT\s+(\w+)", ddl))
 
 
 def test_the_migrated_tables_are_the_models(schema: Engine) -> None:
@@ -217,6 +182,15 @@ CHARGER = {
     "available_from_min": 0.0,
     "available_to_min": 480.0,
 }
+# A configuration version, which the tariff periods belong to.
+CONFIG = {
+    "config_version_id": "CFG1",
+    "kind": "objective_weights",
+    "version": 1,
+    "payload": {"tardiness": 0.6, "energy": 0.4},
+    "schema_version": "v1",
+    "created_by": None,
+}
 TARIFF = {
     "config_version_id": "CFG1",
     "seq": 0,
@@ -247,11 +221,13 @@ CASE = {
     "severity": "high",
 }
 
-# One scenario with rows in every table: three nodes, the edge and the four
-# travel legs between the first two, a task, a vehicle, a station with a charger,
-# a tariff period, a disturbance and a data quality case. The numbers are the ones
-# of the dataset.
+# One scenario with rows in every master data table: three nodes, the edge and
+# the four travel legs between the first two, a task, a vehicle, a station with
+# a charger, a tariff period, a disturbance and a data quality case, and the
+# configuration version the tariff belongs to. The numbers are the ones of the
+# dataset. The configuration version comes first: the tariff refers to it.
 VALID = {
+    "config_profile": [CONFIG],
     "scenario": [SCENARIO],
     "network_node": NODES,
     "network_edge": [EDGE],
@@ -269,6 +245,12 @@ VALID = {
 # are derived from these, so a broken row differs from a valid one only in the
 # field that breaks the constraint.
 OTHER = {
+    "config_profile": {
+        **CONFIG,
+        "config_version_id": "CFG2",
+        "kind": "solver",
+        "payload": {"time_limit_s": 30},
+    },
     "scenario": {**SCENARIO, "scenario_id": "S2"},
     "network_node": {**NODE, "node_id": "N4", "grid_col": 4},
     "network_edge": {**EDGE, "edge_id": "E2", "from_node": "N2", "to_node": "N3"},
@@ -290,11 +272,6 @@ def loaded(db: Connection) -> Connection:
         for row in rows:
             db.execute(insert(TABLES[name]).values(row))
     return db
-
-
-def rows_in(connection: Connection, table: str) -> int:
-    count = connection.execute(text(f'SELECT count(*) FROM "{table}"'))
-    return count.scalar_one()
 
 
 def test_the_valid_rows_are_accepted(loaded: Connection) -> None:
@@ -362,6 +339,10 @@ WITHOUT_SCENARIO = {
 # apart. `S0` and `N0` do not exist, so a row that names them breaks a foreign
 # key and nothing else.
 VIOLATIONS: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
+    duplicate("pk_config_profile", "config_profile"),
+    breaking("ck_config_profile_kind", "config_profile", kind="weights"),
+    breaking("ck_config_profile_version_positive", "config_profile", version=0),
+    breaking("ck_config_profile_schema_version_not_blank", "config_profile", schema_version=""),
     duplicate("pk_scenario", "scenario"),
     breaking("ck_scenario_id_not_blank", "scenario", scenario_id=""),
     breaking("ck_scenario_seed_non_negative", "scenario", seed=-1),
@@ -416,6 +397,11 @@ VIOLATIONS: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
     breaking("ck_charger_power_positive", "charger", power_kw=0.0),
     breaking("ck_charger_window", "charger", available_to_min=0.0),
     duplicate("pk_tariff_period", "tariff_period"),
+    breaking(
+        "fk_tariff_period_config_version_id_config_profile",
+        "tariff_period",
+        config_version_id="CFG0",
+    ),
     breaking("ck_tariff_period_seq_non_negative", "tariff_period", seq=-1),
     breaking("ck_tariff_period_window", "tariff_period", end_min=0.0),
     breaking("ck_tariff_period_price_non_negative", "tariff_period", price_per_kwh=-0.1),
@@ -445,14 +431,8 @@ VIOLATIONS: list[tuple[tuple[str, ...], str, dict[str, Any]]] = [
 CANNOT_BE_VIOLATED = {"uq_charging_station_scenario_id"}
 
 
-def test_every_constraint_of_the_database_has_a_row_that_breaks_it(db: Connection) -> None:
-    present = {name for table in TABLES for name in constraint_names(db, table)}
-    broken = {name for violation in VIOLATIONS for name in violation[0]}
-    assert present == broken | CANNOT_BE_VIOLATED
-
-
 def test_the_cases_that_break_several_foreign_keys_name_exactly_those(db: Connection) -> None:
-    several = {name for name in TABLES if len(constraint_names(db, name, ("f",))) > 1}
+    several = {name for name in VALID if len(constraint_names(db, name, ("f",))) > 1}
     assert set(WITHOUT_SCENARIO) == several
     for name, foreign_keys in WITHOUT_SCENARIO.items():
         assert set(foreign_keys) == constraint_names(db, name, ("f",)), name
@@ -466,15 +446,21 @@ VIOLATION_IDS = [f"{violation[0][0]}_{index}" for index, violation in enumerate(
 def test_a_row_that_breaks_a_constraint_is_rejected(
     loaded: Connection, constraints: tuple[str, ...], table: str, row: dict[str, Any]
 ) -> None:
-    with pytest.raises(IntegrityError, match="|".join(constraints)), loaded.begin_nested():
+    with pytest.raises(IntegrityError) as refused, loaded.begin_nested():
         loaded.execute(insert(TABLES[table]).values(row))
+    assert broken(refused.value) in constraints
+
+
+# The tables whose rows are not of one scenario: a tariff belongs to a
+# configuration version and a configuration version belongs to nothing.
+NOT_OF_A_SCENARIO = {"config_profile", "tariff_period"}
 
 
 def test_deleting_a_scenario_deletes_what_belongs_to_it(loaded: Connection) -> None:
     scenario = TABLES["scenario"]
     loaded.execute(delete(scenario).where(scenario.c.scenario_id == S))
-    for name in VALID:
-        expected = len(VALID[name]) if name == "tariff_period" else 0
+    for name, rows in VALID.items():
+        expected = len(rows) if name in NOT_OF_A_SCENARIO else 0
         assert rows_in(loaded, name) == expected, name
 
 
@@ -494,9 +480,9 @@ def test_deleting_a_node_that_something_still_uses_is_refused(loaded: Connection
     for name in ("task", "charger", "charging_station"):
         loaded.execute(delete(TABLES[name]))
     node = TABLES["network_node"]
-    refused = pytest.raises(IntegrityError, match="fk_vehicle_initial_node_network_node")
-    with refused, loaded.begin_nested():
+    with pytest.raises(IntegrityError) as refused, loaded.begin_nested():
         loaded.execute(delete(node).where(node.c.node_id == "N1"))
+    assert broken(refused.value) == "fk_vehicle_initial_node_network_node"
     assert rows_in(loaded, "network_node") == 3
 
 

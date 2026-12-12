@@ -15,12 +15,12 @@ export type ConfigVersion = ObjectiveWeightsConfig | SolverConfig;
  */
 export interface ObjectiveWeightsConfig {
   /**
-   * Identifier of the profile; one profile has one version history.
+   * Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them.
    */
   config_version_id: string;
   kind: "objective_weights";
   /**
-   * Position of this version in the history of the profile.
+   * Number of this version among the versions of the same configuration; the first is 1.
    */
   version: number;
   /**
@@ -71,12 +71,12 @@ export interface ObjectiveWeightsPayload {
  */
 export interface SolverConfig {
   /**
-   * Identifier of the profile; one profile has one version history.
+   * Identifier of this version. Saving a configuration gives the new version an identifier of its own, and a run names the versions it used by them.
    */
   config_version_id: string;
   kind: "solver";
   /**
-   * Position of this version in the history of the profile.
+   * Number of this version among the versions of the same configuration; the first is 1.
    */
   version: number;
   /**
