@@ -2,15 +2,17 @@
 
 They are the checks of the first validation stage in the baseline document:
 primary keys, references, time windows, the road network, vehicle SOC and the
-number of chargers, each against the manifest where it states one. What a
-single row has to satisfy on its own is left to the constraints of the tables,
+number of chargers, each against the manifest where it states one. The reference
+results are checked against the rest of the pack: they name scenarios and tasks
+that exist, and the summary says of a scenario what its task results hold. What
+a single row has to satisfy on its own is left to the constraints of the tables,
 which name the constraint a row breaks. The rules here cover what no constraint
 of one row can see: a row against the other rows, a scenario as a whole, and
 the pack against its manifest.
 """
 
 import heapq
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +20,7 @@ from typing import Any
 
 from portev.persistence.master_data import DISTURBANCE_UNITS, FAULT_ENTITY_TYPES
 from portev.persistence.pack.problem import Issue
-from portev.persistence.pack.reader import SPECS, DataPack, key_of
+from portev.persistence.pack.reader import RESULT_SPECS, SPECS, DataPack, key_of
 
 # The travel matrix is a sum of the decimals of the edges, and so is the shortest
 # path computed here; what is left is the rounding of floating point arithmetic.
@@ -38,7 +40,9 @@ SEED_RULE = "root_seed + zero_based_scenario_index"
 # How many offenders a message names before it only counts the rest.
 SHOWN = 5
 
-_FILE = {spec.table.name: Path(spec.file).stem for spec in SPECS.values()}
+_FILE = {
+    spec.table.name: Path(spec.file).stem for spec in (*SPECS.values(), *RESULT_SPECS.values())
+}
 # Columns of scenarios.csv that state how many rows the other files have.
 OWN_COUNTS = {
     "vehicle_count": "vehicle",
@@ -80,10 +84,14 @@ def validate_pack(pack: DataPack) -> list[Issue]:
         name: [row for row in table.rows if row is not None] for name, table in pack.tables.items()
     }
     scenarios = {row["scenario_id"]: row for row in rows["scenario"]}
+    tasks_of: dict[str, set[str]] = defaultdict(set)
+    for task in rows["task"]:
+        tasks_of[task["scenario_id"]].add(task["task_id"])
 
     _primary_keys(pack, issues)
     _outside_scenarios(rows, scenarios, issues)
     _against_manifest(pack, rows, issues)
+    _results(pack, scenarios, tasks_of, issues)
     for scenario_id in sorted(scenarios):
         data = _scenario(scenario_id, scenarios[scenario_id]["shift_length_min"], rows)
         _check_scenario(data, issues)
@@ -100,7 +108,7 @@ def _primary_keys(pack: DataPack, issues: list[Issue]) -> None:
         for cells in table.cells:
             key = tuple(cells[column.name] for column in spec.key_columns)
             if key in seen:
-                name = key_of(cells, spec)
+                name = key_of(cells, table.name)
                 issues.append(Issue("primary-key", table.stem, name, f"{name} appears twice"))
             seen.add(key)
 
@@ -201,6 +209,120 @@ def _against_manifest(
 def _mapping(manifest: dict[str, Any], key: str) -> dict[str, Any]:
     value = manifest.get(key)
     return value if isinstance(value, dict) else {}
+
+
+def _results(
+    pack: DataPack,
+    scenarios: dict[str, Any],
+    tasks_of: dict[str, set[str]],
+    issues: list[Issue],
+) -> None:
+    """The reference results against the rest of the pack.
+
+    The summary file is what the import makes the reference run of a scenario
+    from, so a scenario with task results needs a row in it. A row of either
+    file is checked only against what the pack says elsewhere: whether its
+    scenario and task exist, and whether the summary counts what the task
+    results hold.
+    """
+    summary = pack.results.get("kpi_result")
+    summaries: dict[str, dict[str, Any]] = {}
+    if summary is not None:
+        for row in summary.rows:
+            if row is None:
+                continue  # already reported: a cell of the row is not what its column asks for
+            scenario_id = row["scenario_id"]
+            if scenario_id in summaries:
+                _add(issues, "result-duplicate", "kpi_result", scenario_id, "appears twice")
+            if scenario_id not in scenarios:
+                _add(
+                    issues,
+                    "result-reference",
+                    "kpi_result",
+                    scenario_id,
+                    f"the scenario {scenario_id} is not in scenarios.csv",
+                )
+            summaries[scenario_id] = row
+
+    counted: Counter[str] = Counter()
+    on_time: Counter[str] = Counter()
+    results = pack.results.get("kpi_task_result")
+    if results is not None:
+        seen: set[tuple[str, str]] = set()
+        for row in results.rows:
+            if row is None:
+                continue  # already reported
+            scenario_id, task_id = row["scenario_id"], row["task_id"]
+            if (scenario_id, task_id) in seen:
+                _add(issues, "result-duplicate", "kpi_task_result", task_id, "appears twice")
+            seen.add((scenario_id, task_id))
+            if scenario_id not in scenarios:
+                _add(
+                    issues,
+                    "result-reference",
+                    "kpi_task_result",
+                    task_id,
+                    f"the scenario {scenario_id} is not in scenarios.csv",
+                )
+            elif task_id not in tasks_of[scenario_id]:
+                _add(
+                    issues,
+                    "result-reference",
+                    "kpi_task_result",
+                    task_id,
+                    f"the task {task_id} is not a task of the scenario {scenario_id}",
+                )
+            counted[scenario_id] += 1
+            on_time[scenario_id] += row["on_time"]
+        for scenario_id in sorted(counted):
+            if scenario_id in scenarios and scenario_id not in summaries:
+                _add(
+                    issues,
+                    "result-summary",
+                    "kpi_task_result",
+                    scenario_id,
+                    f"{counted[scenario_id]} rows of task results and no row of the summary",
+                )
+
+    for scenario_id, row in sorted(summaries.items()):
+        if scenario_id not in scenarios:
+            continue  # nothing to compare the summary with
+        scenario = scenarios[scenario_id]
+        if row["task_count"] != counted[scenario_id]:
+            _add(
+                issues,
+                "result-consistent",
+                "kpi_result",
+                scenario_id,
+                f"task_count is {row['task_count']}; the task results have "
+                f"{counted[scenario_id]} rows",
+            )
+        if row["on_time_tasks"] != on_time[scenario_id]:
+            _add(
+                issues,
+                "result-consistent",
+                "kpi_result",
+                scenario_id,
+                f"on_time_tasks is {row['on_time_tasks']}; {on_time[scenario_id]} rows of "
+                "the task results are on time",
+            )
+        if row["seed"] != scenario["seed"]:
+            _add(
+                issues,
+                "result-consistent",
+                "kpi_result",
+                scenario_id,
+                f"a seed of {row['seed']}; scenarios.csv gives {scenario['seed']}",
+            )
+        if "load_regime" in row and row["load_regime"] != scenario["load_regime"]:
+            _add(
+                issues,
+                "result-consistent",
+                "kpi_result",
+                scenario_id,
+                f"a load regime of {row['load_regime']}; scenarios.csv gives "
+                f"{scenario['load_regime']}",
+            )
 
 
 def _count(issues: list[Issue], rule: str, key: str, found: int, expected: Any, what: str) -> None:

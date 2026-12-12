@@ -15,6 +15,7 @@
 | [0009](0009-master-data-tables-and-migrations.md)                         | 主数据表的建模与迁移             | 已采纳 |
 | [0010](0010-data-packs-are-read-validated-and-imported.md)                | 数据包的读取、校验与导入         | 已采纳 |
 | [0011](0011-runtime-decision-and-evaluation-tables.md)                    | 运行态、决策与评估表的建模与迁移 | 已采纳 |
+| [0012](0012-reference-results-are-stored-as-runs.md)                      | 基线结果入库为参考运行           | 已采纳 |
 
 约定：
 

@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import Column
 
 from portev.persistence.pack import (
     DataPack,
     PackError,
+    PackTable,
     pack_hash,
     read_pack,
     reader,
@@ -26,7 +28,7 @@ from portev.persistence.pack import (
     station_rows,
     validate_pack,
 )
-from portev.persistence.pack.reader import MANIFEST, SPECS, convert
+from portev.persistence.pack.reader import MANIFEST, RESULT_SPECS, SPECS, convert
 
 ROOT = Path(__file__).resolve().parents[3]
 DATASET = ROOT / "docs" / "数据集"
@@ -45,6 +47,21 @@ TASKS: str = (
 )
 # The same task without its deadline: neither the column nor the value is in the file.
 WITHOUT_DEADLINE = TASKS.replace("deadline_min,", "").replace("S001,T1,0,10,", "S001,T1,0,")
+# One row of each file of reference results, in the columns of the data set.
+TASK_RESULT: str = (
+    "scenario_id,task_id,vehicle_id,status,release_min,deadline_min,task_start_min,"
+    "task_finish_min,tardiness_min,on_time,charger_id,charge_wait_min,charge_kwh,"
+    "soc_before_pct,soc_after_pct,energy_kwh,empty_distance_km\n"
+    "S001,T1,V1,completed,0,10,1,5,0,1,,0,0,50,40,5,1\n"
+)
+SUMMARY: str = (
+    "scenario_id,load_regime,baseline_policy,task_count,completed_tasks,completion_rate_pct,"
+    "on_time_tasks,on_time_completion_rate_pct,mean_tardiness_min_all_completed,"
+    "p90_tardiness_min,charging_sessions,mean_charge_wait_min_per_session,"
+    "total_charge_queue_min,total_energy_used_kwh,energy_per_completed_task_kwh,"
+    "total_charge_delivered_kwh,reserve_violations,seed\n"
+    "S001,normal,FCFS,1,1,100,1,100,0,0,0,0,0,5,5,0,0,1\n"
+)
 
 Where = Callable[[dict[str, str]], bool]
 Problem = tuple[str, str, str]
@@ -68,6 +85,33 @@ def issues_in(pack: DataPack, table: str) -> list[tuple[str, str]]:
 # --- making a pack with something wrong in it -----------------------------------------------
 
 
+def file_of(pack: DataPack, table: str) -> PackTable:
+    """The file of the pack that fills `table`, a table of the master data or of results."""
+    return pack.tables.get(table) or pack.results[table]
+
+
+def column_that_types(table: str, column: str) -> Column[Any] | None:
+    """The column of `table` that a column of its file fills; None when it is only read."""
+    if table in SPECS:
+        return SPECS[table].table.c.get(column)
+    return RESULT_SPECS[table].column_of(column)
+
+
+def typed_row(table: str, cells: dict[str, str]) -> dict[str, Any]:
+    """What the import makes of a row of a file, as the file spells it.
+
+    Decided here from the columns of the table, not taken from the reader.
+    """
+    row: dict[str, Any] = {}
+    for column, text in cells.items():
+        typed = column_that_types(table, column)
+        if typed is not None:
+            row[typed.name] = convert(text, typed)
+        elif table in RESULT_SPECS:
+            row[column] = text  # a column of a result file the import only reads
+    return row
+
+
 def first(row: dict[str, str]) -> bool:
     return True
 
@@ -82,35 +126,33 @@ def changed(pack: DataPack, table: str, where: Where, **cells: str) -> DataPack:
     The cells are given as the file spells them and are converted as the file's are.
     """
     other = deepcopy(pack)
-    pack_table = other.tables[table]
+    pack_table = file_of(other, table)
     index = next(i for i, row in enumerate(pack_table.cells) if where(row))
     typed = pack_table.rows[index]
     assert typed is not None
     for column, text in cells.items():
         pack_table.cells[index][column] = text
-        if column in SPECS[table].table.c:
-            typed[column] = convert(text, SPECS[table].table.c[column])
+        typed |= typed_row(table, {column: text})
     return other
 
 
 def changed_all(pack: DataPack, table: str, where: Where, **cells: str) -> DataPack:
     """Like `changed`, for every row of `table` that `where` accepts."""
     other = deepcopy(pack)
-    pack_table = other.tables[table]
+    pack_table = file_of(other, table)
     for index, row in enumerate(pack_table.cells):
         if where(row):
             typed = pack_table.rows[index]
             assert typed is not None
             for column, value in cells.items():
                 row[column] = value
-                if column in SPECS[table].table.c:
-                    typed[column] = convert(value, SPECS[table].table.c[column])
+                typed |= typed_row(table, {column: value})
     return other
 
 
 def dropped(pack: DataPack, table: str, where: Where) -> DataPack:
     other = deepcopy(pack)
-    pack_table = other.tables[table]
+    pack_table = file_of(other, table)
     index = next(i for i, row in enumerate(pack_table.cells) if where(row))
     del pack_table.cells[index]
     del pack_table.rows[index]
@@ -119,10 +161,11 @@ def dropped(pack: DataPack, table: str, where: Where) -> DataPack:
 
 def appended(pack: DataPack, table: str, cells: dict[str, str]) -> DataPack:
     other = deepcopy(pack)
-    pack_table = other.tables[table]
-    spec = SPECS[table]
+    pack_table = file_of(other, table)
     pack_table.rows.append(
-        {column.name: convert(cells[column.name], column) for column in spec.written}
+        typed_row(table, cells)
+        if table in RESULT_SPECS
+        else {column.name: convert(cells[column.name], column) for column in SPECS[table].written}
     )
     pack_table.cells.append(dict(cells))
     return other
@@ -158,7 +201,9 @@ def test_the_data_set_is_read_as_the_manifest_lists_it(dataset: DataPack) -> Non
     for name, expected in dataset.manifest["row_counts_excluding_headers"].items():
         assert len(dataset.files[name].cells) == expected, name
     assert len(dataset.tables) == 9
-    assert list(dataset.other_files) == ["baseline_task_results.csv", "baseline_summary.csv"]
+    assert list(dataset.results) == ["kpi_result", "kpi_task_result"]
+    assert dataset.result_rows == 1230
+    assert dataset.other_files == {}
 
 
 def test_the_data_set_breaks_none_of_its_rules(dataset: DataPack) -> None:
@@ -185,6 +230,32 @@ def test_rows_are_typed_as_their_columns_ask(dataset: DataPack) -> None:
     assert first_scenario is not None
     assert list(first_scenario) == [column.name for column in SPECS["scenario"].written]
     assert scenario.cells[0]["vehicle_count"] == "10"  # kept with the file, not written
+
+
+def test_reference_results_are_typed_as_their_tables_ask(dataset: DataPack) -> None:
+    summary = dataset.results["kpi_result"].rows[0]
+    assert summary is not None
+    # A column the file names otherwise is typed under the name of the table, the
+    # seed and the policy under the columns of the run they fill.
+    assert (
+        summary["mean_tardiness_min"] == 0.0 and "mean_tardiness_min_all_completed" not in summary
+    )
+    assert summary["seed"] == 20261210 and isinstance(summary["seed"], int)
+    assert summary["algorithm_version"] == (
+        "FCFS_release_time_earliest_finish_feasible_vehicle_threshold_charge"
+    )
+    # What names the scenario and repeats what scenarios.csv says is kept as it is spelled.
+    assert summary["scenario_id"] == "S001" and summary["load_regime"] == "normal"
+
+    results = dataset.results["kpi_task_result"].rows
+    first_result = results[0]
+    assert first_result is not None
+    assert first_result["on_time"] is True and isinstance(first_result["on_time"], bool)
+    assert first_result["charger_id"] is None  # an empty cell is NULL, not an empty text
+    assert first_result["task_start_min"] == 2.723
+    assert all(result is not None and result["scenario_id"] == "S001" for result in results[:40])
+    late = next(result for result in results if result and result["on_time"] is False)
+    assert late["tardiness_min"] > 0
 
 
 # --- the rules, one row or one scenario at a time --------------------------------------------
@@ -351,6 +422,56 @@ RULES: list[tuple[str, Callable[[DataPack], DataPack], Problem]] = [
         "a seed that does not follow the rule",
         lambda p: changed(p, "scenario", first, seed="1"),
         ("seed-rule", "scenarios", "S001"),
+    ),
+    (
+        "a task result of a scenario that is not",
+        lambda p: changed(p, "kpi_task_result", named("task_id", "S001-T003"), scenario_id="S000"),
+        ("result-reference", "baseline_task_results", "S001-T003"),
+    ),
+    (
+        "a task result of a task the scenario does not have",
+        lambda p: changed(p, "kpi_task_result", named("task_id", "S001-T003"), task_id="S001-T999"),
+        ("result-reference", "baseline_task_results", "S001-T999"),
+    ),
+    (
+        "a summary of a scenario that is not",
+        lambda p: changed(p, "kpi_result", named("scenario_id", "S001"), scenario_id="S000"),
+        ("result-reference", "baseline_summary", "S000"),
+    ),
+    (
+        "a task result that appears twice",
+        lambda p: appended(p, "kpi_task_result", dict(p.results["kpi_task_result"].cells[0])),
+        ("result-duplicate", "baseline_task_results", "S001-T003"),
+    ),
+    (
+        "a scenario with two summaries",
+        lambda p: appended(p, "kpi_result", dict(p.results["kpi_result"].cells[0])),
+        ("result-duplicate", "baseline_summary", "S001"),
+    ),
+    (
+        "task results without a summary",
+        lambda p: dropped(p, "kpi_result", named("scenario_id", "S001")),
+        ("result-summary", "baseline_task_results", "S001"),
+    ),
+    (
+        "a summary that counts another number of tasks",
+        lambda p: changed(p, "kpi_result", named("scenario_id", "S001"), task_count="39"),
+        ("result-consistent", "baseline_summary", "S001"),
+    ),
+    (
+        "a summary that counts another number of tasks on time",
+        lambda p: changed(p, "kpi_result", named("scenario_id", "S001"), on_time_tasks="1"),
+        ("result-consistent", "baseline_summary", "S001"),
+    ),
+    (
+        "a summary with another seed than the scenario",
+        lambda p: changed(p, "kpi_result", named("scenario_id", "S001"), seed="1"),
+        ("result-consistent", "baseline_summary", "S001"),
+    ),
+    (
+        "a summary with another load regime than the scenario",
+        lambda p: changed(p, "kpi_result", named("scenario_id", "S001"), load_regime="peak"),
+        ("result-consistent", "baseline_summary", "S001"),
     ),
 ]
 
@@ -526,6 +647,105 @@ def test_a_missing_column_leaves_the_rules_that_compare_rows_waiting(tmp_path: P
     assert {issue.rule for issue in validate_pack(pack)} == {"column-missing", "file-missing"}
 
 
+RESULTS = {"scenarios.csv": SCENARIOS, "tasks.csv": TASKS, "baseline_task_results.csv": TASK_RESULT}
+COUNTS_WITH_RESULTS = {
+    **MANIFEST_COUNTS,
+    "baseline_task_results.csv": 1,
+    "baseline_summary.csv": 1,
+}
+
+
+def test_a_pack_may_come_without_reference_results(tmp_path: Path) -> None:
+    # Nine files a pack needs; the two of reference results it may have.
+    pack = read_pack(write_pack(tmp_path, {"scenarios.csv": SCENARIOS, "tasks.csv": TASKS}))
+    assert pack.results == {} and pack.result_rows == 0
+    assert {issue.table for issue in pack.issues if issue.rule == "file-missing"} == {
+        "nodes",
+        "network_edges",
+        "travel_matrix",
+        "vehicles",
+        "chargers",
+        "scenario_events",
+        "data_quality_cases",
+    }
+
+
+def test_a_result_file_is_read_by_the_names_of_its_columns(tmp_path: Path) -> None:
+    lines = SUMMARY.splitlines()
+    header, row = lines[0].split(","), lines[1].split(",")
+    order = sorted(range(len(header)), key=lambda i: header[i])
+    turned = ",".join(header[i] for i in order) + "\n" + ",".join(row[i] for i in order) + "\n"
+    files = {**RESULTS, "baseline_summary.csv": turned}
+    pack = read_pack(
+        write_pack(tmp_path, files, {"row_counts_excluding_headers": COUNTS_WITH_RESULTS})
+    )
+    assert (
+        issues_in(pack, "baseline_summary") == [] and issues_in(pack, "baseline_task_results") == []
+    )
+    summary = pack.results["kpi_result"].rows[0]
+    assert summary == {
+        "task_count": 1,
+        "completed_tasks": 1,
+        "completion_rate_pct": 100.0,
+        "on_time_tasks": 1,
+        "on_time_completion_rate_pct": 100.0,
+        "mean_tardiness_min": 0.0,
+        "p90_tardiness_min": 0.0,
+        "charging_sessions": 0,
+        "mean_charge_wait_min_per_session": 0.0,
+        "total_charge_queue_min": 0.0,
+        "total_energy_used_kwh": 5.0,
+        "energy_per_completed_task_kwh": 5.0,
+        "total_charge_delivered_kwh": 0.0,
+        "reserve_violations": 0,
+        "seed": 1,
+        "algorithm_version": "FCFS",
+        "scenario_id": "S001",
+        "load_regime": "normal",
+    }
+    result = pack.results["kpi_task_result"].rows[0]
+    assert result is not None and result["on_time"] is True and result["charger_id"] is None
+    assert result["task_finish_min"] == 5.0 and result["energy_kwh"] == 5.0
+
+
+def test_a_column_of_a_result_file_that_a_row_needs_is_said_so(tmp_path: Path) -> None:
+    # The column and the cell of it: on_time is the tenth of the header.
+    without = TASK_RESULT.replace("on_time,", "").replace("5,0,1,,0,", "5,0,,0,")
+    assert without != TASK_RESULT and len(without.splitlines()[1].split(",")) == 16
+    files = {**RESULTS, "baseline_task_results.csv": without}
+    pack = read_pack(
+        write_pack(tmp_path, files, {"row_counts_excluding_headers": COUNTS_WITH_RESULTS})
+    )
+    assert issues_in(pack, "baseline_task_results") == [("column-missing", "")]
+    assert pack.results["kpi_task_result"].rows == []
+    assert {issue.rule for issue in validate_pack(pack)} == {
+        "column-missing",
+        "file-missing",
+    }
+
+
+@pytest.mark.parametrize(
+    ("column", "text"),
+    [("on_time", "2"), ("on_time", "yes"), ("soc_before_pct", "high"), ("charge_kwh", "nan")],
+)
+def test_a_cell_of_a_result_file_that_does_not_fit_its_column_is_an_issue(
+    tmp_path: Path, column: str, text: str
+) -> None:
+    lines = TASK_RESULT.splitlines()
+    header: list[str] = lines[0].split(",")
+    row: list[str] = lines[1].split(",")
+    row[header.index(column)] = text
+    files = {
+        **RESULTS,
+        "baseline_task_results.csv": ",".join(header) + "\n" + ",".join(row) + "\n",
+    }
+    pack = read_pack(
+        write_pack(tmp_path, files, {"row_counts_excluding_headers": COUNTS_WITH_RESULTS})
+    )
+    assert issues_in(pack, "baseline_task_results") == [("value", "T1")]
+    assert pack.results["kpi_task_result"].rows == [None]
+
+
 @pytest.mark.parametrize(
     ("column", "text"),
     [
@@ -670,26 +890,28 @@ def test_chargers_that_share_a_node_share_a_station_of_the_sum_of_their_power(
 
 
 @pytest.mark.parametrize(
-    ("size", "per_table"),
+    ("size", "per_file"),
     [
         (100, None),
-        (9, [1] * 9),
-        (3, [1, 1, 1, 0, 0, 0, 0, 0, 0]),
-        (0, [0] * 9),
-        (20000, [30, 360, 510, 4320, 1200, 300, 90, 120, 480]),
+        (11, [1] * 11),
+        (9, [1] * 9 + [0, 0]),
+        (3, [1, 1, 1] + [0] * 8),
+        (0, [0] * 11),
+        (20000, [30, 360, 510, 4320, 1200, 300, 90, 120, 480, 30, 1200]),
     ],
 )
-def test_a_sample_spreads_its_rows_over_the_tables(
-    dataset: DataPack, size: int, per_table: list[int] | None
+def test_a_sample_spreads_its_rows_over_the_files(
+    dataset: DataPack, size: int, per_file: list[int] | None
 ) -> None:
     taken = sampled(dataset, size)
-    counts = [len(taken[name]) for name in dataset.tables]
-    if per_table is None:
+    files = {**dataset.tables, **dataset.results}
+    counts = [len(taken[name]) for name in files]
+    if per_file is None:
         assert sum(counts) == size and min(counts) >= 1 and counts[3] == max(counts)
     else:
-        assert counts == per_table
+        assert counts == per_file
     for name, indexes in taken.items():
-        rows = len(dataset.tables[name].rows)
+        rows = len(files[name].rows)
         assert len(set(indexes)) == len(indexes) and all(0 <= i < rows for i in indexes)
     assert sampled(deepcopy(dataset), size) == taken
 

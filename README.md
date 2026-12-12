@@ -10,22 +10,22 @@
 
 ## 功能特性
 
-| 能力                | 说明                                                                                               | 状态   |
-| ------------------- | -------------------------------------------------------------------------------------------------- | ------ |
-| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成                                                      | 可用   |
-| 数据契约            | 事件目录 v1 与领域数据的 JSON Schema，生成 Python 模型与 TypeScript 类型，改动后未重新生成会被拦下 | 可用   |
-| 数据库表与迁移      | 31 张表：主数据、运行态、决策与审计、配置与评估；约束与触发器齐全，空库可升级可回滚                | 可用   |
-| 场景数据导入        | 读取数据集的 CSV，校验主外键、时间窗、路网连通性后写入库，带包哈希，可逐字段核对                   | 可用   |
-| 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                        | 可用   |
-| API 健康检查        | 存活与就绪端点                                                                                     | 可用   |
-| 前端页面            | React 19 页面外壳                                                                                  | 占位页 |
-| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                 | 未交付 |
-| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO                                                 | 未交付 |
-| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值                                           | 未交付 |
-| 决策可解释          | 每次派单给出选择理由和被排除的候选                                                                 | 未交付 |
-| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                 | 未交付 |
-| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                     | 未交付 |
-| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据                                             | 未交付 |
+| 能力                | 说明                                                                                                         | 状态   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | ------ |
+| 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成                                                                | 可用   |
+| 数据契约            | 事件目录 v1 与领域数据的 JSON Schema，生成 Python 模型与 TypeScript 类型，改动后未重新生成会被拦下           | 可用   |
+| 数据库表与迁移      | 31 张表：主数据、运行态、决策与审计、配置与评估；约束与触发器齐全，空库可升级可回滚                          | 可用   |
+| 场景数据集入库      | 读取数据集的 11 个 CSV，校验主外键、时间窗、路网连通性、结果与主数据是否一致后写入库，带包哈希，可逐字段核对 | 可用   |
+| 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                                  | 可用   |
+| API 健康检查        | 存活与就绪端点                                                                                               | 可用   |
+| 前端页面            | React 19 页面外壳                                                                                            | 占位页 |
+| 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                           | 未交付 |
+| 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO                                                           | 未交付 |
+| 统一 KPI 与批量评估 | 准时率、逾期、充电排队、单位任务能耗、余量违规、配对差值                                                     | 未交付 |
+| 决策可解释          | 每次派单给出选择理由和被排除的候选                                                                           | 未交付 |
+| 可复现              | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                           | 未交付 |
+| 实时三维监控与回放  | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                               | 未交付 |
+| 扰动与数据质量      | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据                                                       | 未交付 |
 
 ## 快速开始
 
@@ -94,10 +94,10 @@ uv run pytest
 ```
 
 ```
-====================== 135 passed, 355 skipped in 12.60s ======================
+====================== 154 passed, 361 skipped in 14.84s ======================
 ```
 
-其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 355 项都需要 PostgreSQL：347 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集导入后逐字段核对；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `482 passed, 8 skipped`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
+其中 46 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。跳过的 361 项都需要 PostgreSQL：353 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `515 passed`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
 
 **2. 检查生成的代码与契约一致：**
 
@@ -142,11 +142,15 @@ uv run python -m portev.persistence import && uv run python -m portev.persistenc
 ```
 
 ```
-[import] 7,410 rows written: 30 scenarios, 9 tables, 90 charging stations derived
-[verify] 100 of 7,410 rows compared, evenly spread over the tables, and 90 charging stations: all match the database
+[import] 8,640 rows written: 30 scenarios, 11 tables, 30 reference runs, 90 charging stations derived
+[verify] 100 of 8,640 rows compared, evenly spread over the tables, and 30 reference runs and 90 charging stations: all match the database
 ```
 
-数据集在 `docs/数据集`，共 11 个 CSV、8,640 行。其中 9 个文件是主数据（7,410 行）。导入之前逐项校验：主键与引用、时间窗、路网连通性、车辆电量范围、充电位数量，以及与 `manifest.json` 的各项计数；有任何问题就一行都不写，并报出是哪一行。两个基线结果文件（1,230 行）的入库尚未交付。`verify` 把库里的数据与 CSV 逐字段比较，去掉 `--sample 100` 则比较全部行。
+数据集在 `docs/数据集`，共 11 个 CSV、8,640 行。其中 9 个文件是主数据（7,410 行），两个是固定基线跑出来的参考结果（1,230 行）。导入之前逐项校验：主键与引用、时间窗、路网连通性、车辆电量范围、充电位数量、参考结果与主数据是否对得上，以及与 `manifest.json` 的各项计数；有任何问题就一行都不写，并报出是哪一行。
+
+参考结果挂在该场景的一条参考运行上，编号是 `场景号-BASELINE`，例如 `S001-BASELINE`：每个场景一条运行、一行整班的 KPI、40 行逐任务结果。它是“只有结果、没有过程”的运行，不带事件和状态，以后评估时拿新策略的运行与它对比。库里 30 个场景的基线准时率平均为 80.00%，其中压力场景为 49.00%。
+
+`verify` 把库里的数据与 CSV 逐字段比较，去掉 `--sample 100` 则比较全部行。重复导入是安全的：包里点名的场景名下的数据被整体替换，其他场景不动。
 
 **6. 启动前端开发服务器：**
 
@@ -189,27 +193,27 @@ pnpm dev
 
 常用命令：
 
-| 命令                                                 | 作用                             |
-| ---------------------------------------------------- | -------------------------------- |
-| `uv run pytest`                                      | 运行测试                         |
-| `uv run ruff check .`                                | Python 静态检查                  |
-| `uv run ruff format .`                               | Python 格式化                    |
-| `uv run pyright`                                     | Python 类型检查                  |
-| `uv run python contracts/generate.py`                | 从契约重新生成代码               |
-| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致         |
-| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本         |
-| `uv run python -m portev.persistence current`        | 打印数据库所在的版本             |
-| `uv run python -m portev.persistence import`         | 校验数据集并写入主数据表         |
-| `uv run python -m portev.persistence verify`         | 把库里的主数据与数据集逐字段比较 |
-| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除全部表         |
-| `pnpm dev`                                           | 前端开发服务器                   |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试       |
-| `pnpm build`                                         | 前端生产构建                     |
-| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查            |
-| `pnpm stack:up`                                      | 构建镜像并启动容器栈             |
-| `pnpm stack:smoke`                                   | 容器栈端到端自检                 |
-| `pnpm stack:logs`                                    | 跟随容器栈日志                   |
-| `pnpm stack:down`                                    | 停止并移除容器                   |
+| 命令                                                 | 作用                           |
+| ---------------------------------------------------- | ------------------------------ |
+| `uv run pytest`                                      | 运行测试                       |
+| `uv run ruff check .`                                | Python 静态检查                |
+| `uv run ruff format .`                               | Python 格式化                  |
+| `uv run pyright`                                     | Python 类型检查                |
+| `uv run python contracts/generate.py`                | 从契约重新生成代码             |
+| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致       |
+| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本       |
+| `uv run python -m portev.persistence current`        | 打印数据库所在的版本           |
+| `uv run python -m portev.persistence import`         | 校验数据集并写入数据库         |
+| `uv run python -m portev.persistence verify`         | 把库里的数据与数据集逐字段比较 |
+| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除全部表       |
+| `pnpm dev`                                           | 前端开发服务器                 |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试     |
+| `pnpm build`                                         | 前端生产构建                   |
+| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查          |
+| `pnpm stack:up`                                      | 构建镜像并启动容器栈           |
+| `pnpm stack:smoke`                                   | 容器栈端到端自检               |
+| `pnpm stack:logs`                                    | 跟随容器栈日志                 |
+| `pnpm stack:down`                                    | 停止并移除容器                 |
 
 ## 项目结构
 
@@ -249,8 +253,8 @@ pnpm dev
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 355 项显示 skipped**
-跳过的是 347 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
+**`uv run pytest` 里有 361 项显示 skipped**
+跳过的是 353 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
 
 ## 贡献方式
 

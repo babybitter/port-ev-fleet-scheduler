@@ -6,16 +6,25 @@ from portev.persistence.pack.loader import (
     Mismatch,
     VerifyResult,
     load_pack,
+    reference_run_id,
+    reference_runs,
     sampled,
     station_rows,
     verify_pack,
 )
 from portev.persistence.pack.problem import Issue, PackConflict, PackError, PackInvalid
-from portev.persistence.pack.reader import BASELINE_FILES, SPECS, DataPack, PackTable, read_pack
+from portev.persistence.pack.reader import (
+    RESULT_SPECS,
+    SPECS,
+    DataPack,
+    PackTable,
+    ResultSpec,
+    read_pack,
+)
 from portev.persistence.pack.rules import validate_pack
 
 __all__ = [
-    "BASELINE_FILES",
+    "RESULT_SPECS",
     "SPECS",
     "DataPack",
     "Issue",
@@ -25,10 +34,13 @@ __all__ = [
     "PackError",
     "PackInvalid",
     "PackTable",
+    "ResultSpec",
     "VerifyResult",
     "load_pack",
     "pack_hash",
     "read_pack",
+    "reference_run_id",
+    "reference_runs",
     "sampled",
     "station_rows",
     "validate_pack",

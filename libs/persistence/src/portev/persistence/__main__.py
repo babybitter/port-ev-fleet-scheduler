@@ -3,8 +3,8 @@
     uv run python -m portev.persistence upgrade            bring it to the latest revision
     uv run python -m portev.persistence downgrade base     undo every migration
     uv run python -m portev.persistence current            print the revision it is at
-    uv run python -m portev.persistence import             write a data pack into the master data
-    uv run python -m portev.persistence verify             compare the master data with a data pack
+    uv run python -m portev.persistence import             write a data pack into the database
+    uv run python -m portev.persistence verify             compare the database with a data pack
 
 `import` and `verify` take the directory of a data pack; without one, the
 scenario data set under docs/ is used. The address of the database comes from
@@ -64,8 +64,8 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("target", nargs="?", help="revision to reach; head or base")
     commands.add_parser("current", help="print the revision the database is at")
     for name, help_text in (
-        ("import", "check a data pack and write it into the master data tables"),
-        ("verify", "compare the master data with a data pack, field by field"),
+        ("import", "check a data pack and write it into the database"),
+        ("verify", "compare the database with a data pack, field by field"),
     ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument(
@@ -148,7 +148,7 @@ def _pack_command(engine: Engine, args: argparse.Namespace) -> int:
             return 1
         if name == "import":
             return _import(engine, pack, tag, replace=args.replace)
-        return _verify(engine, pack, tag, master, sample=args.sample)
+        return _verify(engine, pack, tag, total, sample=args.sample)
     except OperationalError as error:
         print(f"{tag} cannot reach the database: {error.orig}")
         return 1
@@ -169,10 +169,11 @@ def _import(engine: Engine, pack: DataPack, tag: str, *, replace: bool) -> int:
         return 1
     print(
         f"{tag} {result.rows:,} rows written: {result.scenarios} scenarios, "
-        f"{result.tables} tables, {result.stations} charging stations derived"
+        f"{result.tables} tables, {result.runs} reference runs, "
+        f"{result.stations} charging stations derived"
     )
     for file, table in pack.other_files.items():
-        print(f"{tag} not written, not master data: {file} with {len(table.cells):,} rows")
+        print(f"{tag} not written, fills no table: {file} with {len(table.cells):,} rows")
     return 0
 
 
@@ -186,16 +187,16 @@ def _verify(engine: Engine, pack: DataPack, tag: str, rows: int, *, sample: int 
             f"in {result.compared:,} rows compared with {pack.directory}"
         )
         return 1
-    stations = f"and {result.stations} charging stations"
+    derived = f"{result.runs} reference runs and {result.stations} charging stations"
     if sample is None:
         print(
-            f"{tag} {result.compared:,} rows from the files {stations} compared with the "
+            f"{tag} {result.compared:,} rows from the files, {derived} compared with the "
             "database, field by field: all match"
         )
     else:
         print(
             f"{tag} {result.compared} of {rows:,} rows compared, evenly spread over the tables, "
-            f"{stations}: all match the database"
+            f"and {derived}: all match the database"
         )
     return 0
 
