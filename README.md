@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 11 张主数据表、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 11 张主数据表、场景数据导入、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -15,6 +15,7 @@
 | 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成                                                      | 可用   |
 | 数据契约            | 事件目录 v1 与领域数据的 JSON Schema，生成 Python 模型与 TypeScript 类型，改动后未重新生成会被拦下 | 可用   |
 | 主数据表与迁移      | 11 张主数据表，主键、外键、CHECK 约束齐全；空库可升级可回滚                                        | 可用   |
+| 场景数据导入        | 读取数据集的 CSV，校验主外键、时间窗、路网连通性后写入库，带包哈希，可逐字段核对                   | 可用   |
 | 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                        | 可用   |
 | API 健康检查        | 存活与就绪端点                                                                                     | 可用   |
 | 前端页面            | React 19 页面外壳                                                                                  | 占位页 |
@@ -84,7 +85,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、容器栈、数据库迁移和前端页面。
+当前能独立运行的是环境自检、契约检查、容器栈、数据库迁移、场景数据导入和前端页面。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -93,10 +94,10 @@ uv run pytest
 ```
 
 ```
-======================= 66 passed, 88 skipped in 4.70s ========================
+====================== 135 passed, 101 skipped in 11.94s ======================
 ```
 
-其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 88 项都需要 PostgreSQL：80 项是数据库测试，每次运行新建一个空库，升级到最新版本，再逐条验证表上的 68 个约束；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `146 passed, 8 skipped`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
+其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 101 项都需要 PostgreSQL：93 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 68 个约束，并把数据集导入后逐字段核对；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `228 passed, 8 skipped`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
 
 **2. 检查生成的代码与契约一致：**
 
@@ -134,7 +135,20 @@ uv run python -m portev.persistence upgrade
 
 数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 11 张主数据表。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
 
-**5. 启动前端开发服务器：**
+**5. 导入场景数据集：**
+
+```bash
+uv run python -m portev.persistence import && uv run python -m portev.persistence verify --sample 100
+```
+
+```
+[import] 7,410 rows written: 30 scenarios, 9 tables, 90 charging stations derived
+[verify] 100 of 7,410 rows compared, evenly spread over the tables, and 90 charging stations: all match the database
+```
+
+数据集在 `docs/数据集`，共 11 个 CSV、8,640 行。其中 9 个文件是主数据（7,410 行）。导入之前逐项校验：主键与引用、时间窗、路网连通性、车辆电量范围、充电位数量，以及与 `manifest.json` 的各项计数；有任何问题就一行都不写，并报出是哪一行。两个基线结果文件（1,230 行）要等运行表和 KPI 表建好后才入库，这部分尚未交付。`verify` 把库里的数据与 CSV 逐字段比较，去掉 `--sample 100` 则比较全部行。
+
+**6. 启动前端开发服务器：**
 
 ```bash
 pnpm dev
@@ -175,25 +189,27 @@ pnpm dev
 
 常用命令：
 
-| 命令                                                 | 作用                       |
-| ---------------------------------------------------- | -------------------------- |
-| `uv run pytest`                                      | 运行测试                   |
-| `uv run ruff check .`                                | Python 静态检查            |
-| `uv run ruff format .`                               | Python 格式化              |
-| `uv run pyright`                                     | Python 类型检查            |
-| `uv run python contracts/generate.py`                | 从契约重新生成代码         |
-| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致   |
-| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本   |
-| `uv run python -m portev.persistence current`        | 打印数据库所在的版本       |
-| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除主数据表 |
-| `pnpm dev`                                           | 前端开发服务器             |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试 |
-| `pnpm build`                                         | 前端生产构建               |
-| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查      |
-| `pnpm stack:up`                                      | 构建镜像并启动容器栈       |
-| `pnpm stack:smoke`                                   | 容器栈端到端自检           |
-| `pnpm stack:logs`                                    | 跟随容器栈日志             |
-| `pnpm stack:down`                                    | 停止并移除容器             |
+| 命令                                                 | 作用                             |
+| ---------------------------------------------------- | -------------------------------- |
+| `uv run pytest`                                      | 运行测试                         |
+| `uv run ruff check .`                                | Python 静态检查                  |
+| `uv run ruff format .`                               | Python 格式化                    |
+| `uv run pyright`                                     | Python 类型检查                  |
+| `uv run python contracts/generate.py`                | 从契约重新生成代码               |
+| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致         |
+| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本         |
+| `uv run python -m portev.persistence current`        | 打印数据库所在的版本             |
+| `uv run python -m portev.persistence import`         | 校验数据集并写入主数据表         |
+| `uv run python -m portev.persistence verify`         | 把库里的主数据与数据集逐字段比较 |
+| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除主数据表       |
+| `pnpm dev`                                           | 前端开发服务器                   |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试       |
+| `pnpm build`                                         | 前端生产构建                     |
+| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查            |
+| `pnpm stack:up`                                      | 构建镜像并启动容器栈             |
+| `pnpm stack:smoke`                                   | 容器栈端到端自检                 |
+| `pnpm stack:logs`                                    | 跟随容器栈日志                   |
+| `pnpm stack:down`                                    | 停止并移除容器                   |
 
 ## 项目结构
 
@@ -208,7 +224,7 @@ pnpm dev
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 11 张主数据表的模型和迁移。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 11 张主数据表的模型、迁移和数据集的导入。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -233,8 +249,8 @@ pnpm dev
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 88 项显示 skipped**
-跳过的是 80 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
+**`uv run pytest` 里有 101 项显示 skipped**
+跳过的是 93 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
 
 ## 贡献方式
 
