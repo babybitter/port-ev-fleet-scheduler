@@ -12,6 +12,7 @@
 | [0006](0006-port-reference-code-as-planned.md)                            | 参考项目的代码按方案移植         | 已采纳 |
 | [0007](0007-container-stack-decisions.md)                                 | 容器栈的取舍                     | 已采纳 |
 | [0008](0008-contract-layout-and-code-generation.md)                       | 契约的布局与代码生成             | 已采纳 |
+| [0009](0009-master-data-tables-and-migrations.md)                         | 主数据表的建模与迁移             | 已采纳 |
 
 约定：
 

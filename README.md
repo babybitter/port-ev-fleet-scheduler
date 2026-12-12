@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 11 张主数据表、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -14,6 +14,7 @@
 | ------------------- | -------------------------------------------------------------------------------------------------- | ------ |
 | 工程骨架与工具链    | Python 与前端双 workspace、提交钩子、持续集成                                                      | 可用   |
 | 数据契约            | 事件目录 v1 与领域数据的 JSON Schema，生成 Python 模型与 TypeScript 类型，改动后未重新生成会被拦下 | 可用   |
+| 主数据表与迁移      | 11 张主数据表，主键、外键、CHECK 约束齐全；空库可升级可回滚                                        | 可用   |
 | 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                        | 可用   |
 | API 健康检查        | 存活与就绪端点                                                                                     | 可用   |
 | 前端页面            | React 19 页面外壳                                                                                  | 占位页 |
@@ -83,7 +84,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、前端页面和容器栈。
+当前能独立运行的是环境自检、契约检查、容器栈、数据库迁移和前端页面。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -92,10 +93,10 @@ uv run pytest
 ```
 
 ```
-======================== 66 passed, 8 skipped in 2.53s ========================
+======================= 66 passed, 88 skipped in 4.70s ========================
 ```
 
-其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 8 项是容器栈的冒烟测试，需要先启动容器栈（见第 4 步）。
+其中 46 项是契约测试：数据集 11 张表的列名与契约字段逐一对应，8,640 行数据加 1,230 行基线结果全部通过校验。跳过的 88 项都需要 PostgreSQL：80 项是数据库测试，每次运行新建一个空库，升级到最新版本，再逐条验证表上的 68 个约束；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `146 passed, 8 skipped`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
 
 **2. 检查生成的代码与契约一致：**
 
@@ -109,7 +110,31 @@ contracts: 21 generated files are up to date.
 
 契约是 `contracts/` 下的七份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
 
-**3. 启动前端开发服务器：**
+**3. 启动容器栈并自检：**
+
+```bash
+bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
+```
+
+```
+============================== 8 passed in 0.50s ==============================
+```
+
+这 8 项检查都经 nginx 访问：页面、`/api/health`、`/api/ready`，以及 WebSocket 握手。浏览器打开 <http://127.0.0.1:8080> 看到的是同一个页面；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`。
+
+**4. 迁移开发数据库：**
+
+```bash
+uv run python -m portev.persistence upgrade
+```
+
+```
+[migrate] portev is at 0001
+```
+
+数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 11 张主数据表。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
+
+**5. 启动前端开发服务器：**
 
 ```bash
 pnpm dev
@@ -123,30 +148,20 @@ pnpm dev
 
 用浏览器打开 <http://localhost:5173>，页面上是系统标题和一行“应用外壳搭建中。”。按 `Ctrl+C` 停止。
 
-**4. 启动容器栈并自检：**
-
-```bash
-bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
-```
-
-```
-============================== 8 passed in 0.64s ==============================
-```
-
-这 8 项检查都经 nginx 访问：页面、`/api/health`、`/api/ready`，以及 WebSocket 握手。浏览器打开 <http://127.0.0.1:8080> 看到的是同一个页面；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`。
-
 加载场景、运行调度策略并输出 KPI 的示例，会在仿真内核和评估命令交付后补充到本节。
 
 ## 配置说明
 
-| 项                                      | 位置                               | 默认值                  | 说明                                                |
-| --------------------------------------- | ---------------------------------- | ----------------------- | --------------------------------------------------- |
-| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000` | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标            |
-| Node 版本                               | `.nvmrc`                           | `26.15.0`               | 首次安装时校验，见常见问题                          |
-| Python 版本                             | `.python-version`                  | `3.12`                  | uv 据此下载解释器                                   |
-| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`               |                                                     |
-| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置           | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘 |
-| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置          | fnm 不在 `PATH` 上时，引导脚本到这里查找            |
+| 项                                      | 位置                               | 默认值                   | 说明                                                                            |
+| --------------------------------------- | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000`  | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标                                        |
+| `PORTEV_DATABASE_URL`                   | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 数据库的 SQLAlchemy 地址，API 与迁移命令共用；容器栈里的 API 容器指向 `db` 主机 |
+| `PORTEV_TEST_DATABASE_URL`              | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 测试在这台服务器上新建临时库，用完删除；连不上时，设置了就失败，没设置就跳过    |
+| Node 版本                               | `.nvmrc`                           | `26.15.0`                | 首次安装时校验，见常见问题                                                      |
+| Python 版本                             | `.python-version`                  | `3.12`                   | uv 据此下载解释器                                                               |
+| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`                |                                                                                 |
+| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置            | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘                             |
+| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                        |
 
 容器栈的设置写在仓库根目录的 `.env` 里，模板是 [`.env.example`](.env.example)：
 
@@ -160,22 +175,25 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 
 常用命令：
 
-| 命令                                          | 作用                       |
-| --------------------------------------------- | -------------------------- |
-| `uv run pytest`                               | 运行测试                   |
-| `uv run ruff check .`                         | Python 静态检查            |
-| `uv run ruff format .`                        | Python 格式化              |
-| `uv run pyright`                              | Python 类型检查            |
-| `uv run python contracts/generate.py`         | 从契约重新生成代码         |
-| `uv run python contracts/generate.py --check` | 检查生成的代码与契约一致   |
-| `pnpm dev`                                    | 前端开发服务器             |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test`    | ESLint、类型检查、单元测试 |
-| `pnpm build`                                  | 前端生产构建               |
-| `pnpm format`、`pnpm format:check`            | Prettier 格式化与检查      |
-| `pnpm stack:up`                               | 构建镜像并启动容器栈       |
-| `pnpm stack:smoke`                            | 容器栈端到端自检           |
-| `pnpm stack:logs`                             | 跟随容器栈日志             |
-| `pnpm stack:down`                             | 停止并移除容器             |
+| 命令                                                 | 作用                       |
+| ---------------------------------------------------- | -------------------------- |
+| `uv run pytest`                                      | 运行测试                   |
+| `uv run ruff check .`                                | Python 静态检查            |
+| `uv run ruff format .`                               | Python 格式化              |
+| `uv run pyright`                                     | Python 类型检查            |
+| `uv run python contracts/generate.py`                | 从契约重新生成代码         |
+| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致   |
+| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本   |
+| `uv run python -m portev.persistence current`        | 打印数据库所在的版本       |
+| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除主数据表 |
+| `pnpm dev`                                           | 前端开发服务器             |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试 |
+| `pnpm build`                                         | 前端生产构建               |
+| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查      |
+| `pnpm stack:up`                                      | 构建镜像并启动容器栈       |
+| `pnpm stack:smoke`                                   | 容器栈端到端自检           |
+| `pnpm stack:logs`                                    | 跟随容器栈日志             |
+| `pnpm stack:down`                                    | 停止并移除容器             |
 
 ## 项目结构
 
@@ -186,11 +204,11 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 | `web/`               | React 前端                                                                                               |
 | `contracts/`         | 数据契约：`schemas/` 下的 JSON Schema、`examples/` 样例、`events/` 事件目录、`openapi/` 快照、生成脚本   |
 | `infra/`             | 容器栈：`compose.yaml`、`docker/` 三个 Dockerfile、`nginx/` 代理配置、`postgres/` 初始化脚本、`scripts/` |
-| `tests/`             | 跨模块的端到端与契约测试                                                                                 |
+| `tests/`             | 跨模块的契约测试、数据库测试与端到端测试                                                                 |
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 11 张主数据表的模型和迁移。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -215,8 +233,8 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 8 项显示 skipped**
-这些是容器栈的冒烟测试，需要栈处于运行状态：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
+**`uv run pytest` 里有 88 项显示 skipped**
+跳过的是 80 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
 
 ## 贡献方式
 
