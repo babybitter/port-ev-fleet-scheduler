@@ -13,7 +13,11 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": api,
+      // Not the short form `"/api": api`: it turns `changeOrigin` on, and the
+      // API then sees another host than the one in the Origin header, and takes
+      // every change for one from another site. The page's own host is passed on,
+      // as nginx passes it on in the container stack.
+      "/api": { target: api },
       "/ws": { target: api.replace(/^http/, "ws"), ws: true },
     },
   },

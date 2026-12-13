@@ -69,6 +69,16 @@ def test_bundle_referenced_by_the_page_is_served_and_cacheable() -> None:
     assert "immutable" in response.headers["cache-control"]
 
 
+def test_the_icon_named_by_the_page_is_served() -> None:
+    icon = re.search(r'rel="icon"[^>]*href="([^"]+)"', get("/").text)
+    assert icon is not None, "the page names no icon"
+
+    response = get(icon.group(1))
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+
+
 def test_health_is_answered_through_nginx() -> None:
     response = get("/api/health")
 

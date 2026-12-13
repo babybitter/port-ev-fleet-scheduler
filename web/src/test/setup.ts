@@ -16,6 +16,25 @@ Object.defineProperty(window, "matchMedia", {
   }),
 });
 
+// The client calls the API at an address relative to the page, as a browser
+// reads it. The Request of Node, which stands in for the browser's, insists on
+// a whole address: here it reads a relative one against the address of the page.
+const RequestOfNode = globalThis.Request;
+
+class RequestOfThePage extends RequestOfNode {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    const address =
+      input instanceof RequestOfNode ? input : new URL(String(input), window.location.href);
+    super(address, init);
+  }
+}
+
+Object.defineProperty(globalThis, "Request", {
+  writable: true,
+  configurable: true,
+  value: RequestOfThePage,
+});
+
 afterEach(() => {
   cleanup();
 });

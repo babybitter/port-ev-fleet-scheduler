@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+
+import { json, OPERATOR, refused, stubApi } from "@/test/api";
+
+import {
+  ApiError,
+  endSession,
+  forgetSession,
+  NOT_OF_THE_CONTRACT,
+  openSession,
+  readCommand,
+  sendCommand,
+  UNREACHABLE,
+} from "./client";
+import type { Command } from "./generated/command.v1";
+import { commandExamples } from "./generated/examples";
+import type { Session } from "./generated/session.v1";
+
+const ASKED = { command_id: "CMD-0042", expected_revision: 1841, action: "run.pause" };
+
+describe("the client of the API", () => {
+  let calls: Request[];
+
+  beforeEach(() => {
+    forgetSession();
+    // The API answers a session with a session, and everything else here with a receipt.
+    calls = stubApi((request) =>
+      new URL(request.url).pathname === "/api/v1/session" ? json(OPERATOR) : json(commandExamples),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("carries the token of the session with every change, and with no read", async () => {
+    await openSession();
+    await sendCommand("RUN-7F3A", ASKED);
+    await readCommand("CMD-0042");
+
+    // The address is read against that of the page, as in a browser.
+    expect(calls.map((call) => [call.method, new URL(call.url).pathname])).toEqual([
+      ["POST", "/api/v1/session"],
+      ["POST", "/api/v1/runs/RUN-7F3A/commands"],
+      ["GET", "/api/v1/commands/CMD-0042"],
+    ]);
+    expect(await calls[0]?.json()).toEqual({});
+    expect(calls[0]?.headers.get("X-CSRF-Token")).toBeNull();
+    expect(await calls[1]?.json()).toEqual(ASKED);
+    expect(calls[1]?.headers.get("content-type")).toBe("application/json");
+    expect(calls[1]?.headers.get("X-CSRF-Token")).toBe(OPERATOR.csrf_token);
+    expect(calls[2]?.headers.get("X-CSRF-Token")).toBeNull();
+  });
+
+  it("gives back what the API answered, typed by the contract", async () => {
+    expectTypeOf(openSession()).resolves.toEqualTypeOf<Session>();
+    const receipt = await sendCommand("RUN-7F3A", ASKED);
+    expectTypeOf(receipt).toEqualTypeOf<Command>();
+    expect(receipt.status).toBe("acknowledged");
+    expect(receipt.revision).toBe(1842);
+  });
+
+  it("forgets the token when the session is ended, but not before the API is told", async () => {
+    await openSession();
+    calls = stubApi();
+    await endSession();
+    await sendCommand("RUN-7F3A", ASKED);
+
+    const ended = calls.findIndex((call) => call.method === "DELETE");
+    expect(calls[ended]?.headers.get("X-CSRF-Token")).toBe(OPERATOR.csrf_token);
+    expect(calls[ended + 1]?.headers.get("X-CSRF-Token")).toBeNull();
+  });
+
+  it("throws an error of the contract when the API refuses, with what to quote", async () => {
+    await openSession();
+    calls = stubApi(() =>
+      refused(
+        "conflict",
+        "The command id 'CMD-0042' was sent before for a different command.",
+        409,
+      ),
+    );
+
+    const failure = await sendCommand("RUN-7F3A", ASKED).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    const error = failure as ApiError;
+    expect([error.status, error.code, error.requestId, error.needsSession]).toEqual([
+      409,
+      "conflict",
+      "7f3a9c2e1b4d4a0f",
+      false,
+    ]);
+    expect(error.message).toBe(
+      "The command id 'CMD-0042' was sent before for a different command.",
+    );
+  });
+
+  it("says which fields were wrong when the request did not fit", async () => {
+    calls = stubApi(() =>
+      json(
+        {
+          error: {
+            code: "validation_error",
+            message: "The request does not fit what the route asks for.",
+            details: [
+              { field: "expected_revision", message: "Input should be greater than or equal to 0" },
+            ],
+            request_id: "f9da129968b0db16",
+          },
+        },
+        422,
+      ),
+    );
+
+    const failure = await sendCommand("RUN-7F3A", ASKED).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).fieldErrors()).toEqual({
+      expected_revision: "Input should be greater than or equal to 0",
+    });
+  });
+
+  it("knows a refusal for want of a session", async () => {
+    calls = stubApi(() =>
+      refused("session_required", "A request that changes something needs a session.", 401),
+    );
+
+    const failure = await sendCommand("RUN-7F3A", ASKED).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).needsSession).toBe(true);
+  });
+
+  it("throws too when the body is not of the contract, saying the status", async () => {
+    calls = stubApi(
+      () =>
+        new Response("<html>502 Bad Gateway</html>", {
+          status: 502,
+          headers: { "x-request-id": "from-nginx" },
+        }),
+    );
+
+    const failure = await openSession().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    const error = failure as ApiError;
+    expect([error.status, error.code, error.requestId]).toEqual([
+      502,
+      NOT_OF_THE_CONTRACT,
+      "from-nginx",
+    ]);
+    expect(error.message).toContain("502");
+  });
+
+  it("throws when the API cannot be reached, keeping what went wrong", async () => {
+    const cause = new TypeError("Failed to fetch");
+    calls = stubApi(() => Promise.reject(cause));
+
+    const failure = await openSession().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    const error = failure as ApiError;
+    expect([error.status, error.code, error.cause]).toEqual([0, UNREACHABLE, cause]);
+  });
+});

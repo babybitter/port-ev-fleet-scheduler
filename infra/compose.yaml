@@ -48,7 +48,8 @@ services:
       db:
         condition: service_healthy
     # Not published: the API is reached through nginx. During development it runs on
-    # the host with `uv run uvicorn ... --reload` and the Vite dev server proxies to it.
+    # the host with `uv run uvicorn portev.api.app:create_app --factory --reload`
+    # and the Vite dev server proxies to it.
     healthcheck:
       # The liveness path is answered under any host name and without the proxy key,
       # so the check works also when only other machines are allowed to reach the API.

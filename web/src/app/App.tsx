@@ -1,9 +1,23 @@
-/** Application shell. Routing, layout and feature pages are mounted here. */
+import { useState } from "react";
+import { RouterProvider } from "react-router";
+
+import { Crash } from "@/app/Crash";
+import { ErrorBoundary } from "@/app/ErrorBoundary";
+import { Providers } from "@/app/providers";
+import { createRouter } from "@/app/router";
+
+/**
+ * The application: what surrounds every page, and the pages themselves behind
+ * the router. A failure outside the pages is caught here, so that a page is
+ * never left blank without a word.
+ */
 export function App() {
+  const [router] = useState(createRouter);
   return (
-    <main>
-      <h1>港区电动集卡任务派发与协同充电调度系统</h1>
-      <p>应用外壳搭建中。</p>
-    </main>
+    <ErrorBoundary fallback={(error, reset) => <Crash error={error} onRetry={reset} />}>
+      <Providers>
+        <RouterProvider router={router} />
+      </Providers>
+    </ErrorBoundary>
   );
 }

@@ -1,0 +1,48 @@
+/* The shell: the application fills the window, and each page is laid out inside it. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The outer layout runs the whole height of the window, so that the menu and the
+   page fill it however little a page has to show. The class of Ant Design is
+   named too: its own `min-height: 0` is written after this file. */
+.ant-layout.shell {
+  min-height: 100vh;
+}
+
+.shell-sider {
+  border-inline-end: 1px solid rgba(5, 5, 5, 0.06);
+}
+
+.shell-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #fff;
+  padding-inline: 24px;
+}
+
+.shell-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.shell-title a {
+  color: inherit;
+}
+
+.shell-content {
+  padding: 24px;
+}
+
+/* A page reads as a document: its lines do not run the whole width of the screen. */
+.page {
+  max-width: 72ch;
+}
