@@ -220,7 +220,7 @@ class ToyWorld:
                 tag=f"release:{task.task_id}",
             )
 
-    def advance(self, event: EventDraft) -> None:
+    def advance(self, event: EventDraft, line: Line) -> None:
         if event.type == self.fails_on:
             raise IllegalTransition(f"task {event.entity}", "toy-refusal", f"at {event.type}")
         task = self.tasks.get(event.entity)

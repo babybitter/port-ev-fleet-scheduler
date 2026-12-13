@@ -3,16 +3,16 @@
 The kernel runs a shift as a sequence of events. At the events that call for
 a decision it stops, shows the policy the run as it stands, and does what the
 policy asks; what an action does to the vehicles, the tasks and the chargers
-is the world's. It is pure Python: it reads and writes nothing, takes nothing
-from the machine (not even the time of day), and depends on nothing outside
-the standard library and the domain kernel. ``libs/sim/tests/test_purity.py``
-holds it to that.
+is the world's (``FleetWorld`` is the one of a terminal yard). It is pure
+Python: it reads and writes nothing, takes nothing from the machine (not even
+the time of day), and depends on nothing outside the standard library and the
+domain kernel. ``libs/sim/tests/test_purity.py`` holds it to that.
 
 To use it, load a scenario with :func:`load_scenario`, give it a world and a
 policy, and step::
 
     scenario = load_scenario(scenario_contract.model_dump())
-    engine = SimEngine.load(scenario, world, policy, run_id="RUN-1", seed=20261212)
+    engine = SimEngine.load(scenario, FleetWorld(scenario), policy, run_id="RUN-1", seed=20261212)
     while not (step := engine.step_to()).finished:
         keep(step.events, step.decisions, engine.export_state())
 """
@@ -47,6 +47,23 @@ from portev.sim.errors import (
     TimeGoesBack,
 )
 from portev.sim.events import TIME_DIGITS, Event, EventDraft, EventQueue, on_the_clock
+from portev.sim.fleet import (
+    ACTIVITY_RULE,
+    STATUS_RULE,
+    Booking,
+    BookingStatus,
+    Charge,
+    ChargeLevel,
+    ChargerRecord,
+    Queueing,
+    Standing,
+    TaskRecord,
+    VehicleRecord,
+    Way,
+    Worked,
+    fallen_to,
+    level_of,
+)
 from portev.sim.loading import load_scenario
 from portev.sim.observation import (
     Activity,
@@ -60,6 +77,7 @@ from portev.sim.observation import (
     TaskView,
     VehicleView,
 )
+from portev.sim.plans import slot, work_out
 from portev.sim.scenario import (
     Disturbance,
     DisturbanceType,
@@ -72,8 +90,10 @@ from portev.sim.scenario import (
     TariffType,
 )
 from portev.sim.seeds import LARGEST_SEED, Seeds, derived
+from portev.sim.world import FleetWorld
 
 __all__ = [
+    "ACTIVITY_RULE",
     "CANCELLED",
     "COMPLETED",
     "DEFAULT_TRIGGERS",
@@ -81,14 +101,20 @@ __all__ = [
     "INITIAL",
     "LARGEST_SEED",
     "STATE_FORMAT",
+    "STATUS_RULE",
     "TIME_DIGITS",
     "Action",
     "Activity",
     "Assign",
     "Assignment",
+    "Booking",
+    "BookingStatus",
     "BrokenState",
     "Candidate",
+    "Charge",
+    "ChargeLevel",
     "ChargePlan",
+    "ChargerRecord",
     "ChargerStatus",
     "ChargerView",
     "DecisionContext",
@@ -103,6 +129,7 @@ __all__ = [
     "EventDraft",
     "EventQueue",
     "FaultType",
+    "FleetWorld",
     "GiveUp",
     "IllegalTransition",
     "Line",
@@ -111,6 +138,7 @@ __all__ = [
     "Outcome",
     "QualityCase",
     "QualityStatus",
+    "Queueing",
     "Refused",
     "Reservation",
     "RunIsOver",
@@ -119,16 +147,25 @@ __all__ = [
     "SimEngine",
     "SimError",
     "SimScenario",
+    "Standing",
     "StepResult",
     "Stop",
     "TariffPeriod",
     "TariffType",
+    "TaskRecord",
     "TaskStatus",
     "TaskView",
     "TimeGoesBack",
+    "VehicleRecord",
     "VehicleView",
+    "Way",
+    "Worked",
     "World",
     "derived",
+    "fallen_to",
+    "level_of",
     "load_scenario",
     "on_the_clock",
+    "slot",
+    "work_out",
 ]

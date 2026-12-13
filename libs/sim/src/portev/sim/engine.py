@@ -88,8 +88,12 @@ class Line(Protocol):
         """Put an event on the queue, at this minute or a later one."""
         ...
 
-    def say(self, type: str, entity: str, payload: Mapping[str, object]) -> Event:
-        """Say that something happens at this very minute: it is emitted at once."""
+    def say(self, type: str, entity: str, payload: Mapping[str, object]) -> None:
+        """Say that something happens at this very minute: it is said at once.
+
+        Said while the world is told of an event, it is said after that event,
+        so that the numbers of a minute tell what came of what.
+        """
         ...
 
     def drop(self, tag: str) -> None:
@@ -113,11 +117,15 @@ class World(Protocol):
         """The run starts: put on the queue what the scenario has scheduled from the start."""
         ...
 
-    def advance(self, event: EventDraft) -> None:
+    def advance(self, event: EventDraft, line: Line) -> None:
         """An event is happening: the entity it is about changes accordingly.
 
+        What the world says in being told is said at the minute of the event,
+        after it.
+
         Raises ``IllegalTransition`` when the entity is not in a state from
-        which it can; the run has then gone wrong, and the event is not emitted.
+        which it can; the run has then gone wrong, the event is not emitted,
+        and nothing the world said in being told is either.
         """
         ...
 
@@ -229,8 +237,13 @@ class _Channel:
             )
         engine._kernel.queue.push(draft, order, tag=tag)
 
-    def say(self, type: str, entity: str, payload: Mapping[str, object]) -> Event:
-        return self._engine._emit(EventDraft(self.now, type, entity, payload))
+    def say(self, type: str, entity: str, payload: Mapping[str, object]) -> None:
+        draft = EventDraft(self.now, type, entity, payload)
+        holding = self._engine._holding
+        if holding is None:
+            self._engine._emit(draft)
+        else:
+            holding.append(draft)
 
     def drop(self, tag: str) -> None:
         self._engine._kernel.queue.cancel(tag)
@@ -327,6 +340,9 @@ class SimEngine:
         self._config: Mapping[str, object] | None = None
         self._kernel = _Kernel(Minutes(0.0), 1, 0, 0, 0, EventQueue(), Seeds(0), None)
         self._pending: list[Event] = []
+        # What the world says while it is told of an event: held back until
+        # the event has been said, so that it is numbered after it.
+        self._holding: list[EventDraft] | None = None
         self._line = _Channel(self)
 
     @classmethod
@@ -494,8 +510,15 @@ class SimEngine:
             trigger: str | None = None
             while (entry := self._kernel.queue.peek()) is not None and entry.t == at:
                 self._kernel.queue.pop()
-                self._world.advance(entry.draft)
+                said: list[EventDraft] = []
+                self._holding = said
+                try:
+                    self._world.advance(entry.draft, self._line)
+                finally:
+                    self._holding = None
                 self._emit(entry.draft)
+                for draft in said:
+                    self._emit(draft)
                 if entry.draft.type in self._triggers and trigger is None:
                     trigger = entry.draft.type
             if at == end:
