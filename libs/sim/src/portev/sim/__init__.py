@@ -1,1 +1,134 @@
-"""Discrete-event simulation kernel."""
+"""The simulation kernel: a clock, the events still to come, and the decision points.
+
+The kernel runs a shift as a sequence of events. At the events that call for
+a decision it stops, shows the policy the run as it stands, and does what the
+policy asks; what an action does to the vehicles, the tasks and the chargers
+is the world's. It is pure Python: it reads and writes nothing, takes nothing
+from the machine (not even the time of day), and depends on nothing outside
+the standard library and the domain kernel. ``libs/sim/tests/test_purity.py``
+holds it to that.
+
+To use it, load a scenario with :func:`load_scenario`, give it a world and a
+policy, and step::
+
+    scenario = load_scenario(scenario_contract.model_dump())
+    engine = SimEngine.load(scenario, world, policy, run_id="RUN-1", seed=20261212)
+    while not (step := engine.step_to()).finished:
+        keep(step.events, step.decisions, engine.export_state())
+"""
+
+from portev.sim.actions import Action, Assign, Assignment, ChargePlan, GiveUp, Outcome, Refused
+from portev.sim.decisions import (
+    Candidate,
+    DecisionContext,
+    DecisionPoint,
+    DecisionRecord,
+    Dispatcher,
+)
+from portev.sim.engine import (
+    CANCELLED,
+    COMPLETED,
+    DEFAULT_TRIGGERS,
+    FAILED,
+    INITIAL,
+    STATE_FORMAT,
+    Line,
+    SimEngine,
+    StepResult,
+    Stop,
+    World,
+)
+from portev.sim.errors import (
+    BrokenState,
+    DecisionLoopRanAway,
+    IllegalTransition,
+    RunIsOver,
+    SimError,
+    TimeGoesBack,
+)
+from portev.sim.events import TIME_DIGITS, Event, EventDraft, EventQueue, on_the_clock
+from portev.sim.loading import load_scenario
+from portev.sim.observation import (
+    Activity,
+    ChargerStatus,
+    ChargerView,
+    Moment,
+    Observation,
+    QualityStatus,
+    Reservation,
+    TaskStatus,
+    TaskView,
+    VehicleView,
+)
+from portev.sim.scenario import (
+    Disturbance,
+    DisturbanceType,
+    DisturbanceUnit,
+    FaultType,
+    QualityCase,
+    Severity,
+    SimScenario,
+    TariffPeriod,
+    TariffType,
+)
+from portev.sim.seeds import LARGEST_SEED, Seeds, derived
+
+__all__ = [
+    "CANCELLED",
+    "COMPLETED",
+    "DEFAULT_TRIGGERS",
+    "FAILED",
+    "INITIAL",
+    "LARGEST_SEED",
+    "STATE_FORMAT",
+    "TIME_DIGITS",
+    "Action",
+    "Activity",
+    "Assign",
+    "Assignment",
+    "BrokenState",
+    "Candidate",
+    "ChargePlan",
+    "ChargerStatus",
+    "ChargerView",
+    "DecisionContext",
+    "DecisionLoopRanAway",
+    "DecisionPoint",
+    "DecisionRecord",
+    "Dispatcher",
+    "Disturbance",
+    "DisturbanceType",
+    "DisturbanceUnit",
+    "Event",
+    "EventDraft",
+    "EventQueue",
+    "FaultType",
+    "GiveUp",
+    "IllegalTransition",
+    "Line",
+    "Moment",
+    "Observation",
+    "Outcome",
+    "QualityCase",
+    "QualityStatus",
+    "Refused",
+    "Reservation",
+    "RunIsOver",
+    "Seeds",
+    "Severity",
+    "SimEngine",
+    "SimError",
+    "SimScenario",
+    "StepResult",
+    "Stop",
+    "TariffPeriod",
+    "TariffType",
+    "TaskStatus",
+    "TaskView",
+    "TimeGoesBack",
+    "VehicleView",
+    "World",
+    "derived",
+    "load_scenario",
+    "on_the_clock",
+]

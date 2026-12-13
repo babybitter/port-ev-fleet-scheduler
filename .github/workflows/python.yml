@@ -20,7 +20,7 @@ env:
 
 jobs:
   static:
-    name: lint, typecheck and the pure kernel
+    name: lint, typecheck and the pure kernels
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,9 +33,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pyright
-      # The domain kernel promises no I/O, no dependency and nothing of the system
-      # outside itself. Its own tests hold it to that, and need no database.
-      - run: uv run pytest libs/domain/tests
+      # The domain kernel and the simulation kernel promise no I/O, no dependency
+      # and nothing of the system outside themselves. Their own tests hold them
+      # to that, and need no database.
+      - run: uv run pytest libs/domain/tests libs/sim/tests
 
   contracts:
     name: generated code matches the contracts
