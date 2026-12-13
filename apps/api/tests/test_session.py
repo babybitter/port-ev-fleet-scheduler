@@ -169,17 +169,24 @@ def test_the_kept_code_is_readable_by_its_owner_only(state_dir: Path) -> None:
     assert stat.S_IMODE((state_dir / ADMIN_CODE_FILE).stat().st_mode) == 0o600
 
 
-def test_a_code_that_cannot_be_kept_says_where_it_failed(tmp_path: Path) -> None:
-    blocker = tmp_path / "blocker"
-    blocker.write_text("a file where a directory should be", encoding="utf-8")
-    app = make_app(state_dir=blocker)
+@pytest.mark.parametrize(
+    "in_the_way", ["the state directory is a file", "the kept file is a directory"]
+)
+def test_a_code_that_cannot_be_kept_says_where_it_failed(tmp_path: Path, in_the_way: str) -> None:
+    state = tmp_path / "state"
+    if in_the_way == "the state directory is a file":
+        state.write_text("a file where a directory should be", encoding="utf-8")
+    else:
+        (state / ADMIN_CODE_FILE).mkdir(parents=True)
+    app = make_app(state_dir=state)
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.post(SESSION, json={"admin_code": "a-guess"})
 
+    # The reading of the kept file fails first, on every system in its own way.
     assert response.status_code == 500
     error = error_of(response)
     assert error["code"] == "internal_error"
-    assert str(blocker) in error["message"]
+    assert str(state) in error["message"]
 
 
 # --- the life of a session -----------------------------------------------------------------

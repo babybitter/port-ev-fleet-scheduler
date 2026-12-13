@@ -151,7 +151,11 @@ class AdminCode:
         if self._kept is None:
             try:
                 self._kept = self._path.read_text(encoding="utf-8").strip()
-            except (FileNotFoundError, UnicodeDecodeError):
+            # A kept file that cannot be read holds no code to compare with: it is
+            # missing, its directory is not one, or it is not a file. Each system
+            # says that in its own way, so nothing is told apart here. Keeping the
+            # code that is made instead is what fails again, and says where.
+            except (OSError, UnicodeDecodeError):
                 self._kept = ""
             if not self._kept:
                 self._kept = self._keep(secrets.token_urlsafe(12))
