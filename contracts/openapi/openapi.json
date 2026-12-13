@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "port-ev-fleet-scheduler API",
-    "description": "The REST API of the scheduler.\n\n- Everything under `/api/v1` belongs to the versioned API. A request that changes\n  something (POST, PUT, PATCH, DELETE) needs a session: open one with\n  `POST /api/v1/session`, keep the cookie it sets, and send the `csrf_token` it\n  returns in the `X-CSRF-Token` header.\n- `/api/health` and `/api/ready` say whether the process and its dependencies are up.\n- The API answers under its allowed host names only. `/api/health` is the one\n  path answered under any name, so that a health check always works.\n- `/ws` is the WebSocket of the event stream, protocol `events-v1`. OpenAPI cannot\n  describe a WebSocket, so it is named here instead of being listed below.\n- Every error is answered with the same body, `ErrorResponse`, whatever the status.\n",
+    "description": "The REST API of the scheduler.\n\n- Everything under `/api/v1` belongs to the versioned API. A request that changes\n  something (POST, PUT, PATCH, DELETE) needs a session: open one with\n  `POST /api/v1/session`, keep the cookie it sets, and send the `csrf_token` it\n  returns in the `X-CSRF-Token` header.\n- A run is changed by sending it a command: `POST /api/v1/runs/{run_id}/commands`\n  with an id you made and the revision of the run you saw. Read the receipt with\n  `GET /api/v1/commands/{command_id}` until it is no longer `queued`. An id sent\n  twice is one command.\n- `/api/health` and `/api/ready` say whether the process and its dependencies are up.\n- The API answers under its allowed host names only. `/api/health` is the one\n  path answered under any name, so that a health check always works.\n- `/ws` is the WebSocket of the event stream, protocol `events-v1`. OpenAPI cannot\n  describe a WebSocket, so it is named here instead of being listed below.\n- Every error is answered with the same body, `ErrorResponse`, whatever the status.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -163,10 +163,293 @@
           }
         }
       }
+    },
+    "/api/v1/runs/{run_id}/commands": {
+      "post": {
+        "tags": [
+          "commands"
+        ],
+        "summary": "Send a command to a run",
+        "description": "Keeps a command for a run and returns its receipt. The status is 201 when the command is new and 200 when `command_id` was sent before with the same content: nothing is then written or delivered a second time, and the receipt is the one of the command already kept. The same `command_id` with other content is refused with 409. A command is refused, with a receipt whose status is `rejected`, when the run is no longer at `expected_revision`, when the run has ended, or when the API cannot do the action. A command that is taken is delivered by the API itself: read the receipt again until its status is no longer `queued`.",
+        "operationId": "send_command_api_v1_runs__run_id__commands_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The command was sent before with the same content: nothing was written or delivered again, and this is the command already kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commands/{command_id}": {
+      "get": {
+        "tags": [
+          "commands"
+        ],
+        "summary": "Read what came of a command",
+        "description": "The receipt of a command: what was asked for, and whether it is queued, acknowledged, rejected or failed.",
+        "operationId": "read_command_api_v1_commands__command_id__get",
+        "parameters": [
+          {
+            "name": "command_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Command Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Command"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Command": {
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "title": "Command Id",
+            "description": "The idempotency key the client gave, which also names the command."
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "The run the command was sent to."
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor",
+            "description": "Who sent it: the role of the session it came with."
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "description": "The revision of the run the client saw when it wrote the command."
+          },
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "description": "What was asked for."
+          },
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Args",
+            "description": "What the action was given; an empty object when it was given nothing."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "acknowledged",
+              "rejected",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "`queued`: waiting to be delivered. `acknowledged`: delivered, and the run is at `revision`. `rejected`: refused, when it was sent or when it was to be delivered, and nothing was changed. `failed`: delivery was tried three times and did not go through, and nothing was changed. Nothing is tried again after the last two."
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision",
+            "description": "The revision the run reached because of this command, when it was acknowledged; null otherwise."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why it was rejected or failed, in words; null when it was neither."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When it was sent."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When its status last changed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command_id",
+          "run_id",
+          "actor",
+          "expected_revision",
+          "action",
+          "args",
+          "status",
+          "revision",
+          "error",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Command",
+        "description": "A command and what came of it: the receipt a client reads after sending one."
+      },
+      "CommandRequest": {
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Command Id",
+            "description": "Made by the client and unique among all commands: the idempotency key. Sent again with the same content it changes nothing and gets the same answer as before; sent with other content it is refused."
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "description": "The revision of the run the client saw when it wrote the command. A run that has moved on refuses the command instead of applying it to a state its sender never saw. An action that stops the run is taken whatever the revision."
+          },
+          "action": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+            "title": "Action",
+            "description": "What to do, written as `subject.verb`, for example `run.pause`. Each action says what it takes in `args`. The API refuses an action it cannot do."
+          },
+          "args": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Args",
+            "description": "What the action needs to know, for example which charger fails and until when. Left out when the action needs nothing."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "command_id",
+          "expected_revision",
+          "action"
+        ],
+        "title": "CommandRequest",
+        "description": "What a client asks of a run. A page changes nothing by itself: it sends a command and reads what came of it."
+      },
       "ErrorBody": {
         "properties": {
           "code": {

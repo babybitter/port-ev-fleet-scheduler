@@ -11,7 +11,13 @@ from fastapi.testclient import TestClient
 
 from tests.support.api import make_app
 
-ROUTES = {"/api/health", "/api/ready", "/api/v1/session"}
+ROUTES = {
+    "/api/health",
+    "/api/ready",
+    "/api/v1/session",
+    "/api/v1/runs/{run_id}/commands",
+    "/api/v1/commands/{command_id}",
+}
 
 
 def failing() -> None:

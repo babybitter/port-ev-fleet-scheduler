@@ -10,8 +10,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from threading import Thread
-from time import monotonic, sleep
 from typing import Any
 
 import pytest
@@ -32,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 import portev.persistence.models  # noqa: F401  (every table, not only the master data)
 from portev.contracts import EVENT_INFO, EVENT_TYPES
 from portev.persistence.base import Base
-from tests.support.schema import Case, broken, rows_in
+from tests.support.schema import Case, broken, in_a_thread, rows_in, wait_until_a_writer_waits
 
 TABLES: dict[str, Any] = {table.name: table for table in Base.metadata.sorted_tables}
 RESERVATIONS = TABLES["charge_reservation"]
@@ -1120,42 +1118,16 @@ def in_parallel(
     The returned callable waits for the statement to end and gives the error it
     ended with, or None when it went through.
     """
-    outcome: dict[str, BaseException | None] = {}
-
-    def run() -> None:
-        try:
-            connection.execute(statement)
-            outcome["error"] = None
-        except Exception as error:
-            outcome["error"] = error
-
-    thread = Thread(target=run, daemon=True)
-    thread.start()
+    running = in_a_thread(lambda: connection.execute(statement))
 
     def ended() -> BaseException | None:
-        thread.join(timeout=20)
-        assert not thread.is_alive(), "the statement did not end"
-        return outcome["error"]
+        try:
+            running.ended()
+        except Exception as error:
+            return error
+        return None
 
     return ended
-
-
-def wait_until_a_writer_waits(schema: Engine) -> None:
-    """Wait until another connection of the database waits for a lock."""
-    deadline = monotonic() + 10
-    while monotonic() < deadline:
-        with schema.connect() as watcher:
-            waiting = watcher.execute(
-                text(
-                    "SELECT count(*) FROM pg_stat_activity"
-                    " WHERE datname = current_database() AND pid <> pg_backend_pid()"
-                    " AND wait_event_type = 'Lock'"
-                )
-            ).scalar_one()
-        if waiting:
-            return
-        sleep(0.02)
-    raise AssertionError("no other connection waits for a lock")
 
 
 @pytest.fixture(scope="module")

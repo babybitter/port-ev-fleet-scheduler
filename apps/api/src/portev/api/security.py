@@ -371,6 +371,18 @@ def current_session(request: Request) -> Session | None:
     return getattr(request.state, "session", None)
 
 
+def require_session(request: Request) -> Session:
+    """The session of the request; ApiError when the request has none."""
+    session = current_session(request)
+    if session is None:
+        raise ApiError(
+            401,
+            "session_required",
+            "A request that changes something needs a session. Open one with POST /api/v1/session.",
+        )
+    return session
+
+
 def require_admin(request: Request) -> Session:
     """The session of a scenario administrator; ApiError when the request has none."""
     session = current_session(request)

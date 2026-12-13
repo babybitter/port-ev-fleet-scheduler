@@ -136,6 +136,22 @@ def test_a_session_opens_from_the_origin_of_the_page_and_changes_need_its_token(
         assert error_of(again)["code"] == "session_required"
 
 
+def test_a_command_reaches_the_api_through_its_session_and_token() -> None:
+    # The whole way of a change with a body: the cookie of a session, its token,
+    # the JSON body, and the database behind the route.
+    command = {"command_id": "CMD-SMOKE", "expected_revision": 0, "action": "run.pause"}
+    with Client(base_url=STACK_URL, timeout=10.0) as page:
+        opened = page.post(SESSION, json={}, headers={"origin": STACK_URL})
+        sent = page.post(
+            "/api/v1/runs/RUN-NONE/commands",
+            json=command,
+            headers={"origin": STACK_URL, "x-csrf-token": opened.json()["csrf_token"]},
+        )
+
+    assert sent.status_code == 404
+    assert error_of(sent)["code"] == "not_found"
+
+
 def test_the_api_is_not_answered_under_another_name_even_behind_the_proxy() -> None:
     # The name in the Host header is the client's, and the proxy hands it on.
     # Readiness is asked for: liveness is the one path answered under any name.

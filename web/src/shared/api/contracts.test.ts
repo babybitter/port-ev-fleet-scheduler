@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ChargingPlan } from "./generated/charging-plan.v1";
 import type { ChargingProblem } from "./generated/charging-problem.v1";
+import type { CommandRequest } from "./generated/command-request.v1";
+import type { Command } from "./generated/command.v1";
 import type { ConfigVersion } from "./generated/config.v1";
 import type { ErrorResponse } from "./generated/error.v1";
 import type { KpiSummary } from "./generated/kpi-summary.v1";
@@ -9,6 +11,10 @@ import { EVENT_CATALOG, eventInfo } from "./generated/event-catalog";
 import {
   chargingPlanExamples,
   chargingProblemExamples,
+  commandExamples,
+  commandRejectedExamples,
+  commandRequestExamples,
+  commandRequestOutageExamples,
   configExamples,
   configSolverExamples,
   errorExamples,
@@ -50,6 +56,20 @@ const sessionRequests: readonly SessionRequest[] = [
   sessionRequestExamples,
   sessionRequestAdminExamples,
 ];
+const commands: readonly Command[] = [commandExamples, commandRejectedExamples];
+const commandRequests: readonly CommandRequest[] = [
+  commandRequestExamples,
+  commandRequestOutageExamples,
+];
+
+// What a page shows of a command. A receipt is read by its status: only an
+// acknowledged one names a revision, and only a refused one says why.
+function outcomeOf(command: Command): string {
+  if (command.status === "acknowledged") {
+    return `applied, the run is at revision ${command.revision}`;
+  }
+  return command.status === "queued" ? "waiting to be delivered" : `refused: ${command.error}`;
+}
 
 // Payload fields can only be read once the event is narrowed by its type. If
 // narrowing stopped working, these would no longer type-check.
@@ -159,8 +179,27 @@ describe("generated contract types", () => {
     ]);
   });
 
-  it("expose the routes of the API by their path", () => {
-    const routes: readonly (keyof paths)[] = ["/api/health", "/api/ready", "/api/v1/session"];
-    expect(routes).toEqual(["/api/health", "/api/ready", "/api/v1/session"]);
+  it("read a command by its status, and send one with an id of its own", () => {
+    expect(commands.map((command) => command.status)).toEqual(["acknowledged", "rejected"]);
+    expect(outcomeOf(at(commands, 0))).toBe("applied, the run is at revision 1842");
+    expect(outcomeOf(at(commands, 1))).toBe("refused: Stale revision. Refresh and retry.");
+    expect(commandRequests.map((request) => request.command_id)).toEqual(["CMD-0041", "CMD-0042"]);
+    // An action that needs nothing is sent without arguments.
+    expect(at(commandRequests, 0).args).toBeUndefined();
+    expect(at(commandRequests, 1).args?.charger_id).toBe("S003-C02");
+  });
+
+  it("expose the routes of the API by their path, and no others", () => {
+    type named =
+      | "/api/health"
+      | "/api/ready"
+      | "/api/v1/session"
+      | "/api/v1/runs/{run_id}/commands"
+      | "/api/v1/commands/{command_id}";
+    // A route of the API that is not named here fails the type check, as does
+    // a name that is no route: the list and the document have to agree exactly.
+    const noRouteLeft: [Exclude<keyof paths, named>] extends [never] ? true : never = true;
+    const noNameAmiss: [Exclude<named, keyof paths>] extends [never] ? true : never = true;
+    expect([noRouteLeft, noNameAmiss]).toEqual([true, true]);
   });
 });

@@ -71,10 +71,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a command to a run
+         * @description Keeps a command for a run and returns its receipt. The status is 201 when the command is new and 200 when `command_id` was sent before with the same content: nothing is then written or delivered a second time, and the receipt is the one of the command already kept. The same `command_id` with other content is refused with 409. A command is refused, with a receipt whose status is `rejected`, when the run is no longer at `expected_revision`, when the run has ended, or when the API cannot do the action. A command that is taken is delivered by the API itself: read the receipt again until its status is no longer `queued`.
+         */
+        post: operations["send_command_api_v1_runs__run_id__commands_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/commands/{command_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what came of a command
+         * @description The receipt of a command: what was asked for, and whether it is queued, acknowledged, rejected or failed.
+         */
+        get: operations["read_command_api_v1_commands__command_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Command
+         * @description A command and what came of it: the receipt a client reads after sending one.
+         */
+        Command: {
+            /**
+             * Command Id
+             * @description The idempotency key the client gave, which also names the command.
+             */
+            command_id: string;
+            /**
+             * Run Id
+             * @description The run the command was sent to.
+             */
+            run_id: string;
+            /**
+             * Actor
+             * @description Who sent it: the role of the session it came with.
+             */
+            actor: string;
+            /**
+             * Expected Revision
+             * @description The revision of the run the client saw when it wrote the command.
+             */
+            expected_revision: number;
+            /**
+             * Action
+             * @description What was asked for.
+             */
+            action: string;
+            /**
+             * Args
+             * @description What the action was given; an empty object when it was given nothing.
+             */
+            args: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @description `queued`: waiting to be delivered. `acknowledged`: delivered, and the run is at `revision`. `rejected`: refused, when it was sent or when it was to be delivered, and nothing was changed. `failed`: delivery was tried three times and did not go through, and nothing was changed. Nothing is tried again after the last two.
+             * @enum {string}
+             */
+            status: "queued" | "acknowledged" | "rejected" | "failed";
+            /**
+             * Revision
+             * @description The revision the run reached because of this command, when it was acknowledged; null otherwise.
+             */
+            revision: number | null;
+            /**
+             * Error
+             * @description Why it was rejected or failed, in words; null when it was neither.
+             */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When it was sent.
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When its status last changed.
+             */
+            updated_at: string;
+        };
+        /**
+         * CommandRequest
+         * @description What a client asks of a run. A page changes nothing by itself: it sends a command and reads what came of it.
+         */
+        CommandRequest: {
+            /**
+             * Command Id
+             * @description Made by the client and unique among all commands: the idempotency key. Sent again with the same content it changes nothing and gets the same answer as before; sent with other content it is refused.
+             */
+            command_id: string;
+            /**
+             * Expected Revision
+             * @description The revision of the run the client saw when it wrote the command. A run that has moved on refuses the command instead of applying it to a state its sender never saw. An action that stops the run is taken whatever the revision.
+             */
+            expected_revision: number;
+            /**
+             * Action
+             * @description What to do, written as `subject.verb`, for example `run.pause`. Each action says what it takes in `args`. The API refuses an action it cannot do.
+             */
+            action: string;
+            /**
+             * Args
+             * @description What the action needs to know, for example which charger fails and until when. Left out when the action needs nothing.
+             */
+            args?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** ErrorBody */
         ErrorBody: {
             /**
@@ -309,6 +443,108 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_command_api_v1_runs__run_id__commands_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommandRequest"];
+            };
+        };
+        responses: {
+            /** @description The command was sent before with the same content: nothing was written or delivered again, and this is the command already kept. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Command"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Command"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_command_api_v1_commands__command_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                command_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Command"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,6 @@
+{
+  "command_id": "CMD-0042",
+  "expected_revision": 1841,
+  "action": "disturbance.inject",
+  "args": { "kind": "charger_outage", "charger_id": "S003-C02", "until_min": 185.98 }
+}

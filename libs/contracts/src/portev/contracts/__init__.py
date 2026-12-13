@@ -19,6 +19,8 @@ from pydantic import Field, TypeAdapter
 
 from portev.contracts.generated.charging_plan_v1 import ChargingPlan
 from portev.contracts.generated.charging_problem_v1 import ChargingProblem
+from portev.contracts.generated.command_request_v1 import CommandRequest
+from portev.contracts.generated.command_v1 import Command
 from portev.contracts.generated.config_v1 import (
     ObjectiveWeightsConfig,
     ObjectiveWeightsPayload,
@@ -190,6 +192,8 @@ __all__ = [
     "ChargerStalePayload",
     "ChargingPlan",
     "ChargingProblem",
+    "Command",
+    "CommandRequest",
     "ConfigVersion",
     "DataQualityCase",
     "Disturbance",

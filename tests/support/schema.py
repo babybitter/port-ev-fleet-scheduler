@@ -5,9 +5,16 @@ where triggers keep a rule, a statement the trigger refuses. The lists are
 compared with what a migrated database holds in tests/test_schema_coverage.py,
 so that a constraint or a trigger added later without a case that breaks it
 fails the suite.
+
+Also here is what a test needs to be two at once: work run in a thread of its
+own, and the waiting until the other one waits for a lock.
 """
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from threading import Thread
+from time import monotonic, sleep
 from typing import Any
 
 from sqlalchemy import Connection, Engine, inspect, text
@@ -103,3 +110,56 @@ def revision_of(engine: Engine) -> str | None:
     with engine.connect() as connection:
         recorded = connection.execute(text("SELECT version_num FROM alembic_version"))
         return recorded.scalar_one_or_none()
+
+
+@dataclass
+class InThread[T]:
+    """Work running in a thread of its own, as a second writer would."""
+
+    thread: Thread
+    outcome: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def alive(self) -> bool:
+        return self.thread.is_alive()
+
+    def ended(self) -> T:
+        """Wait for the work to end, then give what it gave or raise what it raised."""
+        self.thread.join(timeout=20)
+        assert not self.thread.is_alive(), "the work did not end"
+        if "error" in self.outcome:
+            raise self.outcome["error"]
+        return self.outcome["value"]
+
+
+def in_a_thread[T](work: Callable[[], T]) -> InThread[T]:
+    """Run `work` in a thread of its own, as another process or another loop would."""
+    outcome: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["value"] = work()
+        except Exception as error:
+            outcome["error"] = error
+
+    thread = Thread(target=run, daemon=True)
+    thread.start()
+    return InThread(thread=thread, outcome=outcome)
+
+
+def wait_until_a_writer_waits(engine: Engine) -> None:
+    """Wait until another connection of the database waits for a lock."""
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        with engine.connect() as watcher:
+            waiting = watcher.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                    " AND wait_event_type = 'Lock'"
+                )
+            ).scalar_one()
+        if waiting:
+            return
+        sleep(0.02)
+    raise AssertionError("no other connection waits for a lock")

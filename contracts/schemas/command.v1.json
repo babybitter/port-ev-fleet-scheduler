@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/command.v1.json",
+  "title": "Command",
+  "description": "A command and what came of it: the receipt a client reads after sending one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "command_id",
+    "run_id",
+    "actor",
+    "expected_revision",
+    "action",
+    "args",
+    "status",
+    "revision",
+    "error",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "command_id": {
+      "type": "string",
+      "description": "The idempotency key the client gave, which also names the command."
+    },
+    "run_id": {
+      "type": "string",
+      "description": "The run the command was sent to."
+    },
+    "actor": {
+      "type": "string",
+      "description": "Who sent it: the role of the session it came with."
+    },
+    "expected_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The revision of the run the client saw when it wrote the command."
+    },
+    "action": {
+      "type": "string",
+      "description": "What was asked for."
+    },
+    "args": {
+      "type": "object",
+      "description": "What the action was given; an empty object when it was given nothing."
+    },
+    "status": {
+      "enum": ["queued", "acknowledged", "rejected", "failed"],
+      "description": "`queued`: waiting to be delivered. `acknowledged`: delivered, and the run is at `revision`. `rejected`: refused, when it was sent or when it was to be delivered, and nothing was changed. `failed`: delivery was tried three times and did not go through, and nothing was changed. Nothing is tried again after the last two."
+    },
+    "revision": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "The revision the run reached because of this command, when it was acknowledged; null otherwise."
+    },
+    "error": {
+      "type": ["string", "null"],
+      "description": "Why it was rejected or failed, in words; null when it was neither."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was sent."
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When its status last changed."
+    }
+  }
+}

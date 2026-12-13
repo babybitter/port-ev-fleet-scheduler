@@ -1,0 +1,5 @@
+{
+  "command_id": "CMD-0041",
+  "expected_revision": 1840,
+  "action": "run.pause"
+}

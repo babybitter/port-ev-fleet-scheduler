@@ -8,6 +8,7 @@ goes to a directory that disappears with the test.
 """
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from portev.api.app import create_app
 from portev.api.security import SessionStore
 from portev.api.settings import Settings
 from portev.contracts import ErrorResponse
+from portev.persistence.commands import Handler
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACTS = ROOT / "contracts"
@@ -63,6 +65,23 @@ def make_app(sessions: SessionStore | None = None, **values: Any) -> FastAPI:
         settings(database_url=UNREACHABLE_DATABASE, **values),
         readiness_checks={"database": lambda: None},
         sessions=sessions,
+        deliver_commands=False,
+    )
+
+
+def app_on(
+    database_url: str, *, handlers: Mapping[str, Handler] | None = None, **values: Any
+) -> FastAPI:
+    """An application of the factory on a database of the test's own.
+
+    `handlers` is what it can do with a command, by action. No loop delivers
+    the commands unless the test asks for one with `deliver_commands=True`: a
+    test that does not delivers them itself when it chooses.
+    """
+    return create_app(
+        settings(database_url=database_url, **values),
+        readiness_checks={"database": lambda: None},
+        handlers=handlers,
     )
 
 

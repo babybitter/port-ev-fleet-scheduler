@@ -12,6 +12,7 @@ from portev.api.routes import api_router
 from portev.api.security import ADMIN_CODE_FILE, AdminCode, Protect, SessionStore
 from portev.api.settings import Settings
 from portev.api.ws import ws_router
+from portev.persistence.commands import CommandChannel, CommandLoop, Handler
 from portev.persistence.engine import check_database, create_db_engine
 
 API_TITLE = "port-ev-fleet-scheduler API"
@@ -25,6 +26,10 @@ DESCRIPTION = """The REST API of the scheduler.
   something (POST, PUT, PATCH, DELETE) needs a session: open one with
   `POST /api/v1/session`, keep the cookie it sets, and send the `csrf_token` it
   returns in the `X-CSRF-Token` header.
+- A run is changed by sending it a command: `POST /api/v1/runs/{run_id}/commands`
+  with an id you made and the revision of the run you saw. Read the receipt with
+  `GET /api/v1/commands/{command_id}` until it is no longer `queued`. An id sent
+  twice is one command.
 - `/api/health` and `/api/ready` say whether the process and its dependencies are up.
 - The API answers under its allowed host names only. `/api/health` is the one
   path answered under any name, so that a health check always works.
@@ -39,22 +44,32 @@ def create_app(
     *,
     readiness_checks: Mapping[str, ReadinessCheck] | None = None,
     sessions: SessionStore | None = None,
+    handlers: Mapping[str, Handler] | None = None,
+    deliver_commands: bool = True,
 ) -> FastAPI:
     """Assemble the application.
 
-    ``readiness_checks`` can be replaced in tests; by default the only check is a
-    round trip to the database. ``sessions`` can be replaced in tests too; by
-    default the store follows the settings of the session.
+    ``readiness_checks`` and ``sessions`` can be replaced in tests; by default
+    the only check is a round trip to the database, and the store follows the
+    settings of the session. ``handlers`` is what the API can do with a
+    command, by action; a command whose action is not among them is refused.
+    ``deliver_commands`` starts the loop that delivers the commands, as the API
+    runs in production; the tests of the routes turn it off and deliver by hand.
     """
     settings = settings or Settings()
     engine = create_db_engine(settings.database_url)
     sessions = sessions or SessionStore(
         ttl_s=settings.session_ttl_s, max_sessions=settings.max_sessions
     )
+    channel = CommandChannel(handlers)
+    command_loop = CommandLoop(engine, channel)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if deliver_commands:
+            command_loop.start()
         yield
+        command_loop.stop()
         engine.dispose()
 
     app = FastAPI(
@@ -69,6 +84,9 @@ def create_app(
     app.state.settings = settings
     app.state.engine = engine
     app.state.sessions = sessions
+    # What becomes of a command, and the loop that delivers the commands.
+    app.state.channel = channel
+    app.state.command_loop = command_loop
     # Read when a session is first opened, not here: making an application has no
     # side effect on the machine.
     app.state.admin_code = AdminCode(settings.admin_code, settings.state_dir / ADMIN_CODE_FILE)

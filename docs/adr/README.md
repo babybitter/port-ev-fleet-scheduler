@@ -17,6 +17,7 @@
 | [0011](0011-runtime-decision-and-evaluation-tables.md)                    | 运行态、决策与评估表的建模与迁移  | 已采纳 |
 | [0012](0012-reference-results-are-stored-as-runs.md)                      | 基线结果入库为参考运行            | 已采纳 |
 | [0013](0013-api-assembly-errors-session-and-csrf.md)                      | API 的装配、统一错误、会话与 CSRF | 已采纳 |
+| [0014](0014-command-channel.md)                                           | 命令通道：幂等、版本与投递        | 已采纳 |
 
 约定：
 

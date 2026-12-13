@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/command-request.v1.json",
+  "title": "CommandRequest",
+  "description": "What a client asks of a run. A page changes nothing by itself: it sends a command and reads what came of it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command_id", "expected_revision", "action"],
+  "properties": {
+    "command_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "\\S",
+      "description": "Made by the client and unique among all commands: the idempotency key. Sent again with the same content it changes nothing and gets the same answer as before; sent with other content it is refused."
+    },
+    "expected_revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The revision of the run the client saw when it wrote the command. A run that has moved on refuses the command instead of applying it to a state its sender never saw. An action that stops the run is taken whatever the revision."
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+      "description": "What to do, written as `subject.verb`, for example `run.pause`. Each action says what it takes in `args`. The API refuses an action it cannot do."
+    },
+    "args": {
+      "type": "object",
+      "description": "What the action needs to know, for example which charger fails and until when. Left out when the action needs nothing."
+    }
+  }
+}

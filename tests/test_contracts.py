@@ -38,6 +38,8 @@ ROOT_MODELS: dict[str, type[BaseModel]] = {
     "error.v1.json": contracts.ErrorResponse,
     "session.v1.json": contracts.Session,
     "session-request.v1.json": contracts.SessionRequest,
+    "command.v1.json": contracts.Command,
+    "command-request.v1.json": contracts.CommandRequest,
 }
 
 
@@ -111,8 +113,9 @@ def test_examples_satisfy_the_schema_and_round_trip_through_the_model(name: str)
         validator(schema_name).validate(instance)
 
         model = parse(schema_name, instance)
-        # A field the example leaves out stays out: the model adds nothing.
-        assert model.model_dump(exclude_unset=True) == instance
+        # A field the example leaves out stays out: the model adds nothing. A
+        # date and time is compared as it is written, which is how it is sent.
+        assert model.model_dump(mode="json", exclude_unset=True) == instance
         dumped = TypeAdapter(type(model)).dump_json(model, exclude_unset=True)
         assert json.loads(dumped) == instance
 

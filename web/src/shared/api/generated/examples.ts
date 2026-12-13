@@ -3,6 +3,8 @@
 
 import type { ChargingPlan } from "./charging-plan.v1";
 import type { ChargingProblem } from "./charging-problem.v1";
+import type { Command } from "./command.v1";
+import type { CommandRequest } from "./command-request.v1";
 import type { ConfigVersion } from "./config.v1";
 import type { ErrorResponse } from "./error.v1";
 import type { KpiSummary } from "./kpi-summary.v1";
@@ -164,6 +166,59 @@ export const chargingProblemExamples = {
     }
   }
 } as const satisfies ChargingProblem;
+
+/** contracts/examples/command-request.v1--outage.json */
+export const commandRequestOutageExamples = {
+  "command_id": "CMD-0042",
+  "expected_revision": 1841,
+  "action": "disturbance.inject",
+  "args": {
+    "kind": "charger_outage",
+    "charger_id": "S003-C02",
+    "until_min": 185.98
+  }
+} as const satisfies CommandRequest;
+
+/** contracts/examples/command-request.v1.json */
+export const commandRequestExamples = {
+  "command_id": "CMD-0041",
+  "expected_revision": 1840,
+  "action": "run.pause"
+} as const satisfies CommandRequest;
+
+/** contracts/examples/command.v1--rejected.json */
+export const commandRejectedExamples = {
+  "command_id": "CMD-0043",
+  "run_id": "RUN-7F3A",
+  "actor": "operator",
+  "expected_revision": 1841,
+  "action": "run.resume",
+  "args": {},
+  "status": "rejected",
+  "revision": null,
+  "error": "Stale revision. Refresh and retry.",
+  "created_at": "2026-12-13T01:12:44Z",
+  "updated_at": "2026-12-13T01:12:44Z"
+} as const satisfies Command;
+
+/** contracts/examples/command.v1.json */
+export const commandExamples = {
+  "command_id": "CMD-0042",
+  "run_id": "RUN-7F3A",
+  "actor": "operator",
+  "expected_revision": 1841,
+  "action": "disturbance.inject",
+  "args": {
+    "kind": "charger_outage",
+    "charger_id": "S003-C02",
+    "until_min": 185.98
+  },
+  "status": "acknowledged",
+  "revision": 1842,
+  "error": null,
+  "created_at": "2026-12-13T01:12:40Z",
+  "updated_at": "2026-12-13T01:12:40Z"
+} as const satisfies Command;
 
 /** contracts/examples/config.v1--solver.json */
 export const configSolverExamples = {
