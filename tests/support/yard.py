@@ -14,7 +14,7 @@ for handling it, which takes 10 minutes.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from portev.domain import (
     Charger,
@@ -120,10 +120,13 @@ def yard(
     chargers: Sequence[tuple[str, str]] = CHARGERS,
     shift_length_min: Minutes = A_SHIFT,
     chargers_until: Minutes | None = None,
+    chargers_from: Mapping[str, float] | None = None,
 ) -> SimScenario:
     """The yard with these tasks, vehicles and chargers, and nothing scheduled to go wrong.
 
-    The chargers are there until the shift ends, or until `chargers_until`.
+    The chargers are there until the shift ends, or until `chargers_until`;
+    from the start of the shift, or from the minute `chargers_from` names for
+    each of them.
     """
     until = shift_length_min if chargers_until is None else chargers_until
     scenario = Scenario(
@@ -165,7 +168,14 @@ def yard(
         vehicles=vehicles,
         stations=[ChargingStation(f"S{charger_id}", node, POWER) for charger_id, node in chargers],
         chargers=[
-            Charger(charger_id, f"S{charger_id}", node, POWER, Minutes(0.0), until)
+            Charger(
+                charger_id,
+                f"S{charger_id}",
+                node,
+                POWER,
+                Minutes((chargers_from or {}).get(charger_id, 0.0)),
+                until,
+            )
             for charger_id, node in chargers
         ],
     )

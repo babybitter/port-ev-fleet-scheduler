@@ -14,7 +14,8 @@ from collections.abc import Mapping
 import pytest
 
 from portev.sim import SimScenario, load_scenario
-from tests.support.scenarios import SCENARIO_IDS, contract_of
+from tests.support.fleet_run import the_scenarios
+from tests.support.scenarios import contract_of
 from tests.support.toy_world import small_scenario
 
 
@@ -34,4 +35,4 @@ def fleet_scenarios(tables: Mapping[str, list[dict[str, str]]]) -> list[SimScena
 
     Each is read as the worker hands a scenario to the kernel.
     """
-    return [load_scenario(contract_of(scenario_id, tables)) for scenario_id in SCENARIO_IDS]
+    return the_scenarios(tables)

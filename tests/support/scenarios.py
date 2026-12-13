@@ -50,6 +50,7 @@ FILES = (
     "scenario_events",
     "data_quality_cases",
     "baseline_task_results",
+    "baseline_summary",
 )
 SCENARIO_IDS = [f"S{number:03d}" for number in range(1, 31)]
 # Columns of scenarios.csv that only count what the other files hold.

@@ -1,11 +1,13 @@
-"""The simulation kernel is held to what it promises: no I/O, nothing of the
-machine, and nothing of the system outside itself and the domain kernel.
+"""The simulation kernel and the policies are held to what they promise: no I/O,
+nothing of the machine, and nothing of the system outside themselves and the
+domain kernel.
 
 It is what lets the same kernel run a shift for the browser, for an evaluation
 of thirty scenarios and for a policy in training, and be saved as JSON and
-taken up again in another process. CI runs this before anything is built on
-the kernel. The lookouts are tried on code that breaks the promise too, so that
-a passing run says they can see.
+taken up again in another process. A policy is asked inside that kernel, in
+the same process, so it is held to the same. CI runs this before anything is
+built on the kernel. The lookouts are tried on code that breaks the promise
+too, so that a passing run says they can see.
 """
 
 import ast
@@ -23,8 +25,11 @@ from tests.support.purity import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE = ROOT / "libs" / "sim" / "src" / "portev" / "sim"
-PYPROJECT = ROOT / "libs" / "sim" / "pyproject.toml"
+PACKAGES = {"sim": ROOT / "libs" / "sim", "dispatch": ROOT / "libs" / "dispatch"}
+"""The parts that must stay pure, by the name of the package under ``libs/``."""
+DEPENDENCIES = {"sim": ["portev-domain"], "dispatch": ["portev-domain", "portev-sim"]}
+"""What each declares: the kernel nothing but the domain kernel, a policy that and the kernel."""
+MODULES_AT_LEAST = {"sim": 10, "dispatch": 3}
 
 # What the kernel may take from the standard library: what computes, and
 # nothing that reaches a file, a socket, the clock, the environment or another
@@ -66,43 +71,46 @@ REACHING_OUT = frozenset(
         "urandom",
     }
 )
-# The parts of this system the kernel may know: the domain kernel and itself.
-WITHIN = ("portev.domain", "portev.sim")
+# The parts of this system they may know: the domain kernel, the simulation kernel,
+# and a policy its own package.
+WITHIN = ("portev.domain", "portev.sim", "portev.dispatch")
 
 
-def modules() -> list[Path]:
-    return sorted(PACKAGE.glob("*.py"))
+def modules(pure: str) -> list[Path]:
+    return sorted((PACKAGES[pure] / "src" / "portev" / pure).glob("*.py"))
 
 
-def named(path: Path) -> str:
-    return path.name
+PURE_MODULES = [(pure, path) for pure in sorted(PACKAGES) for path in modules(pure)]
+"""Every module of every pure part, with the part it belongs to."""
+NAMED = [f"{pure}/{path.name}" for pure, path in PURE_MODULES]
 
 
 def source_of(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def test_the_kernel_is_where_the_lookouts_look() -> None:
+@pytest.mark.parametrize("pure", sorted(PACKAGES))
+def test_the_lookouts_look_where_the_modules_are(pure: str) -> None:
     # Otherwise every other test here would pass over no file at all.
-    assert len(modules()) >= 10
-    assert (PACKAGE / "__init__.py") in modules()
+    assert len(modules(pure)) >= MODULES_AT_LEAST[pure]
+    assert (PACKAGES[pure] / "src" / "portev" / pure / "__init__.py") in modules(pure)
 
 
-@pytest.mark.parametrize("path", modules(), ids=named)
-def test_a_module_imports_only_what_is_pure(path: Path) -> None:
+@pytest.mark.parametrize(("pure", "path"), PURE_MODULES, ids=NAMED)
+def test_a_module_imports_only_what_is_pure(pure: str, path: Path) -> None:
     imports = imports_of(source_of(path))
     outside = sorted(name for name in imports if name not in PURE and name != "portev")
 
     assert outside == [], f"{path.name} imports {outside}"
 
 
-@pytest.mark.parametrize("path", modules(), ids=named)
-def test_a_module_calls_nothing_that_reaches_outside(path: Path) -> None:
+@pytest.mark.parametrize(("pure", "path"), PURE_MODULES, ids=NAMED)
+def test_a_module_calls_nothing_that_reaches_outside(pure: str, path: Path) -> None:
     assert calls_out(source_of(path), REACHING_OUT) == set()
 
 
-@pytest.mark.parametrize("path", modules(), ids=named)
-def test_a_module_takes_nothing_of_the_system_from_another_package(path: Path) -> None:
+@pytest.mark.parametrize(("pure", "path"), PURE_MODULES, ids=NAMED)
+def test_a_module_takes_nothing_of_the_system_from_another_package(pure: str, path: Path) -> None:
     elsewhere = sorted(
         module
         for module in imports_under(source_of(path), "portev")
@@ -112,8 +120,10 @@ def test_a_module_takes_nothing_of_the_system_from_another_package(path: Path) -
     assert elsewhere == [], f"{path.name} imports {elsewhere}"
 
 
-@pytest.mark.parametrize("path", modules(), ids=named)
-def test_a_module_takes_its_chance_only_from_a_generator_that_was_given_a_seed(path: Path) -> None:
+@pytest.mark.parametrize(("pure", "path"), PURE_MODULES, ids=NAMED)
+def test_a_module_takes_its_chance_only_from_a_generator_that_was_given_a_seed(
+    pure: str, path: Path
+) -> None:
     """``random.Random()`` with nothing draws from the system, and no run could be made again.
 
     The only way into ``random`` is ``random.Random(seed)``: one attribute,
@@ -127,10 +137,12 @@ def test_a_module_takes_its_chance_only_from_a_generator_that_was_given_a_seed(p
         assert call.args, "random.Random is called without a seed"
 
 
-def test_the_kernel_declares_no_dependency_but_the_domain_kernel() -> None:
-    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+@pytest.mark.parametrize("pure", sorted(PACKAGES))
+def test_nothing_more_is_declared_than_the_pure_parts_need(pure: str) -> None:
+    pyproject = PACKAGES[pure] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
 
-    assert project["dependencies"] == ["portev-domain"]
+    assert project["dependencies"] == DEPENDENCIES[pure]
 
 
 # --- the lookouts are tried on code that breaks the promise ----------------------------------

@@ -106,12 +106,14 @@ pythonVersion = "3.12"
 pythonPlatform = "All"
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false
-# The simulation kernel and the domain model are the parts that must stay pure,
-# so they are held to stricter analysis than the rest: no inferred `Any` leaking
-# out of untyped calls, and no silent weakening of overrides.
+# The simulation kernel, the policies and the domain model are the parts that
+# must stay pure, so they are held to stricter analysis than the rest: no
+# inferred `Any` leaking out of untyped calls, and no silent weakening of
+# overrides.
 executionEnvironments = [
   { root = "libs/domain/src", reportUnknownMemberType = "error", reportUnknownArgumentType = "error", reportUnknownVariableType = "error", reportUnknownParameterType = "error", reportUnknownLambdaType = "error", reportIncompatibleMethodOverride = "error", reportIncompatibleVariableOverride = "error", reportOverlappingOverload = "error", reportPropertyTypeMismatch = "error", reportUntypedFunctionDecorator = "error", reportUntypedClassDecorator = "error", reportUntypedBaseClass = "error", reportInvalidTypeForm = "error" },
   { root = "libs/sim/src", reportUnknownMemberType = "error", reportUnknownArgumentType = "error", reportUnknownVariableType = "error", reportUnknownParameterType = "error", reportUnknownLambdaType = "error", reportIncompatibleMethodOverride = "error", reportIncompatibleVariableOverride = "error", reportOverlappingOverload = "error", reportPropertyTypeMismatch = "error", reportUntypedFunctionDecorator = "error", reportUntypedClassDecorator = "error", reportUntypedBaseClass = "error", reportInvalidTypeForm = "error" },
+  { root = "libs/dispatch/src", reportUnknownMemberType = "error", reportUnknownArgumentType = "error", reportUnknownVariableType = "error", reportUnknownParameterType = "error", reportUnknownLambdaType = "error", reportIncompatibleMethodOverride = "error", reportIncompatibleVariableOverride = "error", reportOverlappingOverload = "error", reportPropertyTypeMismatch = "error", reportUntypedFunctionDecorator = "error", reportUntypedClassDecorator = "error", reportUntypedBaseClass = "error", reportInvalidTypeForm = "error" },
 ]
 
 [tool.pytest.ini_options]

@@ -10,6 +10,8 @@ nothing with any of it.
 
 ``played_out`` starts a run, lets disturbances into it at once and steps it to
 the end of the shift; ``stream`` is what a run says as three things a line.
+``plans_of`` steps a run to the end of the shift and keeps what each task was
+last given.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from portev.domain import Minutes
 from portev.sim import (
     Action,
     Assign,
+    Assignment,
     DecisionContext,
     Dispatcher,
     Disturbance,
@@ -35,7 +38,9 @@ from portev.sim import (
     SimEngine,
     SimScenario,
     TaskStatus,
+    load_scenario,
 )
+from tests.support.scenarios import SCENARIO_IDS, contract_of
 from tests.support.toy_run import RUN, SEED, to_the_end
 
 
@@ -208,3 +213,26 @@ def played_out(engine: SimEngine, *at_once: Disturbance) -> list[Event]:
 def stream(events: Sequence[Event]) -> list[tuple[float, str, str]]:
     """What is said, in order: the minute of each event, its type and what it is about."""
     return [(round(event.t, 6), event.type, event.entity) for event in events]
+
+
+def plans_of(engine: SimEngine) -> dict[str, Assignment]:
+    """Step the run to the end of the shift, and keep what each task was last given.
+
+    A task given back and given again is kept as it was last given: that is
+    the plan the run ended on.
+    """
+    plans: dict[str, Assignment] = {}
+    while not (step := engine.step_to()).finished:
+        for record in step.decisions:
+            if isinstance(record.outcome, Assignment):
+                plans[record.outcome.task_id] = record.outcome
+    return plans
+
+
+def the_scenarios(tables: Mapping[str, list[dict[str, str]]]) -> list[SimScenario]:
+    """Every scenario of the data set as the kernel takes it, S001 first.
+
+    Each is read the way the worker hands a scenario to the kernel: through
+    the scenario contract.
+    """
+    return [load_scenario(contract_of(scenario_id, tables)) for scenario_id in SCENARIO_IDS]
