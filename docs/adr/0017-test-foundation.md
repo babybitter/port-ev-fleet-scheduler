@@ -65,7 +65,7 @@
 
 ## 补充：持续集成在推送后找出的问题（2026-12-13）
 
-推送之后两条流水线运行了三次，后两次一共暴露出三处问题，都不在开发机的日常运行里。
+推送之后两条流水线运行了四次：前三次每次留下一处问题，第四次全部通过。另有一处是开着系统代理跑一条命令时在本机遇到的，一并记在这里。
 
 - **第一次运行**（提交 `6d40f02`）：`python` 的四个作业都在解析 action 时停下——`astral-sh/setup-uv` 从第 8 版起不再提供随大版本移动的标签，`@v10` 不存在；`web` 作业在 `pnpm/action-setup@v6` 的自安装一步以退出码 1 结束。提交 `6af476e` 把 action 固定到一个发布版本（v10.4.2），并像前端镜像那样用 npm 安装 `package.json` 指定版本的 pnpm。
 - **第二次运行**（提交 `6af476e`）：`web` 通过；`python` 的 `static`、`contracts` 通过，`test` 与 `all` 在 pytest 里失败。作业的日志要登录才能读，所以在本机复现：起一个与 API 镜像同基底的 `python:3.12-slim-bookworm` 容器，放进提交的树和 uv 0.11.7，连容器栈的 PostgreSQL 跑全量。两项失败，其中一项是那个镜像缺 `libatomic1`（pyright 自带的 node 要用），装上就通过，与项目无关；另一项是代码的缺陷，见下面第 1 条。
@@ -82,4 +82,6 @@
 - Linux 容器里跑全量：修正前 `2 failed, 960 passed, 15 skipped`；修正后（装了 `libatomic1`）`963 passed, 15 skipped`。那时还没有第 2 处修正新增的那项冒烟测试。
 - 开发机，系统代理开着：没有 PostgreSQL 时 `547 passed, 432 skipped`；容器栈运行而没有设置 `PORTEV_STACK_URL` 时 `962 passed, 17 skipped`；一条命令 `978 passed, 1 skipped`，分支覆盖 96.97%，前端单元测试 `31 passed`，端到端 `11 passed`，退出码 0。第 2 处修正之前、代理开着的同一条命令是 `2 failed, 975 passed`，失败的正是那两项冒烟测试。
 - 新增的两项测试在修正前都失败：`test_a_code_that_cannot_be_kept_says_where_it_failed[the kept file is a directory]` 在 Windows 上是未处理的 `PermissionError`；把 `trust_env=False` 去掉后，`test_a_proxy_set_for_the_machine_stands_nowhere_between_the_tests_and_the_stack` 是 `assert 502 == 200`。
-- 全新的容器栈上：第 3 处修正之前，`uv run pytest tests/test_stack_smoke.py` 是 `1 failed, 15 passed`，失败的是 `test_a_command_reaches_the_api_through_its_session_and_token`（`assert 500 == 404`）。修正之后，一条命令在全新的栈上把迁移那一步跑了出来，输出是 `[migrate] portev is at 0002`；那一次运行的其余部分被中途打断，没有留下完整的结果，完整运行的证据在下一次补充里。
+- 全新的容器栈上：第 3 处修正之前，`uv run pytest tests/test_stack_smoke.py` 是 `1 failed, 15 passed`，失败的是 `test_a_command_reaches_the_api_through_its_session_and_token`（`assert 500 == 404`）。
+- 第 3 处修正之后，在同样全新的栈上从头跑完一条命令：数据库的起点是 `base`，迁移那一步输出 `[migrate] portev is at 0002`；`978 passed, 1 skipped`，分支覆盖 96.97%；前端单元测试 `31 passed`；端到端 `11 passed (6.9s)`；`[test] every test passed`，退出码 0。开发栈上（数据库早已迁移）同一条命令也是 `978 passed, 1 skipped`，退出码 0。
+- 持续集成的第四次运行（提交 `a6383c2`），两条流水线全部通过：`python`（[运行 49108141629](https://github.com/babybitter/port-ev-fleet-scheduler/actions/runs/49108141629)）的四个作业是 `lint, typecheck and the pure kernel` 30 秒、`generated code matches the contracts` 39 秒、`tests against PostgreSQL 17` 60 秒（其中 pytest 27 秒）、`every test in one command, with both coverage floors` 142 秒（其中一条命令 99 秒）；`web`（[运行 49108141656](https://github.com/babybitter/port-ev-fleet-scheduler/actions/runs/49108141656)）33 秒。这是 `all` 作业第一次通过，也是一条命令第一次在没有人用过的机器上从头跑完。作业的日志仍然没有读到，各步的结论与耗时来自 GitHub 的接口。
