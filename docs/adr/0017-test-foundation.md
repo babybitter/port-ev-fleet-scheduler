@@ -75,7 +75,7 @@
 
 1. **管理员口令读不了的时候。** `AdminCode` 比对口令之前先读保存口令的文件。原来只把“文件不存在”和“内容无法解码”当作没有保存过口令，其他读取错误没有处理，客户端得到的是“服务器失败”的笼统答复，而不是指出文件的那一句。状态目录被一个文件占着时，Windows 把读取报成“文件不存在”，Linux 报的是另一种错误，所以在开发机上一直通过，到 Linux 上才失败。现在读取失败一律当作没有保存过口令，随后保存新口令时再失败一次，由保存那一步说出位置。测试多了一种情形：保存口令的位置是一个目录，两个系统对它的报告相同。
 2. **冒烟测试与本机的代理。** 冒烟测试的 HTTP 客户端沿用客户端库的默认行为，读取机器上设置的代理。Windows 的系统代理开着时，两项故意带着别的主机名的请求被交给代理，代理答 502，请求根本没到容器栈；系统代理关着时一切正常，所以之前没有发现。这一处不是持续集成报出来的（它的机器没有代理），是开着代理跑一条命令时遇到的，一并修正：冒烟测试的客户端直连容器栈，并多一项测试——在本机设一个什么都答 502 的代理，证明它不在测试与容器栈之间。
-3. **一条命令在干净的机器上。** 冒烟测试有一项经 API 向容器栈自己的数据库发一条命令。API 启动时不迁移数据库，所以全新的栈里没有表。在开发机上，这条命令一直对着已经迁移过、导入过的开发库运行，从没碰到过；持续集成的 `all` 作业是它第一次在没有人用过的机器上运行。现在一条命令在启动容器栈之后，先把栈自己的数据库迁移到最新版本（已经迁移过的什么都不变），再跑测试。README 的第 5 步不变：只启动容器栈来使用的人，仍然自己迁移。
+3. **一条命令在干净的机器上。** 冒烟测试有一项经 API 向容器栈自己的数据库发一条命令。API 启动时不迁移数据库，所以全新的栈里没有表。在开发机上，这条命令一直对着已经迁移过、导入过的开发库运行，从没碰到过；持续集成的 `all` 作业是它第一次在没有人用过的机器上运行。现在一条命令在启动容器栈之后，先把栈自己的数据库迁移到最新版本（已经迁移过的什么都不变），再跑测试。README 的最小示例里，迁移也挪到了自检之前：自检里有一项要向数据库发一条命令，对着没有迁移过的库，它同样得到 500。只启动容器栈来使用的人，仍然自己迁移。
 
 **验收证据**
 
@@ -84,4 +84,5 @@
 - 新增的两项测试在修正前都失败：`test_a_code_that_cannot_be_kept_says_where_it_failed[the kept file is a directory]` 在 Windows 上是未处理的 `PermissionError`；把 `trust_env=False` 去掉后，`test_a_proxy_set_for_the_machine_stands_nowhere_between_the_tests_and_the_stack` 是 `assert 502 == 200`。
 - 全新的容器栈上：第 3 处修正之前，`uv run pytest tests/test_stack_smoke.py` 是 `1 failed, 15 passed`，失败的是 `test_a_command_reaches_the_api_through_its_session_and_token`（`assert 500 == 404`）。
 - 第 3 处修正之后，在同样全新的栈上从头跑完一条命令：数据库的起点是 `base`，迁移那一步输出 `[migrate] portev is at 0002`；`978 passed, 1 skipped`，分支覆盖 96.97%；前端单元测试 `31 passed`；端到端 `11 passed (6.9s)`；`[test] every test passed`，退出码 0。开发栈上（数据库早已迁移）同一条命令也是 `978 passed, 1 skipped`，退出码 0。
+- README 最小示例的第 3 到第 6 步，在另一套全新的栈上逐条照着跑了一遍（端口换成 8081 与 5433）：第 3 步输出 `[migrate] portev is at 0002`；第 4 步的自检是 `16 passed`；第 5 步打开会话与被拒绝的请求，输出与 README 的同形；第 6 步写入 8,640 行，抽样核对的 100 行全部相符。
 - 持续集成的第四次运行（提交 `a6383c2`），两条流水线全部通过：`python`（[运行 49108141629](https://github.com/babybitter/port-ev-fleet-scheduler/actions/runs/49108141629)）的四个作业是 `lint, typecheck and the pure kernel` 30 秒、`generated code matches the contracts` 39 秒、`tests against PostgreSQL 17` 60 秒（其中 pytest 27 秒）、`every test in one command, with both coverage floors` 142 秒（其中一条命令 99 秒）；`web`（[运行 49108141656](https://github.com/babybitter/port-ev-fleet-scheduler/actions/runs/49108141656)）33 秒。这是 `all` 作业第一次通过，也是一条命令第一次在没有人用过的机器上从头跑完。作业的日志仍然没有读到，各步的结论与耗时来自 GitHub 的接口。

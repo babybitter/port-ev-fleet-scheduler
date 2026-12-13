@@ -139,19 +139,31 @@ contracts: 31 generated files are up to date.
 
 契约是 `contracts/` 下的十二份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划、错误、会话、命令，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
 
-**3. 启动容器栈并自检：**
+**3. 启动容器栈，迁移开发数据库：**
 
 ```bash
-bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
+bash infra/scripts/up.sh && uv run python -m portev.persistence upgrade
 ```
 
 ```
-============================= 15 passed in 1.83s ==============================
+[migrate] portev is at 0002
 ```
 
-这 15 项检查都经 nginx 访问：页面、它引用的脚本与图标、`/api/health`、`/api/ready`、交互文档与 OpenAPI 文档、找不到的路由、打开与结束会话、发送命令、被拒绝的主机名，以及 WebSocket 握手与它被拒绝的情形。浏览器打开 <http://127.0.0.1:8080> 看到的是前端应用壳：左边的菜单通向四个页面，右上角是会话状态；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`；交互文档在 <http://127.0.0.1:8080/api/docs>。
+API 启动时不迁移数据库，全新的容器栈起来后库是空的，所以迁移要先做一次，再做下一步的自检。数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 31 张表：11 张主数据表，8 张运行态表，6 张决策与审计表，5 张配置与评估表。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
 
-**4. 打开一个会话，再看一个错误：**
+**4. 自检：**
+
+```bash
+bash infra/scripts/smoke.sh
+```
+
+```
+============================= 16 passed in 1.08s ==============================
+```
+
+这 16 项检查都经 nginx 访问：页面、它引用的脚本与图标、`/api/health`、`/api/ready`、交互文档与 OpenAPI 文档、找不到的路由、打开与结束会话、发送命令、被拒绝的主机名、本机设有代理时仍然直达容器栈，以及 WebSocket 握手与它被拒绝的情形。浏览器打开 <http://127.0.0.1:8080> 看到的是前端应用壳：左边的菜单通向四个页面，右上角是会话状态；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`；交互文档在 <http://127.0.0.1:8080/api/docs>。
+
+**5. 打开一个会话，再看一个错误：**
 
 ```bash
 curl -s -X POST http://127.0.0.1:8080/api/v1/session
@@ -164,18 +176,6 @@ curl -s -X DELETE http://127.0.0.1:8080/api/v1/session
 ```
 
 会话是一个只有浏览器能读的 Cookie，写请求（POST、PUT、PATCH、DELETE）还要带上打开会话时返回的 `csrf_token`，放在 `X-CSRF-Token` 头里。API 回答的每一个错误都是同一种结构：`code` 给程序判断，`message` 给人看，`request_id` 用来在日志里找到这一次请求。
-
-**5. 迁移开发数据库：**
-
-```bash
-uv run python -m portev.persistence upgrade
-```
-
-```
-[migrate] portev is at 0002
-```
-
-数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 31 张表：11 张主数据表，8 张运行态表，6 张决策与审计表，5 张配置与评估表。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
 
 **6. 导入场景数据集：**
 
