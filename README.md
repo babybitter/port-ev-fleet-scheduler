@@ -113,17 +113,19 @@ pnpm test:all
 
 ```
 [test] stack at http://127.0.0.1:8080
+[test] database: bringing the database of the stack to its latest revision
+[migrate] portev is at 0002
 [test] python: every test, with the coverage floor
 ================== 978 passed, 1 skipped in 97.60s (0:01:37) ==================
 Required test coverage of 95.0% reached. Total coverage: 96.97%
 [test] frontend: the unit tests, with the coverage floor
       Tests  31 passed (31)
 [test] frontend: end to end, in a browser, against the stack
-  11 passed (7.9s)
+  11 passed (7.5s)
 [test] every test passed
 ```
 
-它先按当前代码构建镜像并启动容器栈，然后在栈上跑三样：Python 的全部测试（含冒烟测试和需要数据库的不变量测试，临时数据库建在容器栈的 PostgreSQL 上）、前端的单元测试、前端的端到端测试（在 Playwright 自带的 Chromium 里打开页面，经 nginx 访问 API）。前两样各带覆盖率门槛：Python 的分支覆盖不低于 95%，前端的语句、函数、行不低于 90%、分支不低于 85%，不到门槛就失败。任何一样失败就停。整条命令三分半钟左右，前端镜像需要重建时再多一分钟。前提是 Docker Desktop 在运行，并且端到端测试的浏览器已经下载，`bash infra/scripts/bootstrap.sh` 会做这件事。
+它先按当前代码构建镜像并启动容器栈，把容器栈自己的数据库迁移到最新版本（已经迁移过的不会有变化），然后在栈上跑三样：Python 的全部测试（含冒烟测试和需要数据库的不变量测试，临时数据库建在容器栈的 PostgreSQL 上）、前端的单元测试、前端的端到端测试（在 Playwright 自带的 Chromium 里打开页面，经 nginx 访问 API）。前两样各带覆盖率门槛：Python 的分支覆盖不低于 95%，前端的语句、函数、行不低于 90%、分支不低于 85%，不到门槛就失败。任何一样失败就停。整条命令三分半钟左右，前端镜像需要重建时再多一分钟。前提是 Docker Desktop 在运行，并且端到端测试的浏览器已经下载，`bash infra/scripts/bootstrap.sh` 会做这件事。
 
 **2. 检查生成的代码与契约一致：**
 

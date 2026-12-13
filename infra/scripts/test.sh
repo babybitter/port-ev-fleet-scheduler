@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run every test of the project in one go, and stop at the first that fails.
 #
-#   the stack            images built from this checkout, started, waited for
+#   the stack            images built from this checkout, started, waited for,
+#                        and the database of the stack brought to its latest revision
 #   uv run pytest        every Python test: its own temporary databases on the
 #                        server of the stack, the API and the pages of the stack
 #                        over HTTP, and the coverage floor in pyproject.toml
@@ -86,8 +87,15 @@ log "stack at $STACK"
 
 # The tests are told where the stack is. Given explicitly, the database address
 # has to work: the suite fails instead of skipping its database tests.
+DATABASE_URL="postgresql+psycopg://${PORTEV_DB_USER:-portev}:${PORTEV_DB_PASSWORD:-portev}@${DB_HOST}:${DB_PORT}/${PORTEV_DB_NAME:-portev}"
 export PORTEV_STACK_URL="$STACK"
-export PORTEV_TEST_DATABASE_URL="postgresql+psycopg://${PORTEV_DB_USER:-portev}:${PORTEV_DB_PASSWORD:-portev}@${DB_HOST}:${DB_PORT}/${PORTEV_DB_NAME:-portev}"
+export PORTEV_TEST_DATABASE_URL="$DATABASE_URL"
+
+# A test sends a command through the API to the database of the stack itself.
+# The API does not migrate it when it starts, so on a clean machine its tables
+# are not there yet. Where they already are, this changes nothing.
+log "database: bringing the database of the stack to its latest revision"
+PORTEV_DATABASE_URL="$DATABASE_URL" uv run --frozen python -m portev.persistence upgrade
 
 log "python: every test, with the coverage floor"
 uv run --frozen pytest --cov
