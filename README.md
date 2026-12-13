@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 31 张表、场景数据导入、容器栈（数据库、API 健康检查、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 31 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、容器栈（数据库、API、nginx）和前端页面外壳；调度内核、算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -18,6 +18,7 @@
 | 场景数据集入库      | 读取数据集的 11 个 CSV，校验主外键、时间窗、路网连通性、结果与主数据是否一致后写入库，带包哈希，可逐字段核对 | 可用   |
 | 容器化启动          | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                                  | 可用   |
 | API 健康检查        | 存活与就绪端点                                                                                               | 可用   |
+| API 会话与防护      | 统一的错误结构；会话 Cookie 与 CSRF 令牌；主机名、来源与请求体大小的检查；交互文档                           | 可用   |
 | 前端页面            | React 19 页面外壳                                                                                            | 占位页 |
 | 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                           | 未交付 |
 | 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO                                                           | 未交付 |
@@ -85,7 +86,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、容器栈、数据库迁移、场景数据导入和前端页面。
+当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入和前端页面。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -94,10 +95,10 @@ uv run pytest
 ```
 
 ```
-====================== 154 passed, 361 skipped in 14.84s ======================
+====================== 281 passed, 367 skipped in 17.02s ======================
 ```
 
-其中 46 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。跳过的 361 项都需要 PostgreSQL：353 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；另外 8 项是容器栈的冒烟测试。第 3 步启动容器栈之后，这条命令的结果是 `515 passed`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
+其中 51 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。跳过的 367 项里，353 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；13 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。第 3 步启动容器栈之后，这条命令的结果是 `634 passed, 14 skipped`；冒烟测试由第 3 步的 `smoke.sh` 单独运行。
 
 **2. 检查生成的代码与契约一致：**
 
@@ -106,10 +107,10 @@ uv run python contracts/generate.py --check
 ```
 
 ```
-contracts: 21 generated files are up to date.
+contracts: 27 generated files are up to date.
 ```
 
-契约是 `contracts/` 下的七份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
+契约是 `contracts/` 下的十份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划、错误、会话，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
 
 **3. 启动容器栈并自检：**
 
@@ -118,12 +119,26 @@ bash infra/scripts/up.sh && bash infra/scripts/smoke.sh
 ```
 
 ```
-============================== 8 passed in 0.50s ==============================
+============================= 13 passed in 1.05s ==============================
 ```
 
-这 8 项检查都经 nginx 访问：页面、`/api/health`、`/api/ready`，以及 WebSocket 握手。浏览器打开 <http://127.0.0.1:8080> 看到的是同一个页面；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`。
+这 13 项检查都经 nginx 访问：页面与它引用的脚本、`/api/health`、`/api/ready`、交互文档与 OpenAPI 文档、找不到的路由、打开与结束会话、被拒绝的主机名，以及 WebSocket 握手与它被拒绝的情形。浏览器打开 <http://127.0.0.1:8080> 看到的是同一个页面；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`；交互文档在 <http://127.0.0.1:8080/api/docs>。
 
-**4. 迁移开发数据库：**
+**4. 打开一个会话，再看一个错误：**
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/v1/session
+curl -s -X DELETE http://127.0.0.1:8080/api/v1/session
+```
+
+```
+{"role":"operator","csrf_token":"2mA5VJq0bKf8yLx1RdT9wNc4sHp7eZgU","expires_in_s":86400}
+{"error":{"code":"session_required","message":"A request that changes something needs a session. Open one with POST /api/v1/session.","request_id":"ad609e2c6b7a7bc1"}}
+```
+
+会话是一个只有浏览器能读的 Cookie，写请求（POST、PUT、PATCH、DELETE）还要带上打开会话时返回的 `csrf_token`，放在 `X-CSRF-Token` 头里。API 回答的每一个错误都是同一种结构：`code` 给程序判断，`message` 给人看，`request_id` 用来在日志里找到这一次请求。
+
+**5. 迁移开发数据库：**
 
 ```bash
 uv run python -m portev.persistence upgrade
@@ -135,7 +150,7 @@ uv run python -m portev.persistence upgrade
 
 数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 31 张表：11 张主数据表，8 张运行态表，6 张决策与审计表，5 张配置与评估表。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
 
-**5. 导入场景数据集：**
+**6. 导入场景数据集：**
 
 ```bash
 uv run python -m portev.persistence import && uv run python -m portev.persistence verify --sample 100
@@ -152,7 +167,7 @@ uv run python -m portev.persistence import && uv run python -m portev.persistenc
 
 `verify` 把库里的数据与 CSV 逐字段比较，去掉 `--sample 100` 则比较全部行。重复导入是安全的：包里点名的场景名下的数据被整体替换，其他场景不动。
 
-**6. 启动前端开发服务器：**
+**7. 启动前端开发服务器：**
 
 ```bash
 pnpm dev
@@ -181,15 +196,32 @@ pnpm dev
 | `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置            | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘                             |
 | `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                        |
 
+API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作目录下的 `.env` 文件里。留空的变量等于没设置：
+
+| 变量                     | 默认值                  | 说明                                                              |
+| ------------------------ | ----------------------- | ----------------------------------------------------------------- |
+| `PORTEV_ALLOWED_HOSTS`   | `127.0.0.1, localhost`  | API 应答的主机名，逗号分隔；别的名字要经过设了密钥的代理          |
+| `PORTEV_PROXY_KEY`       | 未设置                  | 设置后，每个请求都要在 `X-PORTEV-Proxy` 头里带上它，由 nginx 添加 |
+| `PORTEV_ALLOWED_ORIGINS` | 空                      | 除 API 自己的来源之外，允许发起写请求的来源，逗号分隔             |
+| `PORTEV_MAX_BODY_BYTES`  | `65536`                 | 请求体上限，超过即拒绝                                            |
+| `PORTEV_SESSION_TTL_S`   | `86400`                 | 会话时长，单位秒                                                  |
+| `PORTEV_MAX_SESSIONS`    | `1000`                  | 同时有效的会话数上限                                              |
+| `PORTEV_SECURE_COOKIES`  | `false`                 | 会话 Cookie 只经 HTTPS 发送；API 在 TLS 代理之后时设为 `true`     |
+| `PORTEV_ADMIN_CODE`      | 未设置                  | 场景管理员口令；未设置时 API 生成一个，保存在仓库之外的状态目录   |
+| `PORTEV_STATE_DIR`       | `~/.local/state/portev` | API 为自己保存文件的目录，目前只有管理员口令                      |
+
 容器栈的设置写在仓库根目录的 `.env` 里，模板是 [`.env.example`](.env.example)：
 
-| 变量                                                     | 默认值                        | 说明                           |
-| -------------------------------------------------------- | ----------------------------- | ------------------------------ |
-| `PORTEV_HTTP_PORT`                                       | `8080`                        | 页面、`/api`、`/ws` 的宿主端口 |
-| `PORTEV_DB_PORT`                                         | `5432`                        | PostgreSQL 的宿主端口          |
-| `PORTEV_DB_NAME`、`PORTEV_DB_USER`、`PORTEV_DB_PASSWORD` | `portev`                      | 开发数据库的库名与凭据         |
-| `PORTEV_PYPI_INDEX_URL`                                  | `https://pypi.org/simple`     | 构建 API 镜像用的包索引        |
-| `PORTEV_NPM_REGISTRY`                                    | `https://registry.npmjs.org/` | 构建前端镜像用的 npm 源        |
+| 变量                                                     | 默认值                        | 说明                                                                                                       |
+| -------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PORTEV_HTTP_BIND`                                       | `127.0.0.1`                   | nginx 绑定的地址；只让本机访问                                                                             |
+| `PORTEV_HTTP_PORT`                                       | `8080`                        | 页面、`/api`、`/ws` 的宿主端口                                                                             |
+| `PORTEV_ALLOWED_HOSTS`、`PORTEV_PROXY_KEY`               | API 的默认值                  | 让别的机器访问时设置，两个都要设；见[决策记录 0013](docs/adr/0013-api-assembly-errors-session-and-csrf.md) |
+| `PORTEV_ADMIN_CODE`、`PORTEV_SECURE_COOKIES`             | API 的默认值                  | 交给 API 容器                                                                                              |
+| `PORTEV_DB_PORT`                                         | `5432`                        | PostgreSQL 的宿主端口                                                                                      |
+| `PORTEV_DB_NAME`、`PORTEV_DB_USER`、`PORTEV_DB_PASSWORD` | `portev`                      | 开发数据库的库名与凭据                                                                                     |
+| `PORTEV_PYPI_INDEX_URL`                                  | `https://pypi.org/simple`     | 构建 API 镜像用的包索引                                                                                    |
+| `PORTEV_NPM_REGISTRY`                                    | `https://registry.npmjs.org/` | 构建前端镜像用的 npm 源                                                                                    |
 
 常用命令：
 
@@ -228,7 +260,7 @@ pnpm dev
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 31 张表的模型、迁移和数据集的导入。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 31 张表的模型、迁移和数据集的导入。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -253,8 +285,21 @@ pnpm dev
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 361 项显示 skipped**
-跳过的是 353 项数据库测试和 8 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。
+**`uv run pytest` 里有 367 项显示 skipped**
+跳过的是 353 项数据库测试和 13 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。
+
+**别的机器打不开页面，或者请求得到 `host_not_allowed`**
+API 默认只在 `127.0.0.1` 和 `localhost` 这两个名字下应答，nginx 也只绑定在本机。要让别的机器访问，在 `.env` 里设置三项后重新运行 `bash infra/scripts/up.sh`：`PORTEV_HTTP_BIND`（nginx 绑定的地址）、`PORTEV_ALLOWED_HOSTS`（对方在浏览器里输入的主机名）、`PORTEV_PROXY_KEY`（一串足够长的随机字符，例如 `openssl rand -hex 32` 的输出）。
+
+**`bash infra/scripts/up.sh` 报 `failed to resolve source metadata for docker.io/library/python:...`**
+构建镜像要先从 Docker Hub 取基础镜像的元数据，这一步需要能连上 `registry-1.docker.io`。Docker Hub 直连不通时，打开系统代理后重试（Docker Desktop 沿用系统的代理设置）；或者先从别处取到基础镜像，再打上 Dockerfile 里的名字，之后构建不再访问 Docker Hub：
+
+```bash
+docker pull public.ecr.aws/docker/library/python:3.12-slim-bookworm
+docker tag public.ecr.aws/docker/library/python:3.12-slim-bookworm python:3.12-slim-bookworm
+```
+
+`node:26.15.0-bookworm-slim` 与 `nginx:1.30.9-alpine` 同样处理，`ghcr.io/astral-sh/uv:0.11.7` 直接拉取即可。
 
 ## 贡献方式
 

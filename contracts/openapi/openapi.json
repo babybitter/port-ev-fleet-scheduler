@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "port-ev-fleet-scheduler API",
+    "description": "The REST API of the scheduler.\n\n- Everything under `/api/v1` belongs to the versioned API. A request that changes\n  something (POST, PUT, PATCH, DELETE) needs a session: open one with\n  `POST /api/v1/session`, keep the cookie it sets, and send the `csrf_token` it\n  returns in the `X-CSRF-Token` header.\n- `/api/health` and `/api/ready` say whether the process and its dependencies are up.\n- The API answers under its allowed host names only. `/api/health` is the one\n  path answered under any name, so that a health check always works.\n- `/ws` is the WebSocket of the event stream, protocol `events-v1`. OpenAPI cannot\n  describe a WebSocket, so it is named here instead of being listed below.\n- Every error is answered with the same body, `ErrorResponse`, whatever the status.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -11,7 +12,7 @@
           "health"
         ],
         "summary": "Liveness: the process is up",
-        "description": "Answer as long as the process can serve requests. It never touches the database.",
+        "description": "Answer as long as the process can serve requests. It never touches the database.\n\nAnswered under any host name and without a proxy's proof: a health check\ncannot always name an allowed host (``security.py``).",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -58,10 +59,208 @@
           }
         }
       }
+    },
+    "/api/v1/session": {
+      "post": {
+        "tags": [
+          "session"
+        ],
+        "summary": "Open a session",
+        "description": "Opens a session and sets its cookie. The returned CSRF token is to be sent in the `X-CSRF-Token` header with every request that changes something. With the scenario administrator code the session may change what a scenario holds; without it, or with an empty body, the session is an operator's.",
+        "operationId": "open_session_api_v1_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "session"
+        ],
+        "summary": "End the session",
+        "description": "Ends the session of the request. The CSRF token is asked for, like for every change.",
+        "operationId": "end_session_api_v1_session_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "bad_request",
+              "invalid_credentials",
+              "session_required",
+              "forbidden",
+              "csrf_rejected",
+              "cross_origin_rejected",
+              "host_not_allowed",
+              "proxy_required",
+              "not_found",
+              "method_not_allowed",
+              "conflict",
+              "body_too_large",
+              "validation_error",
+              "rate_limited",
+              "internal_error"
+            ],
+            "title": "Code",
+            "description": "What kind of error this is. `bad_request`: the request cannot be understood. `invalid_credentials`: what was given to open a session is wrong. `session_required`: a request that changes something came without a session. `forbidden`: the session has no right to do this. `csrf_rejected`: the CSRF token is missing or wrong. `cross_origin_rejected`: the request that changes something came from another origin. `host_not_allowed`: the API is not reached under an allowed host name. `proxy_required`: the API is only reached through its authenticated proxy. `not_found`: there is no such route or resource. `method_not_allowed`: the route exists but not for this method. `conflict`: the request contradicts the state of the server, for example a revision that was left behind. `body_too_large`: the body is over the limit. `validation_error`: the request does not fit what the route asks for. `rate_limited`: a limit on how often or how many was reached. `internal_error`: the server failed."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What went wrong, in words."
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details",
+            "description": "What is wrong with which field. Present only for a validation error."
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Identifies the request in the log of the server. Quote it when reporting the error."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Where the wrong value is, as a path from the request: the name of a field of the body, of a query parameter or of a path parameter, with a dot between the levels."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What is wrong with the value."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "The body of every error the API answers with, whatever the status code. `code` is stable and is what a client acts on; `message` is for a person and is safe to show."
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -102,6 +301,59 @@
           "checks"
         ],
         "title": "ReadinessResponse"
+      },
+      "Session": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "operator",
+              "scenario_admin"
+            ],
+            "title": "Role",
+            "description": "What the session may do. An `operator` runs and watches; a `scenario_admin` may also change what a scenario holds."
+          },
+          "csrf_token": {
+            "type": "string",
+            "title": "Csrf Token",
+            "description": "The token that proves a request comes from this page and not from another site."
+          },
+          "expires_in_s": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expires In S",
+            "description": "Seconds until the session ends."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "csrf_token",
+          "expires_in_s"
+        ],
+        "title": "Session",
+        "description": "What opening a session with the API returns. The session itself is an HTTP-only cookie that the browser keeps and sends. Every request that changes something must carry `csrf_token` in the `X-CSRF-Token` header."
+      },
+      "SessionRequest": {
+        "properties": {
+          "admin_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Code",
+            "description": "The scenario administrator code, when the session is to be a scenario administrator's."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SessionRequest",
+        "description": "What opening a session is asked for. Without the administrator code the session is an operator's."
       }
     }
   }

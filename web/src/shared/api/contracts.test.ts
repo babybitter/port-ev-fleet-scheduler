@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChargingPlan } from "./generated/charging-plan.v1";
 import type { ChargingProblem } from "./generated/charging-problem.v1";
 import type { ConfigVersion } from "./generated/config.v1";
+import type { ErrorResponse } from "./generated/error.v1";
 import type { KpiSummary } from "./generated/kpi-summary.v1";
 import type { KpiTaskResult } from "./generated/kpi-task-result.v1";
 import { EVENT_CATALOG, eventInfo } from "./generated/event-catalog";
@@ -10,14 +11,21 @@ import {
   chargingProblemExamples,
   configExamples,
   configSolverExamples,
+  errorExamples,
+  errorSessionExamples,
   kpiSummaryExamples,
   kpiTaskResultExamples,
   kpiTaskResultUnassignedExamples,
   scenarioExamples,
+  sessionExamples,
+  sessionRequestAdminExamples,
+  sessionRequestExamples,
   simEventExamples,
 } from "./generated/examples";
 import type { paths } from "./generated/openapi";
 import type { Scenario } from "./generated/scenario.v1";
+import type { Session } from "./generated/session.v1";
+import type { SessionRequest } from "./generated/session-request.v1";
 import type { SimEvent } from "./generated/sim-event.v1";
 
 // The examples are the documents under contracts/examples/, which the Python
@@ -36,6 +44,12 @@ const taskResults: readonly KpiTaskResult[] = [
 ];
 const problem: ChargingProblem = chargingProblemExamples;
 const plan: ChargingPlan = chargingPlanExamples;
+const errors: readonly ErrorResponse[] = [errorExamples, errorSessionExamples];
+const session: Session = sessionExamples;
+const sessionRequests: readonly SessionRequest[] = [
+  sessionRequestExamples,
+  sessionRequestAdminExamples,
+];
 
 // Payload fields can only be read once the event is narrowed by its type. If
 // narrowing stopped working, these would no longer type-check.
@@ -51,6 +65,14 @@ function describeConfig(config: ConfigVersion): string {
   return config.kind === "objective_weights"
     ? `weights, tardiness ${config.payload.tardiness}`
     : `solver ${config.payload.algorithm}`;
+}
+
+// A client acts on the code and shows the message; only a validation error has
+// fields to name.
+function describeError(error: ErrorResponse): string {
+  return error.error.code === "validation_error"
+    ? `wrong: ${error.error.details?.map((detail) => detail.field).join(", ")}`
+    : error.error.message;
 }
 
 // `noUncheckedIndexedAccess` is on, so an index may be missing. The examples are
@@ -112,8 +134,33 @@ describe("generated contract types", () => {
     expect(taskResults.map((result) => result.on_time)).toEqual([true, false]);
   });
 
+  it("describe an error by a stable code, a message and the request to quote", () => {
+    expect(errors.map((error) => error.error.code)).toEqual([
+      "validation_error",
+      "session_required",
+    ]);
+    expect(describeError(at(errors, 0))).toBe("wrong: expected_revision");
+    expect(describeError(at(errors, 1))).toBe(
+      "A request that changes something needs a session. Open one with POST /api/v1/session.",
+    );
+    for (const error of errors) {
+      expect(error.error.request_id).toMatch(/^[0-9a-f]{16}$/);
+    }
+  });
+
+  it("describe a session, and what is asked for to open one", () => {
+    expect(session.role).toBe("operator");
+    expect(session.csrf_token.length).toBeGreaterThanOrEqual(24);
+    expect(session.expires_in_s).toBe(86400);
+    // A request without the administrator code opens an operator's session.
+    expect(sessionRequests.map((request) => request.admin_code ?? null)).toEqual([
+      null,
+      "correct-horse-battery-staple",
+    ]);
+  });
+
   it("expose the routes of the API by their path", () => {
-    const routes: readonly (keyof paths)[] = ["/api/health", "/api/ready"];
-    expect(routes).toEqual(["/api/health", "/api/ready"]);
+    const routes: readonly (keyof paths)[] = ["/api/health", "/api/ready", "/api/v1/session"];
+    expect(routes).toEqual(["/api/health", "/api/ready", "/api/v1/session"]);
   });
 });

@@ -1,40 +1,26 @@
-"""Application wiring tests that need no database.
+"""How the application is assembled: health, readiness, the WebSocket and the OpenAPI document.
 
-Covers health, readiness, the WebSocket handshake and the generated OpenAPI document.
+None of it needs a database: the application is given an address that is never
+served and a readiness check of its own.
 """
 
-from collections.abc import Iterator
-
 import pytest
-from fastapi import WebSocketDisconnect
+from fastapi import FastAPI, WebSocketDisconnect
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
-from portev.api.app import create_app
-from portev.api.settings import Settings
+from tests.support.api import make_app
 
-# Port 1 is never served: these tests must not depend on a running database.
-UNREACHABLE_DATABASE = "postgresql+psycopg://nobody:nobody@127.0.0.1:1/none"
+ROUTES = {"/api/health", "/api/ready", "/api/v1/session"}
 
 
-def raise_connection_error() -> None:
+def failing() -> None:
     raise OSError("connection refused")
 
 
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    app = create_app(
-        Settings(database_url=UNREACHABLE_DATABASE),
-        readiness_checks={"database": lambda: None},
-    )
-    with TestClient(app) as test_client:
-        yield test_client
-
-
 def test_health_does_not_need_the_database() -> None:
-    app = create_app(
-        Settings(database_url=UNREACHABLE_DATABASE),
-        readiness_checks={"database": raise_connection_error},
-    )
+    app = make_app()
+    app.state.readiness_checks = {"database": failing}
     with TestClient(app) as test_client:
         assert test_client.get("/api/health").json() == {"status": "ok"}
 
@@ -47,10 +33,8 @@ def test_ready_reports_every_check(client: TestClient) -> None:
 
 
 def test_ready_is_503_when_a_check_fails() -> None:
-    app = create_app(
-        Settings(database_url=UNREACHABLE_DATABASE),
-        readiness_checks={"database": raise_connection_error},
-    )
+    app = make_app()
+    app.state.readiness_checks = {"database": failing}
     with TestClient(app) as test_client:
         response = test_client.get("/api/ready")
 
@@ -75,10 +59,44 @@ def test_websocket_closes_with_1008_on_a_non_json_frame(client: TestClient) -> N
     assert raised.value.code == 1008
 
 
-def test_only_health_routes_are_in_openapi(client: TestClient) -> None:
-    paths = client.get("/api/openapi.json").json()["paths"]
+# --- the document -------------------------------------------------------------------------
 
-    assert set(paths) == {"/api/health", "/api/ready"}
+
+def operations_of(app: FastAPI) -> set[tuple[str, str]]:
+    """Every operation of `app`: its path and method, seen as the document is made.
+
+    Routes are read the way the generator of the document reads them, from
+    wherever this version of FastAPI keeps the routers the application includes.
+    """
+    found: set[tuple[str, str]] = set()
+    for context in iter_route_contexts(app.routes):
+        if isinstance(context.original_route, APIRoute) and context.path_format is not None:
+            found.update((context.path_format, method.lower()) for method in context.methods or [])
+    return found
+
+
+def test_every_route_is_in_the_document_and_nothing_else_is(app: FastAPI) -> None:
+    paths = app.openapi()["paths"]
+    operations = operations_of(app)
+    documented = {(path, method) for path, item in paths.items() for method in item}
+
+    assert operations == documented
+    assert {path for path, _ in operations} == ROUTES
+
+
+def test_the_document_names_the_websocket_it_cannot_describe(app: FastAPI) -> None:
+    # OpenAPI has no way to list a WebSocket; the document says where it is.
+    assert "/ws" not in app.openapi()["paths"]
+    assert "`/ws`" in app.openapi()["info"]["description"]
+
+
+def test_the_document_served_is_the_document_of_the_application(
+    app: FastAPI, client: TestClient
+) -> None:
+    response = client.get("/api/openapi.json")
+
+    assert response.status_code == 200
+    assert response.json() == app.openapi()
 
 
 def test_interactive_docs_are_served_under_the_api_prefix(client: TestClient) -> None:
@@ -86,3 +104,16 @@ def test_interactive_docs_are_served_under_the_api_prefix(client: TestClient) ->
 
     assert response.status_code == 200
     assert "swagger-ui" in response.text.lower()
+
+
+@pytest.mark.parametrize(
+    ("short", "prefixed"), [("/docs", "/api/docs"), ("/openapi.json", "/api/openapi.json")]
+)
+def test_the_short_addresses_of_the_docs_lead_to_the_prefixed_ones(
+    client: TestClient, short: str, prefixed: str
+) -> None:
+    # Whoever reaches the API process itself finds the document where it is by default.
+    redirected = client.get(short, follow_redirects=False)
+    assert redirected.status_code == 307
+    assert redirected.headers["location"] == prefixed
+    assert client.get(short).status_code == 200

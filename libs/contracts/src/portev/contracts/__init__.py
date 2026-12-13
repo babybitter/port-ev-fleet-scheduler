@@ -25,6 +25,7 @@ from portev.contracts.generated.config_v1 import (
     SolverConfig,
     SolverPayload,
 )
+from portev.contracts.generated.error_v1 import ErrorBody, ErrorDetail, ErrorResponse
 from portev.contracts.generated.event_catalog import (
     EVENT_CATALOG_VERSION,
     EVENT_CATEGORIES,
@@ -47,6 +48,8 @@ from portev.contracts.generated.scenario_v1 import (
     TravelLeg,
     Vehicle,
 )
+from portev.contracts.generated.session_request_v1 import SessionRequest
+from portev.contracts.generated.session_v1 import Session
 from portev.contracts.generated.sim_event_v1 import (
     ChargeCancelledEvent,
     ChargeCancelledPayload,
@@ -195,6 +198,9 @@ __all__ = [
     "DisturbanceInjectedEvent",
     "DisturbancePayload",
     "Edge",
+    "ErrorBody",
+    "ErrorDetail",
+    "ErrorResponse",
     "EventTypeInfo",
     "KpiSummary",
     "KpiTaskResult",
@@ -218,6 +224,8 @@ __all__ = [
     "RunResumedEvent",
     "RunStartedEvent",
     "Scenario",
+    "Session",
+    "SessionRequest",
     "SimEvent",
     "SocCriticalEvent",
     "SocCriticalPayload",

@@ -523,7 +523,8 @@ def openapi_outputs() -> dict[Path, str]:
 # --- orchestration -----------------------------------------------------------------------
 
 
-def generate() -> dict[Path, str]:
+def contract_outputs() -> dict[Path, str]:
+    """What follows from the schemas, the examples and the event catalog alone."""
     schemas = load_schemas()
     validate_examples(schemas)
 
@@ -539,23 +540,41 @@ def generate() -> dict[Path, str]:
     outputs[TS_GENERATED / "event-catalog.ts"] = catalog_typescript(catalog)
     outputs[TS_GENERATED / "examples.ts"] = examples_typescript(schemas)
     outputs[EVENT_CATALOG_MD] = catalog_markdown(catalog, sim_event, variants)
-    outputs.update(openapi_outputs())
     return outputs
 
 
-def compare(outputs: Mapping[Path, str]) -> list[str]:
-    """Describe every difference between `outputs` and the files on disk."""
+def generate() -> dict[Path, str]:
+    """Everything that is generated: the contracts, then what the application serves."""
+    return {**contract_outputs(), **openapi_outputs()}
+
+
+def compare(outputs: Mapping[Path, str], *, managed: bool = True) -> list[str]:
+    """Describe every difference between `outputs` and the files on disk.
+
+    With `managed`, a file in a generated directory that `outputs` does not hold
+    is a difference too.
+    """
     problems = []
     for path, text in outputs.items():
         if not path.exists():
             problems.append(f"missing:     {shown(path)}")
         elif path.read_text(encoding="utf-8") != text:
             problems.append(f"out of date: {shown(path)}")
-    for directory in MANAGED_DIRS:
-        for path in directory.rglob("*"):
-            if path.is_file() and "__pycache__" not in path.parts and path not in outputs:
-                problems.append(f"unexpected:  {shown(path)}")
+    if managed:
+        held = set(outputs)
+        for directory in MANAGED_DIRS:
+            for path in directory.rglob("*"):
+                if path.is_file() and "__pycache__" not in path.parts and path not in held:
+                    problems.append(f"unexpected:  {shown(path)}")
     return problems
+
+
+def report(problems: list[str]) -> int:
+    print("Generated files do not match contracts/:", file=sys.stderr)
+    for problem in problems:
+        print(f"  {problem}", file=sys.stderr)
+    print("\nRun `uv run python contracts/generate.py` and commit the result.", file=sys.stderr)
+    return 1
 
 
 def write(outputs: Mapping[Path, str]) -> int:
@@ -578,21 +597,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        outputs = generate()
+        # The models of the contracts come first, and are in place before the
+        # application is imported: the application imports them, and a contract
+        # may be new. A difference there ends the check, since the OpenAPI
+        # document of an application built on other models says nothing.
+        outputs = contract_outputs()
+        written = 0 if args.check else write(outputs)
+        problems = compare(outputs, managed=False)
+        if args.check and problems:
+            return report(problems)
+        from_openapi = openapi_outputs()
+        written += 0 if args.check else write(from_openapi)
+        total = len(outputs) + len(from_openapi)
         if args.check:
-            problems = compare(outputs)
+            problems = compare({**outputs, **from_openapi})
             if problems:
-                print("Generated files do not match contracts/:", file=sys.stderr)
-                for problem in problems:
-                    print(f"  {problem}", file=sys.stderr)
-                print(
-                    "\nRun `uv run python contracts/generate.py` and commit the result.",
-                    file=sys.stderr,
-                )
-                return 1
-            print(f"contracts: {len(outputs)} generated files are up to date.")
+                return report(problems)
+            print(f"contracts: {total} generated files are up to date.")
             return 0
-        print(f"contracts: wrote {write(outputs)} of {len(outputs)} generated files.")
+        print(f"contracts: wrote {written} of {total} generated files.")
         return 0
     except ContractError as error:
         print(f"contracts: {error}", file=sys.stderr)

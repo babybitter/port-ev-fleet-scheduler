@@ -4,9 +4,12 @@
 import type { ChargingPlan } from "./charging-plan.v1";
 import type { ChargingProblem } from "./charging-problem.v1";
 import type { ConfigVersion } from "./config.v1";
+import type { ErrorResponse } from "./error.v1";
 import type { KpiSummary } from "./kpi-summary.v1";
 import type { KpiTaskResult } from "./kpi-task-result.v1";
 import type { Scenario } from "./scenario.v1";
+import type { Session } from "./session.v1";
+import type { SessionRequest } from "./session-request.v1";
 import type { SimEvent } from "./sim-event.v1";
 
 /** contracts/examples/charging-plan.v1.json */
@@ -198,6 +201,30 @@ export const configExamples = {
     "plan_deviation": 0.1
   }
 } as const satisfies ConfigVersion;
+
+/** contracts/examples/error.v1--session.json */
+export const errorSessionExamples = {
+  "error": {
+    "code": "session_required",
+    "message": "A request that changes something needs a session. Open one with POST /api/v1/session.",
+    "request_id": "c41d80a7b3f94e62"
+  }
+} as const satisfies ErrorResponse;
+
+/** contracts/examples/error.v1.json */
+export const errorExamples = {
+  "error": {
+    "code": "validation_error",
+    "message": "The request does not fit what the route asks for.",
+    "details": [
+      {
+        "field": "expected_revision",
+        "message": "Input should be a valid integer, unable to parse string as an integer"
+      }
+    ],
+    "request_id": "7f3a9c2e1b4d4a0f"
+  }
+} as const satisfies ErrorResponse;
 
 /** contracts/examples/kpi-summary.v1.json */
 export const kpiSummaryExamples = {
@@ -428,6 +455,21 @@ export const scenarioExamples = {
     }
   ]
 } as const satisfies Scenario;
+
+/** contracts/examples/session-request.v1--admin.json */
+export const sessionRequestAdminExamples = {
+  "admin_code": "correct-horse-battery-staple"
+} as const satisfies SessionRequest;
+
+/** contracts/examples/session-request.v1.json */
+export const sessionRequestExamples = {} as const satisfies SessionRequest;
+
+/** contracts/examples/session.v1.json */
+export const sessionExamples = {
+  "role": "operator",
+  "csrf_token": "2mA5VJq0bKf8yLx1RdT9wNc4sHp7eZgU",
+  "expires_in_s": 86400
+} as const satisfies Session;
 
 /** contracts/examples/sim-event.v1.json */
 export const simEventExamples = [

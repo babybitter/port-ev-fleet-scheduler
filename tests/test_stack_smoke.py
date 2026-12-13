@@ -4,16 +4,22 @@ The module is skipped unless ``PORTEV_STACK_URL`` points at the nginx entry poin
 ``bash infra/scripts/up.sh && bash infra/scripts/smoke.sh`` sets it.
 
 Every request goes through nginx, so a passing run also proves the reverse proxy:
-static files, the ``/api`` prefix and the WebSocket upgrade.
+static files, the ``/api`` prefix, the WebSocket upgrade, and that what the API
+refuses is refused behind the proxy too.
 """
 
 import json
 import os
 import re
+from typing import Any
 
 import pytest
-from httpx2 import Client
+from httpx2 import Client, Response
+from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
+from websockets.typing import Origin
+
+from portev.contracts import ErrorResponse, Session
 
 STACK_URL = os.environ.get("PORTEV_STACK_URL", "")
 
@@ -22,11 +28,19 @@ pytestmark = pytest.mark.skipif(
 )
 
 PAGE_TITLE = "<title>港区电动集卡任务派发与协同充电调度</title>"
+SESSION = "/api/v1/session"
 
 
-def get(path: str):
+def get(path: str, **options: Any) -> Response:
     with Client(base_url=STACK_URL, timeout=10.0) as client:
-        return client.get(path)
+        return client.get(path, **options)
+
+
+def error_of(response: Response) -> dict[str, Any]:
+    """The error a response carries, after checking that it is one of the contract."""
+    error = ErrorResponse.model_validate(response.json()).model_dump(exclude_none=True)
+    assert response.headers["x-request-id"] == error["error"]["request_id"]
+    return error["error"]
 
 
 def test_page_is_served() -> None:
@@ -74,6 +88,7 @@ def test_api_prefix_reaches_the_api_and_not_the_page() -> None:
 
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
+    assert error_of(response)["code"] == "not_found"
 
 
 def test_interactive_docs_are_reachable_through_nginx() -> None:
@@ -83,7 +98,62 @@ def test_interactive_docs_are_reachable_through_nginx() -> None:
     assert "swagger-ui" in response.text.lower()
 
 
-def test_websocket_upgrade_passes_through_nginx() -> None:
+def test_the_openapi_document_is_served_under_the_prefix() -> None:
+    document = get("/api/openapi.json").json()
+
+    assert document["paths"]["/api/v1/session"].keys() == {"post", "delete"}
+    assert {"ErrorResponse", "Session", "SessionRequest"} <= set(document["components"]["schemas"])
+
+
+# --- the session, and what is refused behind the proxy -------------------------------------
+
+
+def test_a_session_opens_from_the_origin_of_the_page_and_changes_need_its_token() -> None:
+    # The port is the one of nginx: the API sees it only because the proxy keeps it.
+    with Client(base_url=STACK_URL, timeout=10.0) as page:
+        opened = page.post(SESSION, json={}, headers={"origin": STACK_URL})
+        assert opened.status_code == 200
+        session = Session.model_validate(opened.json())
+        assert session.role == "operator"
+        assert page.cookies.get("portev_session") is not None
+
+        # A change from another site is refused, token or no token.
+        other = page.delete(
+            SESSION, headers={"origin": "https://evil.example", "x-csrf-token": session.csrf_token}
+        )
+        assert other.status_code == 403
+        assert error_of(other)["code"] == "cross_origin_rejected"
+
+        bare = page.delete(SESSION)
+        assert bare.status_code == 403
+        assert error_of(bare)["code"] == "csrf_rejected"
+
+        ended = page.delete(SESSION, headers={"x-csrf-token": session.csrf_token})
+        assert ended.status_code == 204
+
+        again = page.delete(SESSION, headers={"x-csrf-token": session.csrf_token})
+        assert again.status_code == 401
+        assert error_of(again)["code"] == "session_required"
+
+
+def test_the_api_is_not_answered_under_another_name_even_behind_the_proxy() -> None:
+    # The name in the Host header is the client's, and the proxy hands it on.
+    # Readiness is asked for: liveness is the one path answered under any name.
+    response = get("/api/ready", headers={"host": "evil.example"})
+
+    assert response.status_code == 403
+    assert error_of(response)["code"] == "host_not_allowed"
+
+
+def test_the_liveness_path_is_answered_under_any_name_behind_the_proxy() -> None:
+    # So that the health check of a container works, whatever names are allowed.
+    response = get("/api/health", headers={"host": "evil.example"})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_the_websocket_upgrade_passes_through_nginx() -> None:
     ws_url = STACK_URL.replace("http://", "ws://", 1).replace("https://", "wss://", 1)
 
     with connect(f"{ws_url}/ws", open_timeout=10.0) as socket:
@@ -91,3 +161,14 @@ def test_websocket_upgrade_passes_through_nginx() -> None:
 
         socket.send('{"op": "ping"}')
         assert json.loads(socket.recv()) == {"type": "pong"}
+
+
+def test_the_websocket_from_another_site_is_refused_behind_the_proxy() -> None:
+    ws_url = STACK_URL.replace("http://", "ws://", 1).replace("https://", "wss://", 1)
+
+    # Refused before it is accepted: the handshake itself fails.
+    with (
+        pytest.raises(InvalidStatus, match="403"),
+        connect(f"{ws_url}/ws", origin=Origin("https://evil.example"), open_timeout=10.0),
+    ):
+        pass

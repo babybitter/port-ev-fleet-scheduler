@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/session.v1.json",
+  "title": "Session",
+  "description": "What opening a session with the API returns. The session itself is an HTTP-only cookie that the browser keeps and sends. Every request that changes something must carry `csrf_token` in the `X-CSRF-Token` header.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["role", "csrf_token", "expires_in_s"],
+  "properties": {
+    "role": {
+      "enum": ["operator", "scenario_admin"],
+      "description": "What the session may do. An `operator` runs and watches; a `scenario_admin` may also change what a scenario holds."
+    },
+    "csrf_token": {
+      "type": "string",
+      "description": "The token that proves a request comes from this page and not from another site."
+    },
+    "expires_in_s": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Seconds until the session ends."
+    }
+  }
+}

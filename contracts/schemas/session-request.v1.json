@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/session-request.v1.json",
+  "title": "SessionRequest",
+  "description": "What opening a session is asked for. Without the administrator code the session is an operator's.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "admin_code": {
+      "type": ["string", "null"],
+      "description": "The scenario administrator code, when the session is to be a scenario administrator's."
+    }
+  }
+}

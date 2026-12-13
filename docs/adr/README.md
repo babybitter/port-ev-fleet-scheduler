@@ -2,20 +2,21 @@
 
 方案文档没有写明的细节，或方案与实际情况冲突时，在这里记录最终选择。每份记录包含四部分：问题、选择、理由、影响。
 
-| 编号                                                                      | 标题                             | 状态   |
-| ------------------------------------------------------------------------- | -------------------------------- | ------ |
-| [0001](0001-typescript-pinned-to-the-6.0-line.md)                         | TypeScript 全仓统一到 6.0 线     | 已采纳 |
-| [0002](0002-python-workspace-layout-and-dependency-policy.md)             | Python workspace 布局与依赖策略  | 已采纳 |
-| [0003](0003-node-lts-activated-through-fnm.md)                            | Node LTS 的版本管理用 fnm        | 已采纳 |
-| [0004](0004-local-working-directories-stay-out-of-shared-ignore-files.md) | 本机私有目录不写入公开的忽略规则 | 已采纳 |
-| [0005](0005-license-the-project-under-apache-2.0.md)                      | 许可证采用 Apache-2.0            | 已采纳 |
-| [0006](0006-port-reference-code-as-planned.md)                            | 参考项目的代码按方案移植         | 已采纳 |
-| [0007](0007-container-stack-decisions.md)                                 | 容器栈的取舍                     | 已采纳 |
-| [0008](0008-contract-layout-and-code-generation.md)                       | 契约的布局与代码生成             | 已采纳 |
-| [0009](0009-master-data-tables-and-migrations.md)                         | 主数据表的建模与迁移             | 已采纳 |
-| [0010](0010-data-packs-are-read-validated-and-imported.md)                | 数据包的读取、校验与导入         | 已采纳 |
-| [0011](0011-runtime-decision-and-evaluation-tables.md)                    | 运行态、决策与评估表的建模与迁移 | 已采纳 |
-| [0012](0012-reference-results-are-stored-as-runs.md)                      | 基线结果入库为参考运行           | 已采纳 |
+| 编号                                                                      | 标题                              | 状态   |
+| ------------------------------------------------------------------------- | --------------------------------- | ------ |
+| [0001](0001-typescript-pinned-to-the-6.0-line.md)                         | TypeScript 全仓统一到 6.0 线      | 已采纳 |
+| [0002](0002-python-workspace-layout-and-dependency-policy.md)             | Python workspace 布局与依赖策略   | 已采纳 |
+| [0003](0003-node-lts-activated-through-fnm.md)                            | Node LTS 的版本管理用 fnm         | 已采纳 |
+| [0004](0004-local-working-directories-stay-out-of-shared-ignore-files.md) | 本机私有目录不写入公开的忽略规则  | 已采纳 |
+| [0005](0005-license-the-project-under-apache-2.0.md)                      | 许可证采用 Apache-2.0             | 已采纳 |
+| [0006](0006-port-reference-code-as-planned.md)                            | 参考项目的代码按方案移植          | 已采纳 |
+| [0007](0007-container-stack-decisions.md)                                 | 容器栈的取舍                      | 已采纳 |
+| [0008](0008-contract-layout-and-code-generation.md)                       | 契约的布局与代码生成              | 已采纳 |
+| [0009](0009-master-data-tables-and-migrations.md)                         | 主数据表的建模与迁移              | 已采纳 |
+| [0010](0010-data-packs-are-read-validated-and-imported.md)                | 数据包的读取、校验与导入          | 已采纳 |
+| [0011](0011-runtime-decision-and-evaluation-tables.md)                    | 运行态、决策与评估表的建模与迁移  | 已采纳 |
+| [0012](0012-reference-results-are-stored-as-runs.md)                      | 基线结果入库为参考运行            | 已采纳 |
+| [0013](0013-api-assembly-errors-session-and-csrf.md)                      | API 的装配、统一错误、会话与 CSRF | 已采纳 |
 
 约定：
 

@@ -39,12 +39,19 @@ services:
         PYPI_INDEX_URL: ${PORTEV_PYPI_INDEX_URL:-https://pypi.org/simple}
     environment:
       PORTEV_DATABASE_URL: postgresql+psycopg://${PORTEV_DB_USER:-portev}:${PORTEV_DB_PASSWORD:-portev}@db:5432/${PORTEV_DB_NAME:-portev}
+      # A variable left empty keeps the default of its setting.
+      PORTEV_ALLOWED_HOSTS: ${PORTEV_ALLOWED_HOSTS:-}
+      PORTEV_PROXY_KEY: ${PORTEV_PROXY_KEY:-}
+      PORTEV_ADMIN_CODE: ${PORTEV_ADMIN_CODE:-}
+      PORTEV_SECURE_COOKIES: ${PORTEV_SECURE_COOKIES:-}
     depends_on:
       db:
         condition: service_healthy
     # Not published: the API is reached through nginx. During development it runs on
     # the host with `uv run uvicorn ... --reload` and the Vite dev server proxies to it.
     healthcheck:
+      # The liveness path is answered under any host name and without the proxy key,
+      # so the check works also when only other machines are allowed to reach the API.
       test:
         [
           "CMD",
@@ -66,8 +73,11 @@ services:
         NPM_REGISTRY: ${PORTEV_NPM_REGISTRY:-https://registry.npmjs.org/}
     environment:
       API_UPSTREAM: api:8000
+      # What nginx proves itself with to the API; nothing when the API asks for no proof.
+      # Named API_*: the image substitutes only such variables in its templates.
+      API_PROXY_KEY: ${PORTEV_PROXY_KEY:-}
     ports:
-      - "127.0.0.1:${PORTEV_HTTP_PORT:-8080}:80"
+      - "${PORTEV_HTTP_BIND:-127.0.0.1}:${PORTEV_HTTP_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy

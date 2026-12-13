@@ -35,6 +35,9 @@ ROOT_MODELS: dict[str, type[BaseModel]] = {
     "kpi-task-result.v1.json": contracts.KpiTaskResult,
     "charging-problem.v1.json": contracts.ChargingProblem,
     "charging-plan.v1.json": contracts.ChargingPlan,
+    "error.v1.json": contracts.ErrorResponse,
+    "session.v1.json": contracts.Session,
+    "session-request.v1.json": contracts.SessionRequest,
 }
 
 

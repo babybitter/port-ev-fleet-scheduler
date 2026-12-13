@@ -14,6 +14,9 @@ export interface paths {
         /**
          * Liveness: the process is up
          * @description Answer as long as the process can serve requests. It never touches the database.
+         *
+         *     Answered under any host name and without a proxy's proof: a health check
+         *     cannot always name an allowed host (``security.py``).
          */
         get: operations["health_api_health_get"];
         put?: never;
@@ -44,10 +47,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a session
+         * @description Opens a session and sets its cookie. The returned CSRF token is to be sent in the `X-CSRF-Token` header with every request that changes something. With the scenario administrator code the session may change what a scenario holds; without it, or with an empty body, the session is an operator's.
+         */
+        post: operations["open_session_api_v1_session_post"];
+        /**
+         * End the session
+         * @description Ends the session of the request. The CSRF token is asked for, like for every change.
+         */
+        delete: operations["end_session_api_v1_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ErrorBody */
+        ErrorBody: {
+            /**
+             * Code
+             * @description What kind of error this is. `bad_request`: the request cannot be understood. `invalid_credentials`: what was given to open a session is wrong. `session_required`: a request that changes something came without a session. `forbidden`: the session has no right to do this. `csrf_rejected`: the CSRF token is missing or wrong. `cross_origin_rejected`: the request that changes something came from another origin. `host_not_allowed`: the API is not reached under an allowed host name. `proxy_required`: the API is only reached through its authenticated proxy. `not_found`: there is no such route or resource. `method_not_allowed`: the route exists but not for this method. `conflict`: the request contradicts the state of the server, for example a revision that was left behind. `body_too_large`: the body is over the limit. `validation_error`: the request does not fit what the route asks for. `rate_limited`: a limit on how often or how many was reached. `internal_error`: the server failed.
+             * @enum {string}
+             */
+            code: "bad_request" | "invalid_credentials" | "session_required" | "forbidden" | "csrf_rejected" | "cross_origin_rejected" | "host_not_allowed" | "proxy_required" | "not_found" | "method_not_allowed" | "conflict" | "body_too_large" | "validation_error" | "rate_limited" | "internal_error";
+            /**
+             * Message
+             * @description What went wrong, in words.
+             */
+            message: string;
+            /**
+             * Details
+             * @description What is wrong with which field. Present only for a validation error.
+             */
+            details?: components["schemas"]["ErrorDetail"][] | null;
+            /**
+             * Request Id
+             * @description Identifies the request in the log of the server. Quote it when reporting the error.
+             */
+            request_id: string;
+        };
+        /** ErrorDetail */
+        ErrorDetail: {
+            /**
+             * Field
+             * @description Where the wrong value is, as a path from the request: the name of a field of the body, of a query parameter or of a path parameter, with a dot between the levels.
+             */
+            field: string;
+            /**
+             * Message
+             * @description What is wrong with the value.
+             */
+            message: string;
+        };
+        /**
+         * ErrorResponse
+         * @description The body of every error the API answers with, whatever the status code. `code` is stable and is what a client acts on; `message` is for a person and is safe to show.
+         */
+        ErrorResponse: {
+            error: components["schemas"]["ErrorBody"];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -68,6 +139,39 @@ export interface components {
             checks: {
                 [key: string]: "ok" | "failed";
             };
+        };
+        /**
+         * Session
+         * @description What opening a session with the API returns. The session itself is an HTTP-only cookie that the browser keeps and sends. Every request that changes something must carry `csrf_token` in the `X-CSRF-Token` header.
+         */
+        Session: {
+            /**
+             * Role
+             * @description What the session may do. An `operator` runs and watches; a `scenario_admin` may also change what a scenario holds.
+             * @enum {string}
+             */
+            role: "operator" | "scenario_admin";
+            /**
+             * Csrf Token
+             * @description The token that proves a request comes from this page and not from another site.
+             */
+            csrf_token: string;
+            /**
+             * Expires In S
+             * @description Seconds until the session ends.
+             */
+            expires_in_s: number;
+        };
+        /**
+         * SessionRequest
+         * @description What opening a session is asked for. Without the administrator code the session is an operator's.
+         */
+        SessionRequest: {
+            /**
+             * Admin Code
+             * @description The scenario administrator code, when the session is to be a scenario administrator's.
+             */
+            admin_code?: string | null;
         };
     };
     responses: never;
@@ -123,6 +227,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    open_session_api_v1_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    end_session_api_v1_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

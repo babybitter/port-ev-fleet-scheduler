@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "session_required",
+    "message": "A request that changes something needs a session. Open one with POST /api/v1/session.",
+    "request_id": "c41d80a7b3f94e62"
+  }
+}

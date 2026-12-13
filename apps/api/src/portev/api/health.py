@@ -11,6 +11,8 @@ health_router = APIRouter(tags=["health"])
 
 ReadinessCheck = Callable[[], None]
 CheckState = Literal["ok", "failed"]
+LIVENESS_PATH = "/api/health"
+READINESS_PATH = "/api/ready"
 
 
 class HealthResponse(BaseModel):
@@ -23,15 +25,19 @@ class ReadinessResponse(BaseModel):
 
 
 @health_router.get(
-    "/api/health", response_model=HealthResponse, summary="Liveness: the process is up"
+    LIVENESS_PATH, response_model=HealthResponse, summary="Liveness: the process is up"
 )
 def health() -> HealthResponse:
-    """Answer as long as the process can serve requests. It never touches the database."""
+    """Answer as long as the process can serve requests. It never touches the database.
+
+    Answered under any host name and without a proxy's proof: a health check
+    cannot always name an allowed host (``security.py``).
+    """
     return HealthResponse()
 
 
 @health_router.get(
-    "/api/ready",
+    READINESS_PATH,
     response_model=ReadinessResponse,
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadinessResponse}},
     summary="Readiness: every dependency answers",

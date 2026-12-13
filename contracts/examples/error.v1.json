@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": "validation_error",
+    "message": "The request does not fit what the route asks for.",
+    "details": [
+      {
+        "field": "expected_revision",
+        "message": "Input should be a valid integer, unable to parse string as an integer"
+      }
+    ],
+    "request_id": "7f3a9c2e1b4d4a0f"
+  }
+}
