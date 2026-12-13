@@ -100,10 +100,10 @@ uv run pytest
 ```
 
 ```
-====================== 546 passed, 431 skipped in 20.27s ======================
+====================== 547 passed, 432 skipped in 19.98s ======================
 ```
 
-其中 55 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。238 项是领域内核的测试：余量、能耗与时间窗的规则，以及把能量模型和时间模型与固定基线的 1,200 行逐行核对，它们不需要 PostgreSQL。35 项是不变量测试：由 Hypothesis 自己挑数字，检查领域内核守不守得住它的承诺——电量与 SOC 的换算、充电时长、余量、时间窗、执行估算——以及由合规的数构成的实体都被接受、一个数越界就按规则名拒绝；其中 17 项把数据集的一行改一个数后同时交给领域内核和数据库，两边要么都接受，要么都拒绝，规则名与约束名一一对应。跳过的 431 项里，370 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；45 项是命令通道的测试；15 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。前三类都需要 PostgreSQL。第 3 步启动容器栈之后，这条命令的结果是 `961 passed, 16 skipped`。
+其中 55 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。238 项是领域内核的测试：余量、能耗与时间窗的规则，以及把能量模型和时间模型与固定基线的 1,200 行逐行核对，它们不需要 PostgreSQL。35 项是不变量测试：由 Hypothesis 自己挑数字，检查领域内核守不守得住它的承诺——电量与 SOC 的换算、充电时长、余量、时间窗、执行估算——以及由合规的数构成的实体都被接受、一个数越界就按规则名拒绝；其中 17 项把数据集的一行改一个数后同时交给领域内核和数据库，两边要么都接受，要么都拒绝，规则名与约束名一一对应。跳过的 432 项里，370 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；45 项是命令通道的测试；16 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。前三类都需要 PostgreSQL。第 3 步启动容器栈之后，这条命令的结果是 `962 passed, 17 skipped`。
 
 要连数据库一起、一次跑完，只需要一条命令：
 
@@ -114,7 +114,7 @@ pnpm test:all
 ```
 [test] stack at http://127.0.0.1:8080
 [test] python: every test, with the coverage floor
-================= 976 passed, 1 skipped in 101.84s (0:01:41) ==================
+================== 978 passed, 1 skipped in 97.60s (0:01:37) ==================
 Required test coverage of 95.0% reached. Total coverage: 96.97%
 [test] frontend: the unit tests, with the coverage floor
       Tests  31 passed (31)
@@ -325,8 +325,8 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 431 项显示 skipped**
-跳过的是 370 项数据库测试、45 项命令通道测试和 15 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。要一次跑完、不留跳过的，用 `pnpm test:all`。
+**`uv run pytest` 里有 432 项显示 skipped**
+跳过的是 370 项数据库测试、45 项命令通道测试和 16 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。要一次跑完、不留跳过的，用 `pnpm test:all`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

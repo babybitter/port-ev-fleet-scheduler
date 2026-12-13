@@ -61,4 +61,22 @@
 - **端到端**：`pnpm test:e2e` 用锁定版本的浏览器（Chrome for Testing 160.0.8195.19）是 `11 passed (9.0s)`。浏览器没有装好的时候，一条命令在构建镜像之前就停下，并给出下载的命令。
 - **NaN**：16 个数字列各试一遍。数据库放行的是 10 个：任务的 `deadline_min` 与 5 个度量列、车辆的电池容量与空载单耗、充电位的功率与 `available_to_min`；拦住的是任务的 `release_min`、车辆的 4 个 SOC 列、充电位的 `available_from_min`。内核 16 个都拒绝，规则名与同一个列上负数被拒绝时相同。
 - **静态检查**：`uv run ruff format --check .`、`uv run ruff check .`、`uv run pyright`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm build` 无错误。
-- 持续集成的 `all` 作业没有在 GitHub 上运行过：这些提交还没有推送。
+- 写下这些证据的时候，这些提交还没有推送，持续集成的 `all` 作业没有在 GitHub 上运行过。推送之后的结果见下面的补充。
+
+## 补充：持续集成在推送后找出的问题（2026-12-13）
+
+推送之后两条流水线各运行了两次，第二次暴露出两处问题，都在本机之外。
+
+- **第一次运行**（提交 `6d40f02`）：`python` 的四个作业都在解析 action 时停下——`astral-sh/setup-uv` 从第 8 版起不再提供随大版本移动的标签，`@v10` 不存在；`web` 作业在 `pnpm/action-setup@v6` 的自安装一步以退出码 1 结束。提交 `6af476e` 把 action 固定到一个发布版本（v10.4.2），并像前端镜像那样用 npm 安装 `package.json` 指定版本的 pnpm。
+- **第二次运行**（提交 `6af476e`）：`web` 通过；`python` 的 `static`、`contracts` 通过，`test` 与 `all` 在 pytest 里失败。作业的日志要登录才能读，所以在本机复现：起一个与 API 镜像同基底的 `python:3.12-slim-bookworm` 容器，放进提交的树和 uv 0.11.7，连容器栈的 PostgreSQL 跑全量。两项失败，其中一项是那个镜像缺 `libatomic1`（pyright 自带的 node 要用），装上就通过，与项目无关；另一项是代码的缺陷，见下面第 1 条。
+
+两处修正：
+
+1. **管理员口令读不了的时候。** `AdminCode` 比对口令之前先读保存口令的文件。原来只把“文件不存在”和“内容无法解码”当作没有保存过口令，其他读取错误没有处理，客户端得到的是“服务器失败”的笼统答复，而不是指出文件的那一句。状态目录被一个文件占着时，Windows 把读取报成“文件不存在”，Linux 报的是另一种错误，所以在开发机上一直通过，到 Linux 上才失败。现在读取失败一律当作没有保存过口令，随后保存新口令时再失败一次，由保存那一步说出位置。测试多了一种情形：保存口令的位置是一个目录，两个系统对它的报告相同。
+2. **冒烟测试与本机的代理。** 冒烟测试的 HTTP 客户端沿用客户端库的默认行为，读取机器上设置的代理。Windows 的系统代理开着时，两项故意带着别的主机名的请求被交给代理，代理答 502，请求根本没到容器栈；系统代理关着时一切正常，所以之前没有发现。这一处不是持续集成报出来的（它的机器没有代理），是开着代理跑一条命令时遇到的，一并修正：冒烟测试的客户端直连容器栈，并多一项测试——在本机设一个什么都答 502 的代理，证明它不在测试与容器栈之间。
+
+**验收证据**
+
+- Linux 容器里跑全量：修正前 `2 failed, 960 passed, 15 skipped`；修正后（装了 `libatomic1`）`963 passed, 15 skipped`。那时还没有第 2 处修正新增的那项冒烟测试。
+- 开发机，系统代理开着：没有 PostgreSQL 时 `547 passed, 432 skipped`；容器栈运行而没有设置 `PORTEV_STACK_URL` 时 `962 passed, 17 skipped`；一条命令 `978 passed, 1 skipped`，分支覆盖 96.97%，前端单元测试 `31 passed`，端到端 `11 passed`，退出码 0。第 2 处修正之前、代理开着的同一条命令是 `2 failed, 975 passed`，失败的正是那两项冒烟测试。
+- 新增的两项测试在修正前都失败：`test_a_code_that_cannot_be_kept_says_where_it_failed[the kept file is a directory]` 在 Windows 上是未处理的 `PermissionError`；把 `trust_env=False` 去掉后，`test_a_proxy_set_for_the_machine_stands_nowhere_between_the_tests_and_the_stack` 是 `assert 502 == 200`。

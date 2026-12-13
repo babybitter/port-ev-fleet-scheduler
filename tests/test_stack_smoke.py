@@ -11,6 +11,9 @@ refuses is refused behind the proxy too.
 import json
 import os
 import re
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
@@ -31,8 +34,19 @@ PAGE_TITLE = "<title>港区电动集卡任务派发与协同充电调度</title>
 SESSION = "/api/v1/session"
 
 
+def to_the_stack() -> Client:
+    """A client that speaks to the stack itself.
+
+    A proxy set for the machine is left out of it. Some requests below carry
+    another host name on purpose, to see what the API refuses behind nginx, and
+    a proxy answers for a name it does not know in its own way: the request
+    never reaches the stack.
+    """
+    return Client(base_url=STACK_URL, timeout=10.0, trust_env=False)
+
+
 def get(path: str, **options: Any) -> Response:
-    with Client(base_url=STACK_URL, timeout=10.0) as client:
+    with to_the_stack() as client:
         return client.get(path, **options)
 
 
@@ -120,7 +134,7 @@ def test_the_openapi_document_is_served_under_the_prefix() -> None:
 
 def test_a_session_opens_from_the_origin_of_the_page_and_changes_need_its_token() -> None:
     # The port is the one of nginx: the API sees it only because the proxy keeps it.
-    with Client(base_url=STACK_URL, timeout=10.0) as page:
+    with to_the_stack() as page:
         opened = page.post(SESSION, json={}, headers={"origin": STACK_URL})
         assert opened.status_code == 200
         session = Session.model_validate(opened.json())
@@ -150,7 +164,7 @@ def test_a_command_reaches_the_api_through_its_session_and_token() -> None:
     # The whole way of a change with a body: the cookie of a session, its token,
     # the JSON body, and the database behind the route.
     command = {"command_id": "CMD-SMOKE", "expected_revision": 0, "action": "run.pause"}
-    with Client(base_url=STACK_URL, timeout=10.0) as page:
+    with to_the_stack() as page:
         opened = page.post(SESSION, json={}, headers={"origin": STACK_URL})
         sent = page.post(
             "/api/v1/runs/RUN-NONE/commands",
@@ -173,6 +187,38 @@ def test_the_api_is_not_answered_under_another_name_even_behind_the_proxy() -> N
 
 def test_the_liveness_path_is_answered_under_any_name_behind_the_proxy() -> None:
     # So that the health check of a container works, whatever names are allowed.
+    response = get("/api/health", headers={"host": "evil.example"})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+class _ProxyOfTheMachine(BaseHTTPRequestHandler):
+    """Answers every request the way a proxy answers for a name it cannot reach."""
+
+    def do_GET(self) -> None:
+        self.send_response(502)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+@pytest.fixture
+def a_proxy_of_the_machine(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Set a proxy for the machine, as the environment names one."""
+    proxy = ThreadingHTTPServer(("127.0.0.1", 0), _ProxyOfTheMachine)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{proxy.server_address[1]}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        yield
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+
+
+@pytest.mark.usefixtures("a_proxy_of_the_machine")
+def test_a_proxy_set_for_the_machine_stands_nowhere_between_the_tests_and_the_stack() -> None:
     response = get("/api/health", headers={"host": "evil.example"})
 
     assert response.status_code == 200
