@@ -34,10 +34,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pyright
       # The domain kernel and the simulation kernel promise no I/O, no dependency
-      # and nothing of the system outside themselves, and the policies are asked
-      # inside the kernel. Their own tests hold them to that, check the fixed
-      # baseline against the reference results of the data set, and need no database.
-      - run: uv run pytest libs/domain/tests libs/sim/tests libs/dispatch/tests
+      # and nothing of the system outside themselves. The policies are asked
+      # inside the kernel and the evaluation reads what it says, and both are
+      # held to the same. Their own tests hold them to that, check the fixed
+      # baseline and its KPI against the reference results of the data set, and
+      # need no database.
+      - run: uv run pytest libs/domain/tests libs/sim/tests libs/dispatch/tests libs/eval/tests
 
   contracts:
     name: generated code matches the contracts

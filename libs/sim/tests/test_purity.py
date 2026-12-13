@@ -1,6 +1,6 @@
-"""The simulation kernel and the policies are held to what they promise: no I/O,
-nothing of the machine, and nothing of the system outside themselves and the
-domain kernel.
+"""The simulation kernel, the policies and the evaluation are held to what they
+promise: no I/O, nothing of the machine, and nothing of the system outside
+themselves, the kernel and the domain kernel.
 
 It is what lets the same kernel run a shift for the browser, for an evaluation
 of thirty scenarios and for a policy in training, and be saved as JSON and
@@ -25,11 +25,20 @@ from tests.support.purity import (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGES = {"sim": ROOT / "libs" / "sim", "dispatch": ROOT / "libs" / "dispatch"}
+PACKAGES = {
+    "sim": ROOT / "libs" / "sim",
+    "dispatch": ROOT / "libs" / "dispatch",
+    "eval": ROOT / "libs" / "eval",
+}
 """The parts that must stay pure, by the name of the package under ``libs/``."""
-DEPENDENCIES = {"sim": ["portev-domain"], "dispatch": ["portev-domain", "portev-sim"]}
-"""What each declares: the kernel nothing but the domain kernel, a policy that and the kernel."""
-MODULES_AT_LEAST = {"sim": 10, "dispatch": 3}
+DEPENDENCIES = {
+    "sim": ["portev-domain"],
+    "dispatch": ["portev-domain", "portev-sim"],
+    "eval": ["portev-domain", "portev-sim"],
+}
+"""What each declares: the kernel nothing but the domain kernel; a policy and the evaluation
+that and the kernel."""
+MODULES_AT_LEAST = {"sim": 10, "dispatch": 3, "eval": 3}
 
 # What the kernel may take from the standard library: what computes, and
 # nothing that reaches a file, a socket, the clock, the environment or another
@@ -72,8 +81,8 @@ REACHING_OUT = frozenset(
     }
 )
 # The parts of this system they may know: the domain kernel, the simulation kernel,
-# and a policy its own package.
-WITHIN = ("portev.domain", "portev.sim", "portev.dispatch")
+# and a policy or the evaluation its own package.
+WITHIN = ("portev.domain", "portev.sim", "portev.dispatch", "portev.eval")
 
 
 def modules(pure: str) -> list[Path]:

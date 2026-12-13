@@ -885,10 +885,14 @@ version = "0.1.0"
 source = { editable = "libs/eval" }
 dependencies = [
     { name = "portev-domain" },
+    { name = "portev-sim" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "portev-domain", editable = "libs/domain" }]
+requires-dist = [
+    { name = "portev-domain", editable = "libs/domain" },
+    { name = "portev-sim", editable = "libs/sim" },
+]
 
 [[package]]
 name = "portev-persistence"

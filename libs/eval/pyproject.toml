@@ -4,7 +4,7 @@ version = "0.1.0"
 license = "Apache-2.0"
 description = "KPI computation from events, charging sessions and task results, with paired comparison reporting."
 requires-python = ">=3.12,<3.13"
-dependencies = ["portev-domain"]
+dependencies = ["portev-domain", "portev-sim"]
 
 [build-system]
 requires = ["hatchling"]
