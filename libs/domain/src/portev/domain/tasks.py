@@ -10,7 +10,6 @@ from enum import StrEnum
 
 from portev.domain._values import require_measure, require_text
 from portev.domain.errors import InvariantBroken
-from portev.domain.network import Leg
 from portev.domain.units import (
     Kilometres,
     KilowattHours,
@@ -81,11 +80,6 @@ class Task:
     def name(self) -> str:
         """How the task is named in what the kernel says of it."""
         return f"task {self.task_id}"
-
-    @property
-    def loaded(self) -> Leg:
-        """The way from the origin to the destination, driven loaded."""
-        return Leg(self.loaded_distance_km, self.loaded_travel_min)
 
     @property
     def energy_kwh(self) -> KilowattHours:

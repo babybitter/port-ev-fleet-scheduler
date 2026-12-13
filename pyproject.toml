@@ -122,3 +122,23 @@ pythonpath = ["."]
 addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
 xfail_strict = true
 filterwarnings = ["error"]
+
+# The gate is run by `bash infra/scripts/test.sh` and by CI, with `pytest --cov`.
+# It is not in addopts: a run without PostgreSQL skips its tests on purpose, and
+# a run of one module is not meant to cover the workspace.
+[tool.coverage.run]
+# Every package of the workspace, by where its code is, and not the tests. Named
+# by directory and not by package: a module that no test has imported yet is
+# then reported with nothing covered instead of being left out.
+source = ["apps", "libs"]
+omit = ["*/tests/*"]
+# A branch that only one side of was taken is not covered.
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = true
+# The packages sit under apps/<name>/src and libs/<name>/src, in directories
+# that are no packages themselves; without this they are not looked into.
+include_namespace_packages = true

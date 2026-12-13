@@ -135,7 +135,13 @@ class VehicleState:
         return self.soc_pct <= self.vehicle.charge_threshold_pct
 
     def energy_to_reach(self, soc_pct: Percent) -> KilowattHours:
-        """Energy to charge to get to `soc_pct`; nothing when the vehicle is there already."""
+        """Energy to charge to get to `soc_pct`; nothing when the vehicle is there already.
+
+        It is how long a charger has to run, not what to add to the energy the
+        battery holds: the two together can come to a rounding error more than
+        the level, which at a full battery is more than the battery holds. To
+        charge up to a level, `charged_to` is given the energy of that level.
+        """
         if not 0.0 <= soc_pct <= 100.0:
             raise InvariantBroken(
                 self.name, "soc_range", f"the SOC asked for is {soc_pct}; it is between 0 and 100"
@@ -143,13 +149,20 @@ class VehicleState:
         return KilowattHours(max(0.0, self.vehicle.soc_kwh_at(soc_pct) - self.soc_kwh))
 
     def charged_to(self, soc_kwh: KilowattHours, *, free_at_min: Minutes) -> VehicleState:
-        """The vehicle after charging up to `soc_kwh`, free again from `free_at_min`."""
+        """The vehicle after charging up to `soc_kwh`, free again from `free_at_min`.
+
+        A level the battery holds already leaves it as it is, beyond when it is
+        free: charging takes nothing out. A level above what it can hold is
+        refused, as no vehicle is ever above a full battery.
+        """
         if free_at_min < self.available_from_min:
             raise InvariantBroken(
                 self.name,
                 "time_goes_forward",
                 f"it is free from {self.available_from_min} and cannot be free from {free_at_min}",
             )
+        if soc_kwh <= self.soc_kwh:
+            return VehicleState(self.vehicle, self.node_id, self.soc_pct, free_at_min)
         return VehicleState(
             self.vehicle, self.node_id, self.vehicle.soc_pct_at(soc_kwh), free_at_min
         )

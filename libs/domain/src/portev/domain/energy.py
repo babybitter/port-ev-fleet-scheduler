@@ -31,7 +31,14 @@ def leg_energy_kwh(distance_km: Kilometres, kwh_per_km: KilowattHoursPerKilometr
 
 
 def soc_to_kwh(soc_pct: Percent, capacity_kwh: KilowattHours) -> KilowattHours:
-    """Energy in a battery of `capacity_kwh` that is at `soc_pct`."""
+    """Energy in a battery of `capacity_kwh` that is at `soc_pct`.
+
+    A full battery is exactly its capacity. Worked out like every other level,
+    it comes back that and a rounding error more for many capacities, and that
+    again as a level is above 100: no state a vehicle can be in.
+    """
+    if soc_pct == WHOLE_PERCENT:
+        return capacity_kwh
     return KilowattHours(capacity_kwh * soc_pct / WHOLE_PERCENT)
 
 

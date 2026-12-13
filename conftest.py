@@ -1,14 +1,22 @@
-"""Fixtures shared by the whole test suite.
+"""The base every test in the workspace stands on: ``apps/``, ``libs/`` and ``tests/`` alike.
 
-Database tests run against a real PostgreSQL. Every test session gets a database
-of its own: it is created empty, migrated by the tests that need it, and dropped
-at the end, so nothing a test writes can leak into another run or into the
-development database.
+Three things are set up here.
+
+Database tests run against a real PostgreSQL. Every test session gets
+databases of its own: each is created empty, migrated by the tests that need
+it, and dropped at the end, so nothing a test writes can leak into another run
+or into the development database.
 
 The server comes from PORTEV_TEST_DATABASE_URL. When the variable is not set,
 the database of the local container stack is used if it is running; otherwise
 the database tests are skipped and the skip message says how to enable them. An
 address that was given explicitly has to work: then the suite fails instead.
+
+Hypothesis, which tries the invariants on numbers of its own choosing, gets one
+profile for the whole workspace.
+
+Last, the scenario data set under docs/ is read once, as it lies, and given to
+the domain kernel as entities.
 """
 
 import os
@@ -16,18 +24,30 @@ import uuid
 from collections.abc import Callable, Iterator
 
 import pytest
+from hypothesis import settings
 from sqlalchemy import URL, NullPool, create_engine, text
 from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
+from portev.domain import InvariantBroken, Scenario
 from portev.persistence import migrate
 from portev.persistence.config import DEFAULT_DATABASE_URL
+from tests.support.scenarios import SCENARIO_IDS, build_scenario, read_tables
 
 TEST_DATABASE_URL_ENV = "PORTEV_TEST_DATABASE_URL"
 SKIP_REASON = (
     "PostgreSQL is not reachable. Set PORTEV_TEST_DATABASE_URL, or start the local"
     " stack with `bash infra/scripts/up.sh`."
 )
+
+# No deadline: a slow example, on a loaded machine or under coverage, would fail
+# a test for a reason that has nothing to do with the invariant.
+#
+# Every run loads the `portev` profile. `thorough` looks twenty times harder, for
+# before a release; it is named in PORTEV_HYPOTHESIS_PROFILE.
+settings.register_profile("portev", max_examples=100, deadline=None)
+settings.register_profile("thorough", max_examples=2000, deadline=None)
+settings.load_profile(os.environ.get("PORTEV_HYPOTHESIS_PROFILE", "portev"))
 
 
 def server_url() -> URL:
@@ -99,3 +119,43 @@ def db(schema: Engine) -> Iterator[Connection]:
             yield connection
         finally:
             transaction.rollback()
+
+
+# --- the scenario data set ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def tables() -> dict[str, list[dict[str, str]]]:
+    """Every row of the files the kernel has an entity for, and of the reference results."""
+    return read_tables()
+
+
+@pytest.fixture(scope="session")
+def scenario_of(tables: dict[str, list[dict[str, str]]]) -> Callable[[str], Scenario]:
+    """Build a scenario of the data set as the kernel sees it; each one is built once."""
+    built: dict[str, Scenario] = {}
+
+    def make(scenario_id: str) -> Scenario:
+        if scenario_id not in built:
+            built[scenario_id] = build_scenario(scenario_id, tables)
+        return built[scenario_id]
+
+    return make
+
+
+@pytest.fixture(scope="session")
+def scenario_ids() -> list[str]:
+    return list(SCENARIO_IDS)
+
+
+@pytest.fixture
+def refuses() -> Callable[[Callable[[], object], str], None]:
+    """`refuses(make, rule)`: `make` breaks `rule`, and the kernel says so by its name."""
+
+    def check(make: Callable[[], object], rule: str) -> None:
+        with pytest.raises(InvariantBroken) as caught:
+            make()
+        assert caught.value.rule == rule
+        assert caught.value.entity in str(caught.value)
+
+    return check

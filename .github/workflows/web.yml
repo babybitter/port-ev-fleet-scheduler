@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   web:
-    name: format, lint, typecheck, unit tests and build
+    name: format, lint, typecheck, unit tests with coverage, and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,5 +29,5 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test:coverage
       - run: pnpm build

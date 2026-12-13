@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prepare a fresh checkout: pinned Node, Python and frontend dependencies, git hooks.
+# Prepare a fresh checkout: pinned Node, Python and frontend dependencies, the
+# browser of the end-to-end tests, git hooks.
 #
 # Prerequisites
 #   uv      https://docs.astral.sh/uv/   (downloads Python 3.12 by itself)
@@ -71,6 +72,11 @@ log "python $(uv run --frozen python -c 'import platform, sys; print(platform.py
 pnpm install --frozen-lockfile
 log "frontend dependencies installed"
 
+# The browser the end-to-end tests run in, the one build of it Playwright names.
+# Already there, this costs a moment.
+pnpm --dir web exec playwright install chromium
+log "browser for the end-to-end tests installed"
+
 uv run --frozen pre-commit install
 log "git hooks installed"
 
@@ -80,4 +86,5 @@ cat <<'NEXT'
   uv run ruff check .        lint      |  uv run ruff format .   format
   uv run pyright             types
   pnpm lint                  web       |  pnpm typecheck | pnpm test | pnpm build
+  pnpm test:all              every test, against the container stack
 NEXT

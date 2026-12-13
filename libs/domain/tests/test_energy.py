@@ -80,6 +80,25 @@ def test_soc_and_energy_are_the_same_thing_told_two_ways(v01: Vehicle, soc_pct: 
     assert v01.soc_pct_at(v01.soc_kwh_at(Percent(soc_pct))) == pytest.approx(soc_pct)
 
 
+def test_a_battery_is_full_at_exactly_its_capacity_whatever_its_capacity(v01: Vehicle) -> None:
+    # Found by the invariants under numbers of their own choosing. 137.41 happens
+    # to survive being multiplied by 100 and divided again; 50.013 comes back a
+    # rounding error above itself, which as a level is above 100.
+    full = replace(
+        v01, battery_capacity_kwh=KilowattHours(50.013), charge_target_pct=Percent(100.0)
+    )
+    part_full = replace(full.initial_state(), soc_pct=Percent(34.0))
+
+    assert full.soc_kwh_at(Percent(100.0)) == 50.013
+    assert full.target_kwh == 50.013
+    # So a vehicle is charged up to full, as up to any other level. Not by adding
+    # what it takes to what it holds: at a full battery that can come to a
+    # rounding error more than the battery holds.
+    assert part_full.energy_to_reach(Percent(100.0)) > 0.0
+    charged = part_full.charged_to(full.target_kwh, free_at_min=part_full.available_from_min)
+    assert charged.soc_pct == 100.0
+
+
 def test_an_estimate_may_put_the_soc_outside_0_and_100() -> None:
     # It is an answer about what would be, not a state a vehicle is in.
     assert kwh_to_soc(KilowattHours(-5.0), KilowattHours(100.0)) == -5.0
@@ -157,13 +176,24 @@ def test_a_vehicle_is_not_made_free_again_earlier_than_it_was_free(
     )
 
 
-@pytest.mark.parametrize("soc_kwh", [-1.0, 137.42])
-def test_a_battery_is_not_charged_beyond_what_it_holds_nor_emptied_by_charging(
-    refuses: Refuses, a_state: VehicleState, soc_kwh: float
+def test_a_battery_is_not_charged_beyond_what_it_holds(
+    refuses: Refuses, a_state: VehicleState
 ) -> None:
     refuses(
-        lambda: a_state.charged_to(KilowattHours(soc_kwh), free_at_min=Minutes(10.0)), "soc_range"
+        lambda: a_state.charged_to(KilowattHours(137.42), free_at_min=Minutes(10.0)), "soc_range"
     )
+
+
+def test_a_level_the_battery_holds_already_leaves_the_vehicle_as_it_is(
+    a_state: VehicleState,
+) -> None:
+    # Charging takes nothing out. Asked for a level below its own, the battery
+    # stays where it is, to the last digit, and is free again from when it is told.
+    for level in (KilowattHours(0.0), a_state.soc_kwh):
+        after = a_state.charged_to(level, free_at_min=Minutes(10.0))
+
+        assert after.soc_pct == a_state.soc_pct
+        assert after.available_from_min == 10.0
 
 
 # --- charging is linear ---------------------------------------------------------------------

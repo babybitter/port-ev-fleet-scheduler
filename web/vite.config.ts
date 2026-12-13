@@ -26,5 +26,24 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
+    coverage: {
+      provider: "v8",
+      // What is written by hand. Not the tests and their stand-ins; not what is
+      // generated from the contracts, which holds types and no code to run; and
+      // not the file that mounts the application in index.html, which the tests
+      // of the application and the end-to-end tests reach in their own ways.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/test/**",
+        "src/shared/api/generated/**",
+        "src/shared/api/client.types.ts",
+        "src/main.tsx",
+      ],
+      reporter: ["text", "html"],
+      // The floor, a little under what the tests reach today. Code that comes
+      // without tests lowers the numbers; a floor that fails makes that a
+      // decision rather than an accident.
+      thresholds: { statements: 90, branches: 85, functions: 90, lines: 90 },
+    },
   },
 });

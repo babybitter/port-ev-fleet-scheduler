@@ -7,20 +7,23 @@ so that a constraint or a trigger added later without a case that breaks it
 fails the suite.
 
 Also here is what a test needs to be two at once: work run in a thread of its
-own, and the waiting until the other one waits for a lock.
+own, and the waiting until the other one waits for a lock. And a way to ask the
+database, constraint by constraint, which of its checks a row breaks.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from threading import Thread
 from time import monotonic, sleep
 from typing import Any
 
-from sqlalchemy import Connection, Engine, inspect, text
+from sqlalchemy import Connection, Engine, inspect, literal, literal_column, select, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateTable
+
+from portev.persistence.base import Base
 
 # The kinds of pg_constraint: primary key, foreign key, unique, check and
 # exclusion constraint. NOT NULL is left out. This PostgreSQL records it as a
@@ -92,6 +95,37 @@ def broken(error: IntegrityError) -> str | None:
     """
     diagnosis = getattr(error.orig, "diag", None)
     return getattr(diagnosis, "constraint_name", None)
+
+
+def checks_broken(connection: Connection, table: str, row: Mapping[str, Any]) -> set[str]:
+    """The names of the CHECK constraints of `table` that `row` breaks, each judged alone.
+
+    PostgreSQL names one constraint of a row that breaks several. This asks it
+    for every one, with the condition as it keeps it, so that a row is known to
+    break two rules and not only to have been refused by the first one named.
+    A condition is broken when PostgreSQL would say so: it holds false. One
+    that holds nothing, NULL, is not a broken check.
+    """
+    checks = connection.execute(
+        text(
+            "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint"
+            " WHERE conrelid = to_regclass(:table) AND contype = 'c'"
+        ),
+        {"table": table},
+    )
+    columns = Base.metadata.tables[table].c
+    offered = select(
+        *(literal(row[name], type_=columns[name].type).label(name) for name in row)
+    ).subquery()
+    judgements = connection.execute(
+        select(
+            *(
+                literal_column(f"({condition.removeprefix('CHECK (')[:-1]}) IS FALSE").label(name)
+                for name, condition in checks
+            )
+        ).select_from(offered)
+    ).one()
+    return {name for name, broken in judgements._mapping.items() if broken}
 
 
 def rows_in(connection: Connection, table: str) -> int:

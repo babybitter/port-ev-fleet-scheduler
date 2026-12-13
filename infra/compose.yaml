@@ -2,6 +2,7 @@
 #
 #   bash infra/scripts/up.sh       build if needed, start, wait until healthy
 #   bash infra/scripts/smoke.sh    check page, API and WebSocket through nginx
+#   bash infra/scripts/test.sh     every test of the project, against the stack
 #   bash infra/scripts/down.sh     stop and remove the containers
 #
 # Every setting can be overridden in a .env file next to this repository's root;

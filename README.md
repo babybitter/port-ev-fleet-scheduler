@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 31 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、领域内核、容器栈（数据库、API、nginx）和前端应用壳；仿真内核、调度算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、数据契约、数据库迁移与 31 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、领域内核、测试底座（一条命令跑完全部测试、不变量测试、浏览器端到端冒烟、覆盖率门槛）、容器栈（数据库、API、nginx）和前端应用壳；仿真内核、调度算法、业务 API 与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -22,6 +22,7 @@
 | 命令通道            | 向运行发送命令：命令号幂等、版本检查、发件箱投递、失败重试与三种终态。具体动作随仿真 Worker 交付，在此之前命令一律被拒绝并说明原因                    | 可用   |
 | 前端应用壳          | React 19：布局与菜单、路由与 404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端、会话状态、开发代理                                                 | 可用   |
 | 领域内核            | 实体、六种度量的单位类型、不变量，以及能量模型（任务与空驶能耗、SOC 折算、线性充电、出发与完成时刻）；纯 Python，持续集成强制它不做 I/O、不依赖任何包 | 可用   |
+| 自动化测试          | 一条命令跑完全部测试：临时数据库、Hypothesis 不变量测试（含领域内核与数据库约束的对照）、浏览器端到端冒烟，以及 Python 与前端的覆盖率门槛             | 可用   |
 | 业务页面            | 调度台、回放台、充电配置、评估实验室                                                                                                                  | 占位页 |
 | 联合调度            | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                                                                    | 未交付 |
 | 策略对比            | 固定基线、滚动启发式、PuLP 充电规划、CP-SAT、MAPPO                                                                                                    | 未交付 |
@@ -62,11 +63,12 @@ bash infra/scripts/bootstrap.sh
 [bootstrap] pnpm 11.13.0
 [bootstrap] python 3.12.13
 [bootstrap] frontend dependencies installed
+[bootstrap] browser for the end-to-end tests installed
 [bootstrap] git hooks installed
 [bootstrap] done. Common commands: ...
 ```
 
-第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch。
+第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch，以及端到端测试用的浏览器（Windows 上约 440 MiB）。
 
 ### 启动容器栈
 
@@ -89,7 +91,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入、领域内核和前端应用壳。
+当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入、领域内核、测试底座和前端应用壳。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -98,10 +100,30 @@ uv run pytest
 ```
 
 ```
-====================== 527 passed, 414 skipped in 17.34s ======================
+====================== 546 passed, 431 skipped in 20.27s ======================
 ```
 
-其中 55 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。237 项是领域内核的测试：余量、能耗与时间窗的规则，以及把能量模型和时间模型与固定基线的 1,200 行逐行核对，它们不需要 PostgreSQL。跳过的 414 项里，353 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；45 项是命令通道的测试；15 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。前三类都需要 PostgreSQL。第 3 步启动容器栈之后，这条命令的结果是 `925 passed, 16 skipped`；设置 `PORTEV_STACK_URL=http://127.0.0.1:8080` 后，冒烟测试也在这一条命令里运行，结果是 `940 passed, 1 skipped`。
+其中 55 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。238 项是领域内核的测试：余量、能耗与时间窗的规则，以及把能量模型和时间模型与固定基线的 1,200 行逐行核对，它们不需要 PostgreSQL。35 项是不变量测试：由 Hypothesis 自己挑数字，检查领域内核守不守得住它的承诺——电量与 SOC 的换算、充电时长、余量、时间窗、执行估算——以及由合规的数构成的实体都被接受、一个数越界就按规则名拒绝；其中 17 项把数据集的一行改一个数后同时交给领域内核和数据库，两边要么都接受，要么都拒绝，规则名与约束名一一对应。跳过的 431 项里，370 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，并把数据集的 8,640 行导入后逐字段核对；45 项是命令通道的测试；15 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。前三类都需要 PostgreSQL。第 3 步启动容器栈之后，这条命令的结果是 `961 passed, 16 skipped`。
+
+要连数据库一起、一次跑完，只需要一条命令：
+
+```bash
+pnpm test:all
+```
+
+```
+[test] stack at http://127.0.0.1:8080
+[test] python: every test, with the coverage floor
+================= 976 passed, 1 skipped in 101.84s (0:01:41) ==================
+Required test coverage of 95.0% reached. Total coverage: 96.97%
+[test] frontend: the unit tests, with the coverage floor
+      Tests  31 passed (31)
+[test] frontend: end to end, in a browser, against the stack
+  11 passed (7.9s)
+[test] every test passed
+```
+
+它先按当前代码构建镜像并启动容器栈，然后在栈上跑三样：Python 的全部测试（含冒烟测试和需要数据库的不变量测试，临时数据库建在容器栈的 PostgreSQL 上）、前端的单元测试、前端的端到端测试（在 Playwright 自带的 Chromium 里打开页面，经 nginx 访问 API）。前两样各带覆盖率门槛：Python 的分支覆盖不低于 95%，前端的语句、函数、行不低于 90%、分支不低于 85%，不到门槛就失败。任何一样失败就停。整条命令三分半钟左右，前端镜像需要重建时再多一分钟。前提是 Docker Desktop 在运行，并且端到端测试的浏览器已经下载，`bash infra/scripts/bootstrap.sh` 会做这件事。
 
 **2. 检查生成的代码与契约一致：**
 
@@ -188,7 +210,7 @@ pnpm dev
 uv run uvicorn portev.api.app:create_app --factory --reload
 ```
 
-API 在运行时右上角是“操作员会话”，页面里的改动就能发出去。API 没有启动时页面照常可看，右上角写“连不上 API：页面可以看，改动无法提交。”，并给出“重试”按钮。按 `Ctrl+C` 停止。前端自己的测试是 `pnpm test`。
+API 在运行时右上角是“操作员会话”，页面里的改动就能发出去。API 没有启动时页面照常可看，右上角写“连不上 API：页面可以看，改动无法提交。”，并给出“重试”按钮。按 `Ctrl+C` 停止。前端自己的单元测试是 `pnpm test`；在浏览器里打开页面、对着容器栈跑的端到端测试是 `pnpm test:e2e`。
 
 容器栈里的页面（<http://127.0.0.1:8080>）是同一套前端的生产构建，由它自己的 nginx 转给容器里的 API，不需要再启动什么。
 
@@ -196,16 +218,18 @@ API 在运行时右上角是“操作员会话”，页面里的改动就能发�
 
 ## 配置说明
 
-| 项                                      | 位置                               | 默认值                   | 说明                                                                            |
-| --------------------------------------- | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------- |
-| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000`  | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标                                        |
-| `PORTEV_DATABASE_URL`                   | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 数据库的 SQLAlchemy 地址，API 与迁移命令共用；容器栈里的 API 容器指向 `db` 主机 |
-| `PORTEV_TEST_DATABASE_URL`              | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 测试在这台服务器上新建临时库，用完删除；连不上时，设置了就失败，没设置就跳过    |
-| Node 版本                               | `.nvmrc`                           | `26.15.0`                | 首次安装时校验，见常见问题                                                      |
-| Python 版本                             | `.python-version`                  | `3.12`                   | uv 据此下载解释器                                                               |
-| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`                |                                                                                 |
-| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置            | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘                             |
-| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                        |
+| 项                                      | 位置                               | 默认值                   | 说明                                                                                             |
+| --------------------------------------- | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000`  | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标                                                         |
+| `PORTEV_DATABASE_URL`                   | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 数据库的 SQLAlchemy 地址，API 与迁移命令共用；容器栈里的 API 容器指向 `db` 主机                  |
+| `PORTEV_TEST_DATABASE_URL`              | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 测试在这台服务器上新建临时库，用完删除；连不上时，设置了就失败，没设置就跳过                     |
+| `PORTEV_STACK_URL`                      | 环境变量，可选                     | 未设置                   | 容器栈的地址；设置后，经 HTTP 访问容器栈的测试（冒烟与端到端）才会运行，`pnpm test:all` 自动设置 |
+| `PORTEV_HYPOTHESIS_PROFILE`             | 环境变量，可选                     | `portev`                 | 不变量测试的搜索密度：`portev` 每项 100 个例子，`thorough` 每项 2,000 个                         |
+| Node 版本                               | `.nvmrc`                           | `26.15.0`                | 首次安装时校验，见常见问题                                                                       |
+| Python 版本                             | `.python-version`                  | `3.12`                   | uv 据此下载解释器                                                                                |
+| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`                |                                                                                                  |
+| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置            | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘                                              |
+| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                                         |
 
 API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作目录下的 `.env` 文件里。留空的变量等于没设置：
 
@@ -236,28 +260,32 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 
 常用命令：
 
-| 命令                                                 | 作用                               |
-| ---------------------------------------------------- | ---------------------------------- |
-| `uv run pytest`                                      | 运行测试                           |
-| `uv run pytest libs/domain`                          | 只运行领域内核的测试，不需要数据库 |
-| `uv run ruff check .`                                | Python 静态检查                    |
-| `uv run ruff format .`                               | Python 格式化                      |
-| `uv run pyright`                                     | Python 类型检查                    |
-| `uv run python contracts/generate.py`                | 从契约重新生成代码                 |
-| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致           |
-| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本           |
-| `uv run python -m portev.persistence current`        | 打印数据库所在的版本               |
-| `uv run python -m portev.persistence import`         | 校验数据集并写入数据库             |
-| `uv run python -m portev.persistence verify`         | 把库里的数据与数据集逐字段比较     |
-| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除全部表           |
-| `pnpm dev`                                           | 前端开发服务器                     |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试         |
-| `pnpm build`                                         | 前端生产构建                       |
-| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查              |
-| `pnpm stack:up`                                      | 构建镜像并启动容器栈               |
-| `pnpm stack:smoke`                                   | 容器栈端到端自检                   |
-| `pnpm stack:logs`                                    | 跟随容器栈日志                     |
-| `pnpm stack:down`                                    | 停止并移除容器                     |
+| 命令                                                 | 作用                                                                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `uv run pytest`                                      | 运行测试                                                                                                             |
+| `uv run pytest libs/domain`                          | 只运行领域内核的测试，不需要数据库                                                                                   |
+| `pnpm test:all`                                      | 一条命令跑完全部测试：先按当前代码构建并启动容器栈，再依次运行 Python 测试、前端单元测试与端到端测试，各带覆盖率门槛 |
+| `uv run pytest --cov`                                | Python 测试，带覆盖率门槛（门槛只在容器栈运行时才到得了）                                                            |
+| `uv run ruff check .`                                | Python 静态检查                                                                                                      |
+| `uv run ruff format .`                               | Python 格式化                                                                                                        |
+| `uv run pyright`                                     | Python 类型检查                                                                                                      |
+| `uv run python contracts/generate.py`                | 从契约重新生成代码                                                                                                   |
+| `uv run python contracts/generate.py --check`        | 检查生成的代码与契约一致                                                                                             |
+| `uv run python -m portev.persistence upgrade`        | 迁移开发数据库到最新版本                                                                                             |
+| `uv run python -m portev.persistence current`        | 打印数据库所在的版本                                                                                                 |
+| `uv run python -m portev.persistence import`         | 校验数据集并写入数据库                                                                                               |
+| `uv run python -m portev.persistence verify`         | 把库里的数据与数据集逐字段比较                                                                                       |
+| `uv run python -m portev.persistence downgrade base` | 撤销全部迁移，删除全部表                                                                                             |
+| `pnpm dev`                                           | 前端开发服务器                                                                                                       |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`           | ESLint、类型检查、单元测试                                                                                           |
+| `pnpm test:coverage`                                 | 前端单元测试，带覆盖率门槛                                                                                           |
+| `pnpm test:e2e`                                      | 前端端到端测试，对着运行中的容器栈；需要 Playwright 的浏览器                                                         |
+| `pnpm build`                                         | 前端生产构建                                                                                                         |
+| `pnpm format`、`pnpm format:check`                   | Prettier 格式化与检查                                                                                                |
+| `pnpm stack:up`                                      | 构建镜像并启动容器栈                                                                                                 |
+| `pnpm stack:smoke`                                   | 容器栈端到端自检                                                                                                     |
+| `pnpm stack:logs`                                    | 跟随容器栈日志                                                                                                       |
+| `pnpm stack:down`                                    | 停止并移除容器                                                                                                       |
 
 ## 项目结构
 
@@ -265,10 +293,10 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | -------------------- | -------------------------------------------------------------------------------------------------------- |
 | `apps/`              | 可执行入口：`api`、`worker`、`train`、`batch-eval`                                                       |
 | `libs/`              | 库：`domain`、`sim`、`dispatch`、`charging`、`rl`、`eval`、`persistence`、`contracts`                    |
-| `web/`               | React 前端：`src/app/` 应用壳，`src/pages/` 各页面，`src/shared/` API 客户端与通用件                     |
+| `web/`               | React 前端：`src/app/` 应用壳，`src/pages/` 各页面，`src/shared/` API 客户端与通用件，`e2e/` 端到端测试  |
 | `contracts/`         | 数据契约：`schemas/` 下的 JSON Schema、`examples/` 样例、`events/` 事件目录、`openapi/` 快照、生成脚本   |
 | `infra/`             | 容器栈：`compose.yaml`、`docker/` 三个 Dockerfile、`nginx/` 代理配置、`postgres/` 初始化脚本、`scripts/` |
-| `tests/`             | 跨模块的契约测试、数据库测试与端到端测试                                                                 |
+| `tests/`             | 跨模块的契约测试、数据库测试、不变量测试与容器栈冒烟；仓库根的 `conftest.py` 是全部测试共用的夹具        |
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
@@ -297,8 +325,15 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 414 项显示 skipped**
-跳过的是 353 项数据库测试、45 项命令通道测试和 15 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。
+**`uv run pytest` 里有 431 项显示 skipped**
+跳过的是 370 项数据库测试、45 项命令通道测试和 15 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。要一次跑完、不留跳过的，用 `pnpm test:all`。
+
+**`pnpm test:e2e` 提示 `Executable doesn't exist`**
+端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：
+
+```bash
+PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright pnpm --dir web exec playwright install chromium
+```
 
 **别的机器打不开页面，或者请求得到 `host_not_allowed`**
 API 默认只在 `127.0.0.1` 和 `localhost` 这两个名字下应答，nginx 也只绑定在本机。要让别的机器访问，在 `.env` 里设置三项后重新运行 `bash infra/scripts/up.sh`：`PORTEV_HTTP_BIND`（nginx 绑定的地址）、`PORTEV_ALLOWED_HOSTS`（对方在浏览器里输入的主机名）、`PORTEV_PROXY_KEY`（一串足够长的随机字符，例如 `openssl rand -hex 32` 的输出）。
@@ -313,6 +348,9 @@ docker tag public.ecr.aws/docker/library/python:3.12-slim-bookworm python:3.12-s
 
 `node:26.15.0-bookworm-slim` 与 `nginx:1.30.9-alpine` 同样处理，`ghcr.io/astral-sh/uv:0.11.7` 直接拉取即可。
 
+**`bash infra/scripts/up.sh` 构建前端镜像时 `pnpm install` 很慢或超时**
+镜像里的 `pnpm install` 从 `registry.npmjs.org` 取包。网络不通时，在仓库根目录的 `.env` 里把 `PORTEV_NPM_REGISTRY` 指向可用的镜像，例如 `https://registry.npmmirror.com/`，再重新运行；`.env` 不入库，模板见 `.env.example`。
+
 ## 贡献方式
 
 1. 运行 `bash infra/scripts/bootstrap.sh` 完成本地准备，它会安装提交钩子。
@@ -321,8 +359,10 @@ docker tag public.ecr.aws/docker/library/python:3.12-slim-bookworm python:3.12-s
    ```bash
    uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest
    uv run python contracts/generate.py --check
-   pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+   pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:coverage && pnpm build
    ```
+
+   涉及容器栈或前端页面时，再跑一遍 `pnpm test:all`。改了领域内核时，用 `PORTEV_HYPOTHESIS_PROFILE=thorough uv run pytest tests/test_invariants.py` 把不变量多搜几遍。
 
 3. 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)，用英文书写。
 4. 方案文档没有写明、或与实际情况冲突的技术选择，记入 [`docs/adr/`](docs/adr/README.md)。
