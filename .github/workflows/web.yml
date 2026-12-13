@@ -19,12 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+      # Node 26 ships no package manager. pnpm is installed the way the web image
+      # installs it, in the version package.json pins.
+      - name: Install the pnpm package.json pins
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint

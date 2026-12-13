@@ -13,14 +13,21 @@ concurrency:
   group: python-${{ github.ref }}
   cancel-in-progress: true
 
+# The uv the project is developed with and the API image builds with
+# (infra/docker/api.Dockerfile), so that CI runs the same uv as the machines.
+env:
+  UV_VERSION: "0.11.7"
+
 jobs:
   static:
     name: lint, typecheck and the pure kernel
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      # Pinned to a release: this action publishes no moving tag for a major version.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --locked
       - run: uv run ruff format --check .
@@ -36,15 +43,17 @@ jobs:
     # The generator needs both toolchains: the Node side writes the TypeScript.
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+      # Node 26 ships no package manager. pnpm is installed the way the web image
+      # installs it, in the version package.json pins.
+      - name: Install the pnpm package.json pins
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
       - run: uv sync --locked
       - run: pnpm install --frozen-lockfile
       - run: uv run python contracts/generate.py --check
@@ -71,8 +80,9 @@ jobs:
       PORTEV_TEST_DATABASE_URL: postgresql://portev:ci-only-disposable@127.0.0.1:5432/portev_test
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --locked
       - run: uv run pytest
@@ -86,15 +96,15 @@ jobs:
     # test is skipped, so it is where the coverage floors are held.
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+      - name: Install the pnpm package.json pins
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
       - run: uv sync --locked
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir web exec playwright install --with-deps chromium
