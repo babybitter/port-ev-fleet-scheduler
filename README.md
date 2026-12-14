@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、24 份数据契约、数据库迁移（至 `0006`）与 32 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、异步运行/作业调度、仿真 Worker 子进程池与监管、WebSocket 实时事件推送与回放读端点、四类扰动注入与四类数据质量门控（含观测回执台账与快照续算锁定）、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、测试底座（一条命令跑完全部测试、不变量测试、浏览器端到端冒烟、覆盖率门槛）、容器栈（数据库、API、nginx）和前端应用壳；其余调度策略、批量评估与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、24 份数据契约、数据库迁移（至 `0006`）与 32 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、异步运行/作业调度、仿真 Worker 子进程池与监管、WebSocket 实时事件推送与回放读端点、四类扰动注入与四类数据质量门控（含观测回执台账与快照续算锁定）、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算与批量评估命令行工具（租约作业、配对比较、分组报告与指纹记录）、测试底座（一条命令跑完全部测试、不变量测试、浏览器端到端冒烟、覆盖率门槛）、容器栈（数据库、API、nginx）和前端应用壳；其余调度策略与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -32,7 +32,7 @@
 | 业务页面               | 调度台、回放台、充电配置、评估实验室                                                                                                                                                                                                                                                                                                    | 占位页 |
 | 联合调度               | 任务派发与充电预约在同一周期计算，电量余量是硬约束                                                                                                                                                                                                                                                                                      | 未交付 |
 | 约束规划与强化学习     | CP-SAT 联合模型（超时回退到滚动启发式）、MAPPO（固定基线和滚动启发式已可用）                                                                                                                                                                                                                                                            | 未交付 |
-| 批量评估               | 30 个场景、多个种子上批量运行各策略，与基线配对比较差值                                                                                                                                                                                                                                                                                 | 未交付 |
+| 批量评估               | 30 个场景、多策略与多种子并行批跑，支持数据库租约接管、按负荷分组、配对比较（含 P90 与不利差值保留）、CSV/JSON/Markdown 输出及三重指纹                                                                                                                                                                                                  | 可用   |
 | 决策可解释             | 每次派单给出选择理由和被排除的候选                                                                                                                                                                                                                                                                                                      | 未交付 |
 | 可复现                 | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                                                                                                                                                                                                                                                      | 未交付 |
 | 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                                                                                                                                                                                                                                                          | 未交付 |
@@ -307,6 +307,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | 命令                                                 | 作用                                                                                                                 |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `uv run pytest`                                      | 运行测试                                                                                                             |
+| `uv run python -m portev.batch_eval --out reports`   | 批量评估多场景×多策略×多种子并生成 JSON/CSV/Markdown 报告（加 `--db` 启用租约作业）                                  |
 | `uv run pytest libs/domain libs/sim`                 | 只运行领域内核与仿真内核的测试，不需要数据库                                                                         |
 | `pnpm test:all`                                      | 一条命令跑完全部测试：先按当前代码构建并启动容器栈，再依次运行 Python 测试、前端单元测试与端到端测试，各带覆盖率门槛 |
 | `uv run pytest --cov`                                | Python 测试，带覆盖率门槛（门槛只在容器栈运行时才到得了）                                                            |
@@ -344,7 +345,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI 与配对/分组报告导出；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -376,7 +377,7 @@ Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker in
 清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
 
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
-跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证的结果为 Python `2146 passed, 1 skipped`（分支覆盖率 `96.75%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
+跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证的结果为 Python `2152 passed, 1 skipped`（分支覆盖率 `96.90%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

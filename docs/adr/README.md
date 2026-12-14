@@ -30,6 +30,7 @@
 | [0024](0024-event-pipeline-and-websocket-hub.md)                          | 实时事件链路、WebSocket Hub 与回放端点                         | 已采纳 |
 | [0025](0025-e-drive-storage-for-caches-packages-and-docker.md)            | 缓存、包安装与 Docker 数据统一放在 E 盘                        | 已采纳 |
 | [0026](0026-disturbances-observations-and-committed-locks.md)             | 扰动注入、数据质量治理与快照续算锁定                           | 已采纳 |
+| [0027](0027-batch-evaluation-cli-and-leased-jobs.md)                      | 批量评估 CLI、租约作业与配对对比报告                           | 已采纳 |
 
 约定：
 

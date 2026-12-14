@@ -820,16 +820,22 @@ version = "0.1.0"
 source = { editable = "apps/batch-eval" }
 dependencies = [
     { name = "portev-charging" },
+    { name = "portev-contracts" },
     { name = "portev-dispatch" },
+    { name = "portev-domain" },
     { name = "portev-eval" },
+    { name = "portev-persistence" },
     { name = "portev-sim" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "portev-charging", editable = "libs/charging" },
+    { name = "portev-contracts", editable = "libs/contracts" },
     { name = "portev-dispatch", editable = "libs/dispatch" },
+    { name = "portev-domain", editable = "libs/domain" },
     { name = "portev-eval", editable = "libs/eval" },
+    { name = "portev-persistence", editable = "libs/persistence" },
     { name = "portev-sim", editable = "libs/sim" },
 ]
 

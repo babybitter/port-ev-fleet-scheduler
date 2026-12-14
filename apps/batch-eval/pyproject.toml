@@ -6,8 +6,11 @@ description = "Batch evaluation CLI: scenarios x policies x seeds with paired co
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "portev-charging",
+    "portev-contracts",
     "portev-dispatch",
+    "portev-domain",
     "portev-eval",
+    "portev-persistence",
     "portev-sim",
 ]
 
