@@ -17,13 +17,15 @@ const LazyPortSceneCanvas = lazy(() => import("./PortSceneCanvas"));
 export interface PortSceneViewProps {
   scenarioLayout?: ScenarioLayoutInput;
   selectedVehicleId?: string | null;
+  onSelectVehicle?: (vehicleId: string | null) => void;
   height?: number;
   overlay?: ReactNode;
 }
 
 export function PortSceneView({
   scenarioLayout = DEFAULT_SCENARIO_LAYOUT,
-  selectedVehicleId = null,
+  selectedVehicleId,
+  onSelectVehicle,
   height = 460,
   overlay,
 }: PortSceneViewProps) {
@@ -31,9 +33,13 @@ export function PortSceneView({
   const vehicles = useWorldSelect((s) => s.vehicles);
   const quality = useQuality();
 
+  const [internalSelectedVehicleId, setInternalSelectedVehicleId] = useState<string | null>(null);
+  const effectiveSelectedVehicleId =
+    selectedVehicleId !== undefined ? selectedVehicleId : internalSelectedVehicleId;
+
   const presets = useMemo(
-    () => buildCameraPresets(layout, vehicles, selectedVehicleId),
-    [layout, vehicles, selectedVehicleId],
+    () => buildCameraPresets(layout, vehicles, effectiveSelectedVehicleId),
+    [layout, vehicles, effectiveSelectedVehicleId],
   );
 
   const [focusKey, setFocusKey] = useState("overview");
@@ -52,6 +58,19 @@ export function PortSceneView({
     }
   }, []);
 
+  const handleSelectVehicle = useCallback(
+    (vehicleId: string | null) => {
+      if (selectedVehicleId === undefined) {
+        setInternalSelectedVehicleId(vehicleId);
+      }
+      onSelectVehicle?.(vehicleId);
+      if (vehicleId) {
+        setFocusKey(`vehicle:${vehicleId}`);
+      }
+    },
+    [onSelectVehicle, selectedVehicleId],
+  );
+
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
   }, []);
@@ -60,6 +79,7 @@ export function PortSceneView({
     <div
       data-testid="port-scene-3d"
       data-scene-ready={sceneReady ? "true" : "false"}
+      data-vehicle-count={Object.keys(vehicles).length}
       style={{
         position: "relative",
         width: "100%",
@@ -153,7 +173,9 @@ export function PortSceneView({
             layout={layout}
             focusPreset={activePreset}
             selectedChargerId={selectedChargerId}
+            selectedVehicleId={effectiveSelectedVehicleId}
             onSelectCharger={handleSelectCharger}
+            onSelectVehicle={handleSelectVehicle}
             onReady={handleSceneReady}
           />
         </Suspense>

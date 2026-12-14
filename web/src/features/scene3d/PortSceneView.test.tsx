@@ -14,7 +14,9 @@ vi.mock("./PortSceneCanvas", () => ({
   default: function MockPortSceneCanvas({
     focusPreset,
     selectedChargerId,
+    selectedVehicleId,
     onSelectCharger,
+    onSelectVehicle,
     onReady,
   }: PortSceneCanvasProps) {
     useEffect(() => {
@@ -30,9 +32,13 @@ vi.mock("./PortSceneCanvas", () => ({
         data-testid="mock-canvas"
         data-focus={focusPreset.key}
         data-charger={selectedChargerId ?? ""}
+        data-vehicle={selectedVehicleId ?? ""}
       >
         <button type="button" onClick={() => onSelectCharger?.("C02")}>
           pick-C02
+        </button>
+        <button type="button" onClick={() => onSelectVehicle?.("V01")}>
+          pick-V01
         </button>
       </div>
     );
@@ -59,6 +65,9 @@ describe("PortSceneView & ConsolePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "pick-C02" }));
     expect(screen.getByTestId("mock-canvas").getAttribute("data-focus")).toBe("charger:C02");
     expect(screen.getByTestId("mock-canvas").getAttribute("data-charger")).toBe("C02");
+
+    fireEvent.click(screen.getByRole("button", { name: "pick-V01" }));
+    expect(screen.getByTestId("mock-canvas").getAttribute("data-vehicle")).toBe("V01");
   });
 
   it("catches WebGL canvas render failures inside ErrorBoundary fallback", async () => {
@@ -73,5 +82,30 @@ describe("PortSceneView & ConsolePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "重试渲染" }));
     await waitFor(() => expect(screen.getByTestId("mock-canvas")).toBeDefined());
     errSpy.mockRestore();
+  });
+
+  it("attaches replay query params (?run_id=...&speed=60&t=10) when present on ConsolePage", async () => {
+    shouldThrowCanvas = false;
+    const origSearch = window.location.search;
+    window.history.replaceState({}, "", "/?run_id=R-TEST-QUERY&speed=60&t=10");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url.includes("/snapshots")) {
+        return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ run_id: "R-TEST-QUERY", events: [], last_seq: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const { unmount } = render(<ConsolePage />);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    unmount();
+    fetchSpy.mockRestore();
+    window.history.replaceState({}, "", origSearch || "/");
   });
 });

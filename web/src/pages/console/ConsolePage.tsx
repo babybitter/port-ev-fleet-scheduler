@@ -1,10 +1,47 @@
 import { Card, Typography } from "antd";
+import { useEffect } from "react";
 
 import { PortSceneView } from "@/features/scene3d";
+import { type ReplayFetcher, worldStore } from "@/features/world";
+import { readRunEvents, readRunSnapshot } from "@/shared/api/client";
 import { usePageTitle } from "@/shared/usePageTitle";
+
+const replayFetcher: ReplayFetcher = {
+  async readRunSnapshot(runId, options) {
+    try {
+      return await readRunSnapshot(runId, options);
+    } catch {
+      return null;
+    }
+  },
+  readRunEvents,
+};
 
 export function ConsolePage() {
   usePageTitle("调度台");
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const runId = params.get("run_id");
+    if (!runId) {
+      return;
+    }
+    const rawSpeed = Number(params.get("speed") ?? "1");
+    const speed = Number.isFinite(rawSpeed) && rawSpeed > 0 ? Math.min(60, rawSpeed) : 1;
+    const rawAt = Number(params.get("t") ?? "0");
+    const atMin = Number.isFinite(rawAt) && rawAt >= 0 ? rawAt : 0;
+
+    worldStore.reset(runId);
+    worldStore.setReplayClock({ speed, paused: false, t: atMin });
+    void worldStore.seek(runId, atMin, replayFetcher).catch(() => undefined);
+
+    return () => {
+      worldStore.setReplayClock({ paused: true });
+    };
+  }, []);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

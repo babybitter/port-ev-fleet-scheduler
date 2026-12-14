@@ -8,6 +8,7 @@ import * as THREE from "three";
 
 import { useWorldSelect } from "@/features/world";
 
+import { FleetVehicles3D } from "./FleetVehicles3D";
 import {
   buildChargerStationGeometry,
   buildRoadMarkings,
@@ -33,7 +34,9 @@ export interface PortSceneCanvasProps {
   layout: PortLayout3D;
   focusPreset: CameraFocusPreset;
   selectedChargerId?: string | null;
+  selectedVehicleId?: string | null;
   onSelectCharger?: (chargerId: string | null) => void;
+  onSelectVehicle?: (vehicleId: string | null) => void;
   onReady?: () => void;
   children?: ReactNode;
 }
@@ -389,7 +392,9 @@ export default function PortSceneCanvas({
   layout,
   focusPreset,
   selectedChargerId,
+  selectedVehicleId,
   onSelectCharger,
+  onSelectVehicle,
   onReady,
   children,
 }: PortSceneCanvasProps) {
@@ -403,7 +408,10 @@ export default function PortSceneCanvas({
       shadows
       dpr={[1, Math.min(MAX_DPR, initialDpr)]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      onPointerMissed={() => onSelectCharger?.(null)}
+      onPointerMissed={() => {
+        onSelectCharger?.(null);
+        onSelectVehicle?.(null);
+      }}
     >
       <color attach="background" args={[SCENE_COLORS.table]} />
       <QualityController />
@@ -413,6 +421,11 @@ export default function PortSceneCanvas({
         selectedChargerId={selectedChargerId}
         onSelectCharger={onSelectCharger}
         onReady={onReady}
+      />
+      <FleetVehicles3D
+        layout={layout}
+        selectedVehicleId={selectedVehicleId}
+        onSelectVehicle={onSelectVehicle}
       />
       {children}
     </Canvas>
