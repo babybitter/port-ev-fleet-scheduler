@@ -26,6 +26,10 @@ ROUTES = {
     "/api/v1/jobs/{job_id}/retry",
     "/api/v1/runs/{run_id}/commands",
     "/api/v1/commands/{command_id}",
+    "/api/v1/charging/optimize",
+    "/api/v1/charging/jobs/{job_id}",
+    "/api/v1/charging/algorithms",
+    "/api/v1/charging/validate",
 }
 
 

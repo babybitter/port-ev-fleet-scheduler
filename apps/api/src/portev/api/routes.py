@@ -8,6 +8,7 @@ because the container stack and the proxy reach them there.
 
 from fastapi import APIRouter
 
+from portev.api.charging import charging_router
 from portev.api.commands import commands_router
 from portev.api.runs import runs_router
 from portev.api.session import session_router
@@ -18,3 +19,4 @@ api_router = APIRouter(prefix=API_PREFIX)
 api_router.include_router(session_router)
 api_router.include_router(runs_router)
 api_router.include_router(commands_router)
+api_router.include_router(charging_router)

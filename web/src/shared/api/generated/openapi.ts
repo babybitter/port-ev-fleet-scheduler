@@ -291,6 +291,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/charging/algorithms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List registered charging optimization plugins
+         * @description Returns all registered charging optimizer plugins with versions, declared capabilities, JSON Schemas for plugin options, and the active fallback chain.
+         */
+        get: operations["list_charging_algorithms_api_v1_charging_algorithms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charging/optimize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Optimize EV charging schedules
+         * @description Runs the selected charging optimization plugin bounded by `options.time_limit_ms`, independently validates hard constraints, or switches to 202 async job mode when `async_mode=true` or `time_limit_ms` exceeds the API synchronous threshold.
+         */
+        post: operations["optimize_charging_api_v1_charging_optimize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charging/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get asynchronous charging optimization job status and result
+         * @description Poll an asynchronous charging job queued by `POST /api/v1/charging/optimize`.
+         */
+        get: operations["read_charging_job_api_v1_charging_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charging/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Independently validate a charging plan
+         * @description Checks a proposed `ChargingPlan` against all vehicle, charger, outage, booking, target/reserve SOC, and station power limits.
+         */
+        post: operations["validate_charging_plan_api_v1_charging_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -327,6 +407,26 @@ export interface components {
              */
             time_limit_s?: number | null;
         };
+        /** Algorithm */
+        Algorithm: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Config Hash */
+            config_hash: string;
+            /** Fallback From */
+            fallback_from?: string | null;
+        };
+        /** Booking */
+        Booking: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+        };
         /**
          * Capabilities
          * @description What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself.
@@ -353,6 +453,186 @@ export interface components {
              * @description SHA-256 of the source the worker computes with: the domain kernel, the simulation kernel and the policies. It changes when any of them changes.
              */
             code_fingerprint: string;
+        };
+        /** Charger */
+        Charger: {
+            /** Charger Id */
+            charger_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Power Kw */
+            power_kw: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "out_of_service" | "stale";
+            /** Available From Min */
+            available_from_min?: number | null;
+            /** Available To Min */
+            available_to_min?: number | null;
+            /** Outages */
+            outages?: components["schemas"]["Window"][] | null;
+            /** Bookings */
+            bookings?: components["schemas"]["Booking"][] | null;
+        };
+        /**
+         * ChargingAccepted
+         * @description Accepted response returned when charging optimization runs asynchronously.
+         */
+        ChargingAccepted: {
+            /** Job Id */
+            job_id: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Status
+             * @default queued
+             * @constant
+             */
+            status: "queued";
+        };
+        /**
+         * ChargingAlgorithmInfo
+         * @description Public metadata for a registered charging optimizer plugin.
+         */
+        ChargingAlgorithmInfo: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Capabilities */
+            capabilities: string[];
+            /** Options Schema */
+            options_schema: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ChargingAlgorithmsResponse
+         * @description Registered charging plugins, default algorithm, and fallback chain.
+         */
+        ChargingAlgorithmsResponse: {
+            /** Default Algorithm */
+            default_algorithm: string;
+            /** Fallback Chain */
+            fallback_chain: string[];
+            /** Algorithms */
+            algorithms: components["schemas"]["ChargingAlgorithmInfo"][];
+        };
+        /**
+         * ChargingJob
+         * @description Status and optional plan payload of an asynchronous charging optimization job.
+         */
+        ChargingJob: {
+            /** Job Id */
+            job_id: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+            plan?: components["schemas"]["ChargingPlanOutput"] | null;
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * ChargingPlanOutput
+         * @description OpenAPI representation of ``ChargingPlan`` with distinct session schema name.
+         */
+        ChargingPlanOutput: {
+            /** Request Id */
+            request_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "optimal" | "feasible" | "fallback" | "timeout" | "infeasible" | "error";
+            algorithm: components["schemas"]["Algorithm"];
+            solver: components["schemas"]["Solver"] | null;
+            /** Sessions */
+            sessions: components["schemas"]["ChargingPlanSession"][];
+            /** Rejected */
+            rejected: components["schemas"]["Rejection"][];
+            /** Station Load */
+            station_load: components["schemas"]["Load"][];
+            metrics: components["schemas"]["Metrics"];
+            /** Warnings */
+            warnings?: string[] | null;
+        };
+        /**
+         * ChargingPlanSession
+         * @description OpenAPI-distinct alias for ``charging_plan_v1.Session`` avoiding ``session_v1.Session``.
+         */
+        ChargingPlanSession: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Charger Id */
+            charger_id: string;
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Energy Kwh */
+            energy_kwh: number;
+            /** Soc Before Pct */
+            soc_before_pct: number;
+            /** Soc After Pct */
+            soc_after_pct: number;
+            /** Wait Min */
+            wait_min: number;
+        };
+        /**
+         * ChargingProblem
+         * @description Input of a charging optimizer: the state of vehicles, chargers, station and tariff over a horizon, plus the options of the call. Flat and explicit so that it can later be turned into a protobuf message.
+         */
+        ChargingProblem: {
+            /** Request Id */
+            request_id: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Run Id */
+            run_id?: string | null;
+            horizon: components["schemas"]["Horizon"];
+            /** Vehicles */
+            vehicles: components["schemas"]["Vehicle"][];
+            /** Chargers */
+            chargers: components["schemas"]["Charger"][];
+            station: components["schemas"]["Station"];
+            /** Tariff */
+            tariff: components["schemas"]["Period"][];
+            options: components["schemas"]["Options"];
+        };
+        /**
+         * ChargingValidateRequest
+         * @description Problem + proposed ChargingPlan submitted for independent hard-constraint verification.
+         */
+        ChargingValidateRequest: {
+            problem: components["schemas"]["ChargingProblem"];
+            plan: components["schemas"]["ChargingPlanOutput"];
+        };
+        /**
+         * ChargingValidateResponse
+         * @description Result from independently verifying a ``ChargingPlan`` against all hard constraints.
+         */
+        ChargingValidateResponse: {
+            /** Valid */
+            valid: boolean;
+            /** Violations */
+            violations: string[];
+            /** Reserve Violations */
+            reserve_violations: number;
+            metrics: components["schemas"]["Metrics"];
         };
         /**
          * Command
@@ -560,6 +840,15 @@ export interface components {
              */
             status: "ok";
         };
+        /** Horizon */
+        Horizon: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Slot Min */
+            slot_min: number;
+        };
         /**
          * JobError
          * @description Why a job failed.
@@ -603,6 +892,61 @@ export interface components {
              */
             shift_length_min: number;
         };
+        /** Load */
+        Load: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Power Kw */
+            power_kw: number;
+        };
+        /** Metrics */
+        Metrics: {
+            /** Total Energy Kwh */
+            total_energy_kwh: number;
+            /** Energy Cost */
+            energy_cost: number;
+            /** Peak Power Kw */
+            peak_power_kw: number;
+            /** Total Wait Min */
+            total_wait_min: number;
+            /** Reserve Violations */
+            reserve_violations: number;
+        };
+        /** Options */
+        Options: {
+            /**
+             * Algorithm
+             * @enum {string}
+             */
+            algorithm: "auto" | "heuristic" | "milp_pulp" | "cpsat";
+            /** Time Limit Ms */
+            time_limit_ms: number;
+            /** Seed */
+            seed?: number | null;
+            /** Plugin Options */
+            plugin_options?: {
+                [key: string]: unknown;
+            } | null;
+            /** Max Alternatives */
+            max_alternatives?: number | null;
+            weights?: components["schemas"]["Weights"] | null;
+        };
+        /** Period */
+        Period: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Price Per Kwh */
+            price_per_kwh: number;
+            /**
+             * Period Type
+             * @enum {string}
+             */
+            period_type: "valley" | "flat" | "peak" | "sharp";
+        };
         /**
          * Policy
          * @description A policy a run can be started under.
@@ -630,6 +974,16 @@ export interface components {
             checks: {
                 [key: string]: "ok" | "failed";
             };
+        };
+        /** Rejection */
+        Rejection: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_capacity" | "energy_infeasible" | "quality_invalid" | "horizon_exceeded" | "timeout";
         };
         /**
          * Run
@@ -803,6 +1157,85 @@ export interface components {
             state: {
                 [key: string]: unknown;
             };
+        };
+        /** Solver */
+        Solver: {
+            /** Engine */
+            engine?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Objective */
+            objective?: number | null;
+            /** Best Bound */
+            best_bound?: number | null;
+            /** Gap */
+            gap?: number | null;
+            /** Wall Time Ms */
+            wall_time_ms?: number | null;
+        };
+        /** Station */
+        Station: {
+            /** Station Id */
+            station_id: string;
+            /** Max Power Kw */
+            max_power_kw: number;
+            /**
+             * Base Load Kw
+             * @description Power the station draws for other consumers in each slot, in kW. Elements are not constrained: a constraint on array items makes the model generator wrap them, which changes the wire shape.
+             */
+            base_load_kw?: number[] | null;
+        };
+        /** Vehicle */
+        Vehicle: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Free From Min */
+            free_from_min: number;
+            /** Free To Min */
+            free_to_min: number | null;
+            /** Battery Capacity Kwh */
+            battery_capacity_kwh: number;
+            /** Soc Pct */
+            soc_pct: number;
+            /** Reserve Soc Pct */
+            reserve_soc_pct: number;
+            /** Target Soc Pct */
+            target_soc_pct: number;
+            /** Empty Kwh Per Km */
+            empty_kwh_per_km: number;
+            /** Max Charge Rate Kw */
+            max_charge_rate_kw?: number | null;
+            /** Energy Need Kwh */
+            energy_need_kwh?: number | null;
+            /** Need By Min */
+            need_by_min?: number | null;
+            /**
+             * Quality Status
+             * @enum {string}
+             */
+            quality_status: "valid" | "missing_soc" | "soc_outlier" | "stale";
+        };
+        /** Weights */
+        Weights: {
+            /** Tardiness */
+            tardiness?: number | null;
+            /** Queue Wait */
+            queue_wait?: number | null;
+            /** Energy Cost */
+            energy_cost?: number | null;
+            /** Peak Power */
+            peak_power?: number | null;
+            /** Plan Deviation */
+            plan_deviation?: number | null;
+        };
+        /** Window */
+        Window: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
         };
         /**
          * Worker
@@ -1625,6 +2058,180 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_charging_algorithms_api_v1_charging_algorithms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingAlgorithmsResponse"];
+                };
+            };
+        };
+    };
+    optimize_charging_api_v1_charging_optimize_post: {
+        parameters: {
+            query?: {
+                /** @description Force asynchronous 202 execution and return a charging job handle. */
+                async_mode?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingProblem"];
+            };
+        };
+        responses: {
+            /** @description Synchronous charging plan (or timeout). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingPlanOutput"];
+                };
+            };
+            /** @description Asynchronous job queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingAccepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_charging_job_api_v1_charging_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingJob"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_charging_plan_api_v1_charging_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargingValidateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

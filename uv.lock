@@ -797,6 +797,7 @@ version = "0.1.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "portev-charging" },
     { name = "portev-contracts" },
     { name = "portev-persistence" },
     { name = "portev-worker" },
@@ -807,6 +808,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.167" },
+    { name = "portev-charging", editable = "libs/charging" },
     { name = "portev-contracts", editable = "libs/contracts" },
     { name = "portev-persistence", editable = "libs/persistence" },
     { name = "portev-worker", editable = "apps/worker" },
@@ -844,6 +846,7 @@ name = "portev-charging"
 version = "0.1.0"
 source = { editable = "libs/charging" }
 dependencies = [
+    { name = "jsonschema" },
     { name = "ortools" },
     { name = "portev-contracts" },
     { name = "pulp" },
@@ -851,6 +854,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "ortools", specifier = ">=9.15" },
     { name = "portev-contracts", editable = "libs/contracts" },
     { name = "pulp", specifier = ">=4.3" },

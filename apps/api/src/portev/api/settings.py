@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     ws_batch_limit: int = Field(default=200, ge=1)
     """Maximum events placed into a single ``events`` WebSocket frame."""
 
+    # --- charging optimization routes -----------------------------------------------------------
+    charging_algorithm: str = "auto"
+    """Default charging optimizer plugin name resolved from application state."""
+    charging_sync_limit_ms: int = Field(default=5000, ge=50, le=30000)
+    """Time limit threshold (ms) above which `POST /charging/optimize` returns 202 async job."""
+    charging_async_workers: int = Field(default=2, ge=1)
+    """Thread pool worker count for asynchronous `POST /charging/optimize` jobs."""
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def split_list(cls, value: Any) -> Any:

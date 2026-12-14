@@ -930,6 +930,238 @@
           }
         }
       }
+    },
+    "/api/v1/charging/algorithms": {
+      "get": {
+        "tags": [
+          "charging"
+        ],
+        "summary": "List registered charging optimization plugins",
+        "description": "Returns all registered charging optimizer plugins with versions, declared capabilities, JSON Schemas for plugin options, and the active fallback chain.",
+        "operationId": "list_charging_algorithms_api_v1_charging_algorithms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingAlgorithmsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/charging/optimize": {
+      "post": {
+        "tags": [
+          "charging"
+        ],
+        "summary": "Optimize EV charging schedules",
+        "description": "Runs the selected charging optimization plugin bounded by `options.time_limit_ms`, independently validates hard constraints, or switches to 202 async job mode when `async_mode=true` or `time_limit_ms` exceeds the API synchronous threshold.",
+        "operationId": "optimize_charging_api_v1_charging_optimize_post",
+        "parameters": [
+          {
+            "name": "async_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Force asynchronous 202 execution and return a charging job handle.",
+              "default": false,
+              "title": "Async Mode"
+            },
+            "description": "Force asynchronous 202 execution and return a charging job handle."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargingProblem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Synchronous charging plan (or timeout).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ChargingPlanOutput"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ChargingAccepted"
+                    }
+                  ],
+                  "title": "Response Optimize Charging Api V1 Charging Optimize Post",
+                  "$ref": "#/components/schemas/ChargingPlanOutput"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Asynchronous job queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/charging/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "charging"
+        ],
+        "summary": "Get asynchronous charging optimization job status and result",
+        "description": "Poll an asynchronous charging job queued by `POST /api/v1/charging/optimize`.",
+        "operationId": "read_charging_job_api_v1_charging_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingJob"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/charging/validate": {
+      "post": {
+        "tags": [
+          "charging"
+        ],
+        "summary": "Independently validate a charging plan",
+        "description": "Checks a proposed `ChargingPlan` against all vehicle, charger, outage, booking, target/reserve SOC, and station power limits.",
+        "operationId": "validate_charging_plan_api_v1_charging_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargingValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargingValidateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -992,6 +1224,63 @@
         "title": "AdvanceRequest",
         "description": "How far a run is to be advanced. The worker stops at every decision point on the way, and what the run says there is kept before it goes on."
       },
+      "Algorithm": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "config_hash": {
+            "type": "string",
+            "title": "Config Hash"
+          },
+          "fallback_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback From"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "config_hash"
+        ],
+        "title": "Algorithm"
+      },
+      "Booking": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "start_min": {
+            "type": "number",
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "title": "End Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "start_min",
+          "end_min"
+        ],
+        "title": "Booking"
+      },
       "Capabilities": {
         "properties": {
           "policies": {
@@ -1036,6 +1325,523 @@
         ],
         "title": "Capabilities",
         "description": "What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself."
+      },
+      "Charger": {
+        "properties": {
+          "charger_id": {
+            "type": "string",
+            "title": "Charger Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Power Kw"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "out_of_service",
+              "stale"
+            ],
+            "title": "Status"
+          },
+          "available_from_min": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available From Min"
+          },
+          "available_to_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available To Min"
+          },
+          "outages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Window"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outages"
+          },
+          "bookings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Booking"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "charger_id",
+          "node_id",
+          "power_kw",
+          "status"
+        ],
+        "title": "Charger"
+      },
+      "ChargingAccepted": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "status": {
+            "type": "string",
+            "const": "queued",
+            "title": "Status",
+            "default": "queued"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "request_id"
+        ],
+        "title": "ChargingAccepted",
+        "description": "Accepted response returned when charging optimization runs asynchronously."
+      },
+      "ChargingAlgorithmInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "options_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options Schema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "capabilities",
+          "options_schema"
+        ],
+        "title": "ChargingAlgorithmInfo",
+        "description": "Public metadata for a registered charging optimizer plugin."
+      },
+      "ChargingAlgorithmsResponse": {
+        "properties": {
+          "default_algorithm": {
+            "type": "string",
+            "title": "Default Algorithm"
+          },
+          "fallback_chain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fallback Chain"
+          },
+          "algorithms": {
+            "items": {
+              "$ref": "#/components/schemas/ChargingAlgorithmInfo"
+            },
+            "type": "array",
+            "title": "Algorithms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "default_algorithm",
+          "fallback_chain",
+          "algorithms"
+        ],
+        "title": "ChargingAlgorithmsResponse",
+        "description": "Registered charging plugins, default algorithm, and fallback chain."
+      },
+      "ChargingJob": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChargingPlanOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "request_id",
+          "status",
+          "created_at"
+        ],
+        "title": "ChargingJob",
+        "description": "Status and optional plan payload of an asynchronous charging optimization job."
+      },
+      "ChargingPlanOutput": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "optimal",
+              "feasible",
+              "fallback",
+              "timeout",
+              "infeasible",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm"
+          },
+          "solver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Solver"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ChargingPlanSession"
+            },
+            "type": "array",
+            "title": "Sessions"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/Rejection"
+            },
+            "type": "array",
+            "title": "Rejected"
+          },
+          "station_load": {
+            "items": {
+              "$ref": "#/components/schemas/Load"
+            },
+            "type": "array",
+            "title": "Station Load"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "algorithm",
+          "solver",
+          "sessions",
+          "rejected",
+          "station_load",
+          "metrics"
+        ],
+        "title": "ChargingPlanOutput",
+        "description": "OpenAPI representation of ``ChargingPlan`` with distinct session schema name."
+      },
+      "ChargingPlanSession": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "charger_id": {
+            "type": "string",
+            "title": "Charger Id"
+          },
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Min"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Kwh"
+          },
+          "soc_before_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Soc Before Pct"
+          },
+          "soc_after_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Soc After Pct"
+          },
+          "wait_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Wait Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "charger_id",
+          "start_min",
+          "end_min",
+          "energy_kwh",
+          "soc_before_pct",
+          "soc_after_pct",
+          "wait_min"
+        ],
+        "title": "ChargingPlanSession",
+        "description": "OpenAPI-distinct alias for ``charging_plan_v1.Session`` avoiding ``session_v1.Session``."
+      },
+      "ChargingProblem": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "horizon": {
+            "$ref": "#/components/schemas/Horizon"
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/Vehicle"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "chargers": {
+            "items": {
+              "$ref": "#/components/schemas/Charger"
+            },
+            "type": "array",
+            "title": "Chargers"
+          },
+          "station": {
+            "$ref": "#/components/schemas/Station"
+          },
+          "tariff": {
+            "items": {
+              "$ref": "#/components/schemas/Period"
+            },
+            "type": "array",
+            "title": "Tariff"
+          },
+          "options": {
+            "$ref": "#/components/schemas/Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "scenario_id",
+          "horizon",
+          "vehicles",
+          "chargers",
+          "station",
+          "tariff",
+          "options"
+        ],
+        "title": "ChargingProblem",
+        "description": "Input of a charging optimizer: the state of vehicles, chargers, station and tariff over a horizon, plus the options of the call. Flat and explicit so that it can later be turned into a protobuf message."
+      },
+      "ChargingValidateRequest": {
+        "properties": {
+          "problem": {
+            "$ref": "#/components/schemas/ChargingProblem"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ChargingPlanOutput"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "problem",
+          "plan"
+        ],
+        "title": "ChargingValidateRequest",
+        "description": "Problem + proposed ChargingPlan submitted for independent hard-constraint verification."
+      },
+      "ChargingValidateResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "violations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Violations"
+          },
+          "reserve_violations": {
+            "type": "integer",
+            "title": "Reserve Violations"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid",
+          "violations",
+          "reserve_violations",
+          "metrics"
+        ],
+        "title": "ChargingValidateResponse",
+        "description": "Result from independently verifying a ``ChargingPlan`` against all hard constraints."
       },
       "Command": {
         "properties": {
@@ -1374,6 +2180,33 @@
         "type": "object",
         "title": "HealthResponse"
       },
+      "Horizon": {
+        "properties": {
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Min"
+          },
+          "slot_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Slot Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_min",
+          "end_min",
+          "slot_min"
+        ],
+        "title": "Horizon"
+      },
       "JobError": {
         "properties": {
           "code": {
@@ -1442,6 +2275,179 @@
         "title": "Limits",
         "description": "The scale the worker has been checked on. A larger scenario is not refused; it has only not been measured."
       },
+      "Load": {
+        "properties": {
+          "start_min": {
+            "type": "number",
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "title": "End Min"
+          },
+          "power_kw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Power Kw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_min",
+          "end_min",
+          "power_kw"
+        ],
+        "title": "Load"
+      },
+      "Metrics": {
+        "properties": {
+          "total_energy_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Energy Kwh"
+          },
+          "energy_cost": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Cost"
+          },
+          "peak_power_kw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Peak Power Kw"
+          },
+          "total_wait_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Wait Min"
+          },
+          "reserve_violations": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reserve Violations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_energy_kwh",
+          "energy_cost",
+          "peak_power_kw",
+          "total_wait_min",
+          "reserve_violations"
+        ],
+        "title": "Metrics"
+      },
+      "Options": {
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "heuristic",
+              "milp_pulp",
+              "cpsat"
+            ],
+            "title": "Algorithm"
+          },
+          "time_limit_ms": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 50.0,
+            "title": "Time Limit Ms"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "plugin_options": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plugin Options"
+          },
+          "max_alternatives": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Alternatives"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "algorithm",
+          "time_limit_ms"
+        ],
+        "title": "Options"
+      },
+      "Period": {
+        "properties": {
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Min"
+          },
+          "price_per_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Price Per Kwh"
+          },
+          "period_type": {
+            "type": "string",
+            "enum": [
+              "valley",
+              "flat",
+              "peak",
+              "sharp"
+            ],
+            "title": "Period Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_min",
+          "end_min",
+          "price_per_kwh",
+          "period_type"
+        ],
+        "title": "Period"
+      },
       "Policy": {
         "properties": {
           "name": {
@@ -1494,6 +2500,31 @@
           "checks"
         ],
         "title": "ReadinessResponse"
+      },
+      "Rejection": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_capacity",
+              "energy_infeasible",
+              "quality_invalid",
+              "horizon_exceeded",
+              "timeout"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "reason"
+        ],
+        "title": "Rejection"
       },
       "Run": {
         "properties": {
@@ -1786,6 +2817,313 @@
         ],
         "title": "Snapshot",
         "description": "The state of a run as it stood at one of its stops, and the last event that state includes. To replay from here, take the state and apply to it the events numbered greater than `last_event_seq`; to take the run up again, hand the state to a worker."
+      },
+      "Solver": {
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
+          },
+          "best_bound": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Bound"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "wall_time_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall Time Ms"
+          }
+        },
+        "type": "object",
+        "title": "Solver"
+      },
+      "Station": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "title": "Station Id"
+          },
+          "max_power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Power Kw"
+          },
+          "base_load_kw": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Load Kw",
+            "description": "Power the station draws for other consumers in each slot, in kW. Elements are not constrained: a constraint on array items makes the model generator wrap them, which changes the wire shape."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "station_id",
+          "max_power_kw"
+        ],
+        "title": "Station"
+      },
+      "Vehicle": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "free_from_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Free From Min"
+          },
+          "free_to_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free To Min"
+          },
+          "battery_capacity_kwh": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Battery Capacity Kwh"
+          },
+          "soc_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Soc Pct"
+          },
+          "reserve_soc_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Reserve Soc Pct"
+          },
+          "target_soc_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Target Soc Pct"
+          },
+          "empty_kwh_per_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Empty Kwh Per Km"
+          },
+          "max_charge_rate_kw": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Charge Rate Kw"
+          },
+          "energy_need_kwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Need Kwh"
+          },
+          "need_by_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Need By Min"
+          },
+          "quality_status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "missing_soc",
+              "soc_outlier",
+              "stale"
+            ],
+            "title": "Quality Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "node_id",
+          "free_from_min",
+          "free_to_min",
+          "battery_capacity_kwh",
+          "soc_pct",
+          "reserve_soc_pct",
+          "target_soc_pct",
+          "empty_kwh_per_km",
+          "quality_status"
+        ],
+        "title": "Vehicle"
+      },
+      "Weights": {
+        "properties": {
+          "tardiness": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tardiness"
+          },
+          "queue_wait": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Wait"
+          },
+          "energy_cost": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy Cost"
+          },
+          "peak_power": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Power"
+          },
+          "plan_deviation": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Deviation"
+          }
+        },
+        "type": "object",
+        "title": "Weights"
+      },
+      "Window": {
+        "properties": {
+          "start_min": {
+            "type": "number",
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "title": "End Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_min",
+          "end_min"
+        ],
+        "title": "Window"
       },
       "Worker": {
         "properties": {

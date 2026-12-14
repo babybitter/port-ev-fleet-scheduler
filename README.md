@@ -263,6 +263,9 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `PORTEV_WS_CLIENT_QUEUE_SIZE`         | `2000`                  | 每个 WebSocket 客户端的有界推送帧队列容量；溢出即以 `1008` 断开该慢客户端 |
 | `PORTEV_WS_POLL_INTERVAL_S`           | `1.0`                   | WebSocket Hub 未收到 `pg_notify` 时的兜底轮询补读间隔（秒）               |
 | `PORTEV_WS_BATCH_LIMIT`               | `200`                   | 单个 `events` WebSocket 推送帧最多携带的事件条数                          |
+| `PORTEV_CHARGING_ALGORITHM`           | `auto`                  | API 默认选用的充电优化插件名称                                            |
+| `PORTEV_CHARGING_SYNC_LIMIT_MS`       | `5000`                  | `/api/v1/charging/optimize` 自动转 `202` 异步作业的时限阈值（毫秒）       |
+| `PORTEV_CHARGING_ASYNC_WORKERS`       | `2`                     | 异步充电优化线程池工作线程数量上限                                        |
 
 容器栈的设置写在仓库根目录的 `.env` 里，模板是 [`.env.example`](.env.example)：
 
@@ -346,7 +349,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出及 `python -m portev.batch_eval.gate` CI KPI 回归门槛；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出及 `python -m portev.batch_eval.gate` CI KPI 回归门槛；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与回退链、独立硬约束校验器、一致性测试套件与 `heuristic`/`milp_pulp` 插件；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -378,7 +381,7 @@ Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker in
 清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
 
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
-跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证的结果为 Python `2154 passed, 1 skipped`（分支覆盖率 `96.88%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
+跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证的结果为 Python `2171 passed, 1 skipped`（分支覆盖率 `96.63%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

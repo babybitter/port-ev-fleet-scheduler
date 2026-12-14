@@ -6,6 +6,7 @@ description = "FastAPI application: REST, WebSocket hub, command channel and job
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.167",
+    "portev-charging",
     "portev-contracts",
     "portev-persistence",
     # Only for the entry point of its child processes; the API computes nothing itself.

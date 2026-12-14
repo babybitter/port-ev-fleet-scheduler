@@ -32,6 +32,7 @@
 | [0026](0026-disturbances-observations-and-committed-locks.md)             | 扰动注入、数据质量治理与快照续算锁定                           | 已采纳 |
 | [0027](0027-batch-evaluation-cli-and-leased-jobs.md)                      | 批量评估 CLI、租约作业与配对对比报告                           | 已采纳 |
 | [0028](0028-kpi-regression-gate-in-ci.md)                                 | KPI 回归门槛接入持续集成                                       | 已采纳 |
+| [0029](0029-charging-plugins-and-rest-api.md)                             | 充电优化插件架构、MILP 求解适配与充电 REST 接口                | 已采纳 |
 
 约定：
 
