@@ -117,7 +117,12 @@ def test_a_child_spawned_the_way_the_api_spawns_one_serves_the_protocol_over_the
         assert isinstance(told, CapabilitiesReply)
         # The same source as the process that started it.
         assert told.code_fingerprint == code_fingerprint()
-        assert [policy.name for policy in told.policies] == ["fcfs_baseline", "rolling_heuristic"]
+        assert [policy.name for policy in told.policies] == [
+            "cpsat_rolling",
+            "fcfs_baseline",
+            "joint_rolling",
+            "rolling_heuristic",
+        ]
 
         child.ask(the_load(the_scenario), wait_s=FIRST_ANSWER)
         batches = child.ask(the_advance("Q2", to_min=30.0))

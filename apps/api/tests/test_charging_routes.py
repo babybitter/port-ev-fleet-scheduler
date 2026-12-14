@@ -248,7 +248,9 @@ def test_optimize_blocks_invalid_plan_and_records_failed_async_job() -> None:
         assert job_state["status"] == "failed"
         assert job_state["error"]["field"] == "optimize"
 
-        # Unknown algorithm returns 422 before submitting.
+        # Unknown algorithm returns 422 before submitting (using an isolated empty registry
+        # so this test stays valid as additional built-in plugins such as cpsat are added).
+        app.state.charging_registry = ChargingRegistry(discover_entry_points=False)
         prob_unknown = dict(prob, options={**prob["options"], "algorithm": "cpsat"})
         unknown_res = client.post("/api/v1/charging/optimize", json=prob_unknown, headers=headers)
         assert unknown_res.status_code == 422

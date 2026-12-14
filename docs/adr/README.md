@@ -33,6 +33,7 @@
 | [0027](0027-batch-evaluation-cli-and-leased-jobs.md)                      | 批量评估 CLI、租约作业与配对对比报告                           | 已采纳 |
 | [0028](0028-kpi-regression-gate-in-ci.md)                                 | KPI 回归门槛接入持续集成                                       | 已采纳 |
 | [0029](0029-charging-plugins-and-rest-api.md)                             | 充电优化插件架构、MILP 求解适配与充电 REST 接口                | 已采纳 |
+| [0030](0030-cpsat-charging-joint-and-cpsat-rolling.md)                    | CP-SAT 充电插件、回退链时间预算与联合滚动/CP-SAT 调度策略      | 已采纳 |
 
 约定：
 

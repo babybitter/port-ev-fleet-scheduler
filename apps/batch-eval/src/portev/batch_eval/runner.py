@@ -10,6 +10,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
+# Register optimizer-backed rolling policies (joint_rolling, cpsat_rolling) for evaluation runs.
+import portev.charging.policies as _charging_policies  # noqa: F401
 from portev.dispatch import Dispatcher, make
 from portev.eval.summary import evaluate
 from portev.sim import Action, DecisionContext, FleetWorld, Observation, SimEngine, SimScenario

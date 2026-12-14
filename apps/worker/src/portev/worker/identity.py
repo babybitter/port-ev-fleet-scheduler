@@ -14,6 +14,8 @@ import importlib
 from pathlib import Path
 from typing import Any
 
+# Register optional optimizer-backed rolling policies (joint_rolling, cpsat_rolling).
+import portev.charging.policies as _charging_policies  # noqa: F401
 from portev.contracts import CapabilitiesReply
 from portev.contracts.generated.worker_reply_v1 import Limits, Policy
 from portev.dispatch import make, names

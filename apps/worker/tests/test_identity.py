@@ -98,7 +98,12 @@ def test_every_policy_of_the_registry_is_named_with_its_version() -> None:
     assert [policy.model_dump() for policy in identity.policies()] == [
         Policy(name=name, version=str(make(name).version)).model_dump() for name in names()
     ]
-    assert [policy.name for policy in identity.policies()] == ["fcfs_baseline", "rolling_heuristic"]
+    assert [policy.name for policy in identity.policies()] == [
+        "cpsat_rolling",
+        "fcfs_baseline",
+        "joint_rolling",
+        "rolling_heuristic",
+    ]
 
 
 def test_what_a_worker_says_of_itself_is_what_the_api_tells_a_client() -> None:

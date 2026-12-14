@@ -187,11 +187,27 @@ def solve_with_fallback(
     primary = chain[0]
     warnings: list[str] = []
     last_plan: ChargingPlan | None = None
+    started_before_deadline = time.perf_counter() < deadline
 
     for idx, algo_name in enumerate(chain):
-        remaining = deadline - time.perf_counter()
+        now = time.perf_counter()
+        remaining = deadline - now
         if remaining <= 0.0:
-            break
+            if idx == 0 or not started_before_deadline:
+                break
+            if algo_name != "heuristic":
+                continue
+            # Keep deterministic fast heuristic viable when an upstream solver slightly overran.
+            stage_deadline = now + 0.1
+        else:
+            tail = chain[idx + 1 :]
+            if not tail:
+                stage_deadline = deadline
+            elif tail == ["heuristic"]:
+                reserve = min(0.10, remaining * 0.15)
+                stage_deadline = now + max(0.01, remaining - reserve)
+            else:
+                stage_deadline = now + max(0.05, remaining * 0.60)
 
         opt = registry.create(
             algo_name,
@@ -199,7 +215,7 @@ def solve_with_fallback(
             fallback_chain=fallback_chain,
         )
         try:
-            plan = opt.solve(problem, problem.options, deadline_ts=deadline)
+            plan = opt.solve(problem, problem.options, deadline_ts=stage_deadline)
         except Exception as exc:  # pragma: no cover - defensive fallback guard
             warnings.append(f"{algo_name} raised {type(exc).__name__}: {exc}")
             continue

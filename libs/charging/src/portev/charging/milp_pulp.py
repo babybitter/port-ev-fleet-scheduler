@@ -129,6 +129,18 @@ class OrtoolsLinearSolver(LpSolver_API):
 
         constraints = list(lp.constraints())
         for con in constraints:
+            if (time.perf_counter() - t0) * 1000.0 >= self.time_limit_ms:
+                return LpSolveStats(
+                    solver=self.resolved_engine,
+                    status=pulp.LpSolveStatus.TimeLimit,
+                    has_solution=False,
+                    time=time.perf_counter() - t0,
+                    objective=None,
+                    best_bound=None,
+                    num_variables=len(var_map),
+                    num_constraints=len(constraints),
+                    is_mip=bool(lp.isMIP()),
+                )
             lb = -math.inf
             ub = math.inf
             if con.sense == pulp.LpConstraintEQ:
@@ -147,8 +159,21 @@ class OrtoolsLinearSolver(LpSolver_API):
             model.objective.offset = float(lp.objective.constant)
         model.objective.is_maximize = lp.sense == pulp.LpMaximize
 
+        rem_ms = int(self.time_limit_ms - (time.perf_counter() - t0) * 1000.0)
+        if rem_ms <= 0:
+            return LpSolveStats(
+                solver=self.resolved_engine,
+                status=pulp.LpSolveStatus.TimeLimit,
+                has_solution=False,
+                time=time.perf_counter() - t0,
+                objective=None,
+                best_bound=None,
+                num_variables=len(var_map),
+                num_constraints=len(constraints),
+                is_mip=bool(lp.isMIP()),
+            )
         params = mathopt.SolveParameters(
-            time_limit=datetime.timedelta(milliseconds=self.time_limit_ms),
+            time_limit=datetime.timedelta(milliseconds=rem_ms),
             relative_gap_tolerance=self.relative_gap if self.relative_gap > 0.0 else None,
         )
         res = mathopt.solve(model, solver_type, params=params)
@@ -506,6 +531,10 @@ class MilpPulpChargingOptimizer:
         unserved_penalty = 5000.0
         obj_terms = [w_peak * peak_var]
         for idx, cand in enumerate(all_cands):
+            if idx % 200 == 0 and time.perf_counter() >= deadline_ts:
+                return self._timeout_plan(
+                    problem, cfg_hash, req_engine, (time.perf_counter() - started) * 1000.0
+                )
             coeff = (
                 -unserved_penalty
                 + w_tardy * cand.tardiness_min
@@ -519,21 +548,28 @@ class MilpPulpChargingOptimizer:
         for v_id, indices in by_vehicle.items():
             prob.addConstraint(pulp.lpSum(z[i] for i in indices) <= 1, name=f"one_{v_id}")
 
-        # Exact continuous breakpoint intervals covering every candidate start/end & slot grid.
-        pts: set[float] = {float(a) for a, _ in slots} | {float(problem.horizon.end_min)}
-        for cand in all_cands:
-            pts.add(cand.start_min)
-            pts.add(cand.end_min)
-        intervals = sorted(pts)
+        # Group constraints on horizon slot segments (plus sub-slot splits only when slot_min > 15)
+        # so build + solve stays fast and strictly within deadline_ts.
+        if float(problem.horizon.slot_min) > 15.0:
+            pts: set[float] = {float(a) for a, _ in slots} | {float(problem.horizon.end_min)}
+            for cand in all_cands:
+                pts.add(cand.start_min)
+                pts.add(cand.end_min)
+            intervals = sorted(pts)
+        else:
+            intervals = [float(a) for a, _ in slots] + [float(problem.horizon.end_min)]
 
         for seg_idx, (a, b) in enumerate(pairwise(intervals)):
+            if seg_idx % 20 == 0 and time.perf_counter() >= deadline_ts:
+                return self._timeout_plan(
+                    problem, cfg_hash, req_engine, (time.perf_counter() - started) * 1000.0
+                )
             if b - a <= EPS:
                 continue
-            mid = 0.5 * (a + b)
             active_on_charger: dict[str, list[int]] = {}
             active_all: list[int] = []
             for idx, cand in enumerate(all_cands):
-                if cand.start_min <= mid < cand.end_min:
+                if min(cand.end_min, b) - max(cand.start_min, a) > EPS:
                     active_on_charger.setdefault(cand.charger.charger_id, []).append(idx)
                     active_all.append(idx)
             for ch_id, idxs in active_on_charger.items():
@@ -543,6 +579,7 @@ class MilpPulpChargingOptimizer:
                         name=f"ch_{ch_id}_{seg_idx}",
                     )
             if active_all:
+                mid = 0.5 * (a + b)
                 headroom = max(
                     0.0,
                     max_cap - base_load_at(problem, mid) - booked_load_at(problem, mid),

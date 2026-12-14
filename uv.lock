@@ -849,6 +849,9 @@ dependencies = [
     { name = "jsonschema" },
     { name = "ortools" },
     { name = "portev-contracts" },
+    { name = "portev-dispatch" },
+    { name = "portev-domain" },
+    { name = "portev-sim" },
     { name = "pulp" },
 ]
 
@@ -857,6 +860,9 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "ortools", specifier = ">=9.15" },
     { name = "portev-contracts", editable = "libs/contracts" },
+    { name = "portev-dispatch", editable = "libs/dispatch" },
+    { name = "portev-domain", editable = "libs/domain" },
+    { name = "portev-sim", editable = "libs/sim" },
     { name = "pulp", specifier = ">=4.3" },
 ]
 
