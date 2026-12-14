@@ -10,7 +10,18 @@ export default defineConfig({
   testDir: "./e2e",
   // One browser, the one Playwright downloads itself, so that a run means the
   // same on every machine. The other engines are looked at by hand.
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Enable hardware D3D11 ANGLE on Windows workstations while keeping Linux CI headless-safe.
+        ...(process.platform === "win32" && !process.env.CI
+          ? { launchOptions: { args: ["--use-gl=angle", "--use-angle=d3d11"] } }
+          : {}),
+      },
+    },
+  ],
   // A test marked `only` is for one machine and one moment; it stops a run on CI.
   forbidOnly: Boolean(process.env.CI),
   // What failed has to fail again on a rerun before it is looked at.

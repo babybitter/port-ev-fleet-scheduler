@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/features/scene3d/PortSceneCanvas", () => ({
+  default: () => <div data-testid="mock-port-canvas" />,
+}));
+
 import { App } from "@/app/App";
 import { PAGES, type Page } from "@/app/pages";
 import { json, OPERATOR, refused, stubApi } from "@/test/api";
@@ -58,6 +62,7 @@ describe("the shell", () => {
     render(<App />);
     await screen.findByText("操作员会话");
 
+    fireEvent.click(screen.getByRole("link", { name: "回放台" }));
     expect(screen.getByText("这一页还在建设中。")).toBeDefined();
     fireEvent.click(screen.getByRole("link", { name: "评估实验室" }));
 

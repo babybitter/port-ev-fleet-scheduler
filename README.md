@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 第一、二阶段已全部交付，当前进入**第三阶段（前端可视化与联调）**：已完成世界状态外部 store（`WorldStore`、纯函数 `apply(state, event)`、0.25 秒播放缓冲、时钟校准与 10 Hz HUD 节流）及 `/ws`（`events-v1`）断线续传客户端联调；三维场景骨架、集卡动画、回放台、调度台 Dashboard、确认流、充电配置页与评估实验室将按顺序依次交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 第一、二阶段已全部交付，当前进入**第三阶段（前端可视化与联调）**：已完成世界状态外部 store（`WorldStore`、纯函数 `apply(state, event)`、0.25 秒播放缓冲、时钟校准与 10 Hz HUD 节流）、`/ws`（`events-v1`）断线续传客户端联调，以及基于 Three.js / R3F 的懒加载三维港区场景骨架（12 节点、17 边路网、堆场泊位与 3 个充电站、正交等距相机预设与 DPR 上限 1.5 自适应画质）；集卡插值动画、回放台、调度台 Dashboard、确认流、充电配置页与评估实验室将按顺序依次交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -35,7 +35,7 @@
 | 批量评估               | 30 个场景、多策略与多种子并行批跑，支持数据库租约接管、按负荷分组、配对比较（含 P90 与不利差值保留）、CSV/JSON/Markdown 输出及三重指纹                                                                                                                                                                                                  | 可用   |
 | 决策可解释             | 每次派单给出选择理由和被排除的候选                                                                                                                                                                                                                                                                                                      | 未交付 |
 | 可复现                 | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                                                                                                                                                                                                                                                      | 未交付 |
-| 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                                                                                                                                                                                                                                                          | 未交付 |
+| 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻；现已交付 12 节点 / 17 边路网、堆场岸桥与 3 充电站三维骨架及分块懒加载（集卡动画与回放台待交付）                                                                                                                                                                                         | 开发中 |
 | 扰动与数据质量         | 充电位停运、任务波峰、道路变慢、车辆延迟；缺失/异常 SOC 隔离与恢复、过时遥测/充电位丢弃、重复任务去重；经命令与回执台账注入并在快照续算时锁定已承诺动作；120 个单扰动与 480 个质量用例全部通过校验                                                                                                                                      | 可用   |
 
 ## 快速开始
@@ -350,7 +350,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出及 `python -m portev.batch_eval.gate` CI KPI 回归门槛；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、四个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器与 `/ws`（`events-v1`）客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出及 `python -m portev.batch_eval.gate` CI KPI 回归门槛；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、四个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器、`/ws`（`events-v1`）客户端，以及按需懒加载的 `scene3d` 三维港区骨架（调度台首页已挂载）。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -382,7 +382,7 @@ Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker in
 清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
 
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
-跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照、模型登记）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证，最新全仓结果为 Python `2187 passed, 1 skipped`（分支覆盖率 `96.14%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
+跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照、模型登记）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证，当前已验证前端单测 `57 passed`（语句 `94.57%` / 分支 `85.15%`）、Playwright 端到端 `12 passed`（含三维场景懒加载与 `60.37 FPS` 稳态渲染）及 Python `2187 passed, 1 skipped`（分支覆盖率 `96.14%`）。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

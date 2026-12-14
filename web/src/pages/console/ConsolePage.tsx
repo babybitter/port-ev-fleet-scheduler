@@ -1,11 +1,19 @@
-import { PagePlaceholder } from "@/shared/components/PagePlaceholder";
+import { Card, Typography } from "antd";
 
-/** 调度台：启动一次运行，看着它推进，在需要时介入。 */
+import { PortSceneView } from "@/features/scene3d";
+import { usePageTitle } from "@/shared/usePageTitle";
+
 export function ConsolePage() {
+  usePageTitle("调度台");
+
   return (
-    <PagePlaceholder
-      title="调度台"
-      coming="启动一次运行，看着它推进：任务派发表、每次派单的理由与确认流、三维场景，以及 KPI 条。"
-    />
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <Typography.Title level={2} style={{ margin: 0 }}>
+        调度台
+      </Typography.Title>
+      <Card size="small" title="港区三维数字孪生（12 节点 · 17 边 · 3 充电位）">
+        <PortSceneView height={460} />
+      </Card>
+    </div>
   );
 }

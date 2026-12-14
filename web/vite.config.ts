@@ -11,6 +11,57 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|react-router|react-is|scheduler|@tanstack)[\\/]/,
+              priority: 40,
+            },
+            {
+              name: "vendor-three",
+              test: /node_modules[\\/]three[\\/]/,
+              maxSize: 420_000,
+              priority: 30,
+            },
+            {
+              name: "vendor-r3f",
+              test: /node_modules[\\/](@react-three|three-stdlib|suspend-react|its-fine|camera-controls|react-reconciler|maath|troika-)[\\/]?/,
+              priority: 25,
+            },
+            {
+              name: "vendor-antd-icons",
+              test: /node_modules[\\/]@ant-design[\\/]/,
+              priority: 24,
+            },
+            {
+              name: "vendor-rc",
+              test: /node_modules[\\/](@rc-component|rc-)/,
+              priority: 22,
+            },
+            {
+              name: "vendor-antd",
+              test: /node_modules[\\/]antd[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "vendor-zrender",
+              test: /node_modules[\\/]zrender[\\/]/,
+              priority: 22,
+            },
+            {
+              name: "vendor-echarts",
+              test: /node_modules[\\/]echarts[\\/]/,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       // Not the short form `"/api": api`: it turns `changeOrigin` on, and the
