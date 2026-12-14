@@ -7,6 +7,7 @@
     { "$ref": "#/$defs/RunLoad" },
     { "$ref": "#/$defs/RunAdvance" },
     { "$ref": "#/$defs/RunInject" },
+    { "$ref": "#/$defs/RunObserve" },
     { "$ref": "#/$defs/RunCancel" },
     { "$ref": "#/$defs/RunSnapshot" },
     { "$ref": "#/$defs/BatchAck" },
@@ -105,6 +106,23 @@
             "disturbance": {
               "type": "object",
               "description": "The disturbance, as the `Disturbance` of `scenario.v1.json` writes it."
+            }
+          }
+        }
+      ]
+    },
+    "RunObserve": {
+      "description": "Feed an incoming telemetry observation or data-quality case into the run.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["observation"],
+          "properties": {
+            "op": { "const": "run.observe" },
+            "observation": {
+              "type": "object",
+              "description": "The incoming observation record (`source`, `event_id`, `entity_type`, `entity_id`, `field`, `value`, plus optional timestamps and fault metadata)."
             }
           }
         }

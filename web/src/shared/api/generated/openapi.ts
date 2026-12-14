@@ -843,10 +843,10 @@ export interface components {
             run_id: string;
             /**
              * Op
-             * @description `run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in.
+             * @description `run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.observe`: feed an observation or data-quality case into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in.
              * @enum {string}
              */
-            op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+            op: "run.start" | "run.advance" | "run.inject" | "run.observe" | "run.cancel" | "run.snapshot";
             /**
              * Args
              * @description What the job was given; an empty object when nothing.
@@ -919,7 +919,7 @@ export interface components {
              * @description What the job asks for.
              * @enum {string}
              */
-            op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+            op: "run.start" | "run.advance" | "run.inject" | "run.observe" | "run.cancel" | "run.snapshot";
             /**
              * Status
              * @description How the job stands.

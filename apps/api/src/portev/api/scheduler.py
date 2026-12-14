@@ -1,11 +1,13 @@
 """Background job scheduler and command handlers driving simulation runs.
 
 The API does not run simulations on request threads. Write routes and the
-``disturbance.inject`` / ``run.cancel`` command handlers only enqueue rows in
-``sim_job``. :class:`JobLoop` claims queued jobs up to ``max_workers`` at a
-time (at most one driving job per run), leases workers from :class:`WorkerPool`,
-keeps each returned batch atomically in PostgreSQL, acknowledges kept batches to
-release worker backpressure, and forwards control jobs mid-advance.
+``disturbance.inject`` / ``observation.ingest`` / ``run.cancel`` command
+handlers only enqueue rows in ``sim_job`` (or record source-level duplicates
+in ``observation_receipt``). :class:`JobLoop` claims queued jobs up to
+``max_workers`` at a time (at most one driving job per run), leases workers from
+:class:`WorkerPool`, keeps each returned batch atomically in PostgreSQL,
+acknowledges kept batches to release worker backpressure, and forwards control
+jobs mid-advance.
 """
 
 from __future__ import annotations
@@ -29,13 +31,14 @@ from portev.contracts import (
     RunCancel,
     RunInject,
     RunLoad,
+    RunObserve,
     RunSnapshot,
 )
-from portev.persistence import batches, jobs, runs, scenarios
+from portev.persistence import batches, jobs, receipts, runs, scenarios
 from portev.persistence.batches import BatchRefused, Ending
 from portev.persistence.commands import CommandRejected, Handler, QueuedCommand
 from portev.persistence.jobs import Claimed
-from portev.persistence.runtime import SimSnapshot
+from portev.persistence.runtime import SimJob, SimSnapshot
 from portev.worker import protocol
 
 LOG = logging.getLogger("portev.api")
@@ -74,10 +77,107 @@ def _deliver_cancel(connection: Connection, command: QueuedCommand) -> Mapping[s
     return {}
 
 
+def _normalize_observation(args: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate and normalize an incoming ``observation.ingest`` payload."""
+    source_raw = args.get("source")
+    event_id_raw = args.get("event_id")
+    entity_type_raw = args.get("entity_type")
+    entity_id_raw = args.get("entity_id")
+    field_raw = args.get("field") if args.get("field") is not None else args.get("field_name")
+    checks = {
+        "source": source_raw,
+        "event_id": event_id_raw,
+        "entity_type": entity_type_raw,
+        "entity_id": entity_id_raw,
+        "field": field_raw,
+    }
+    for name, value in checks.items():
+        if not isinstance(value, str) or not value.strip():
+            raise CommandRejected(f"Invalid observation args: {name!r} must be a non-empty string")
+    entity_type = str(entity_type_raw).strip()
+    if entity_type not in ("vehicle", "charger", "task"):
+        raise CommandRejected(f"Invalid observation args: unsupported entity_type {entity_type!r}")
+    observed_at_raw = args.get("observed_at_min", 0.0)
+    sequence_raw = args.get("sequence", 0)
+    if isinstance(observed_at_raw, bool) or isinstance(sequence_raw, bool):
+        raise CommandRejected("Invalid observation args: timestamps and sequence must be numeric")
+    try:
+        observed_at_min = float(0.0 if observed_at_raw is None else observed_at_raw)
+        sequence = int(0 if sequence_raw is None else sequence_raw)
+    except (TypeError, ValueError) as exc:
+        raise CommandRejected(f"Invalid observation args: {exc}") from exc
+    if observed_at_min < 0 or sequence < 0:
+        raise CommandRejected("Invalid observation args: observed_at_min and sequence must be >= 0")
+    return {
+        "source": str(source_raw).strip(),
+        "event_id": str(event_id_raw).strip(),
+        "entity_type": entity_type,
+        "entity_id": str(entity_id_raw).strip(),
+        "field": str(field_raw).strip(),
+        "value": args.get("value"),
+        "observed_at_min": observed_at_min,
+        "sequence": sequence,
+        "fault_type": None if args.get("fault_type") is None else str(args["fault_type"]),
+        "case_id": None if args.get("case_id") is None else str(args["case_id"]),
+        "injected_value": (
+            None if args.get("injected_value") is None else str(args["injected_value"])
+        ),
+    }
+
+
+def _deliver_observe(connection: Connection, command: QueuedCommand) -> Mapping[str, Any]:
+    """Validate observation payload, deduplicate by source/event_id, or enqueue ``run.observe``."""
+    obs = _normalize_observation(command.args)
+    prior_receipts = receipts.find_by_source_event(
+        connection, command.run_id, obs["source"], obs["event_id"]
+    )
+    in_flight = connection.execute(
+        select(SimJob.job_id)
+        .where(
+            SimJob.run_id == command.run_id,
+            SimJob.op == "run.observe",
+            SimJob.command_id != command.command_id,
+            SimJob.status.in_(("queued", "running", "completed")),
+            SimJob.args["source"].as_string() == obs["source"],
+            SimJob.args["event_id"].as_string() == obs["event_id"],
+        )
+        .limit(1)
+    ).first()
+    if prior_receipts or in_flight is not None:
+        prior_value = prior_receipts[-1]["after_value"] if prior_receipts else None
+        receipts.write_receipts(
+            connection,
+            command.run_id,
+            [
+                {
+                    "source": obs["source"],
+                    "event_id": obs["event_id"],
+                    "entity_id": obs["entity_id"],
+                    "field": obs["field"],
+                    "outcome": "duplicate",
+                    "before_value": prior_value,
+                    "after_value": prior_value,
+                }
+            ],
+        )
+        return {"deduplicated": True, "outcome": "duplicate"}
+
+    jobs.enqueue(
+        connection,
+        run_id=command.run_id,
+        op="run.observe",
+        args=obs,
+        command_id=command.command_id,
+        job_id=jobs.id_for(command.command_id),
+    )
+    return {}
+
+
 def default_command_handlers() -> dict[str, Handler]:
     """The run commands handled by queueing simulation worker jobs."""
     return {
         "disturbance.inject": Handler(deliver=_deliver_inject, any_revision=False),
+        "observation.ingest": Handler(deliver=_deliver_observe, any_revision=False),
         "run.cancel": Handler(deliver=_deliver_cancel, any_revision=True),
     }
 
@@ -244,6 +344,12 @@ class JobLoop:
                 op="run.inject",
                 disturbance=dict(claimed.args),
             )
+        if claimed.op == "run.observe":
+            return RunObserve(
+                request_id=request_id,
+                op="run.observe",
+                observation=dict(claimed.args),
+            )
         if claimed.op == "run.cancel":
             return RunCancel(request_id=request_id, op="run.cancel")
         return RunSnapshot(request_id=request_id, op="run.snapshot")
@@ -408,7 +514,7 @@ class JobLoop:
         control_jobs: dict[str, Claimed],
         extra_cancels: list[Claimed],
     ) -> tuple[bool, bool]:
-        """Claim and forward queued ``run.inject`` / ``run.cancel`` jobs for ``run_id``.
+        """Claim and forward queued control jobs (`run.inject`, `run.observe`, `run.cancel`).
 
         Returns ``(cancel_sent, pipe_failed)``.
         """
@@ -426,6 +532,17 @@ class JobLoop:
                             request_id=ctrl_req_id,
                             op="run.inject",
                             disturbance=dict(ctrl.args),
+                        )
+                    )
+                    if not ok:
+                        return cancel_sent, True
+                elif ctrl.op == "run.observe":
+                    control_jobs[ctrl_req_id] = ctrl
+                    ok = handle.send(
+                        RunObserve(
+                            request_id=ctrl_req_id,
+                            op="run.observe",
+                            observation=dict(ctrl.args),
                         )
                     )
                     if not ok:

@@ -76,7 +76,7 @@ export interface Run {
     /**
      * What the job asks for.
      */
-    op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+    op: "run.start" | "run.advance" | "run.inject" | "run.observe" | "run.cancel" | "run.snapshot";
     /**
      * How the job stands.
      */

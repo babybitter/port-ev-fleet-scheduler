@@ -43,6 +43,7 @@ from portev.sim.fleet import (
     Way,
     Worked,
 )
+from portev.sim.observation import Activity, QualityStatus
 
 
 def work_out(
@@ -54,6 +55,7 @@ def work_out(
     *,
     not_before: Minutes,
     queueing: Queueing,
+    travel_multiplier: float = 1.0,
 ) -> Worked | Refused:
     """What it takes `vehicle`, as it will be when it is free, to do `task`.
 
@@ -62,9 +64,17 @@ def work_out(
     whichever is more, the level the vehicle is charged to by default or what
     the task needs on top of its reserve.
     """
+    if vehicle.quality is not QualityStatus.VALID or vehicle.activity is Activity.QUARANTINED:
+        return Refused(f"{vehicle.name} is quarantined for data quality ({vehicle.quality.value})")
+    if vehicle.activity is Activity.UNAVAILABLE or vehicle.delayed_until_min is not None:
+        return Refused(f"{vehicle.name} is unavailable until {vehicle.delayed_until_min}")
+    if charger is not None and charger.is_stale:
+        return Refused(f"{charger.name} status is stale and cannot be reserved")
     if charger is None:
-        return _straight(vehicle, task, travel, not_before)
-    return _by_charger(vehicle, task, travel, charger, charge_to_kwh, not_before, queueing)
+        return _straight(vehicle, task, travel, not_before, travel_multiplier)
+    return _by_charger(
+        vehicle, task, travel, charger, charge_to_kwh, not_before, queueing, travel_multiplier
+    )
 
 
 def slot(
@@ -96,12 +106,22 @@ def slot(
     return Window(begin, end)
 
 
+def _scaled_leg(leg: Leg, multiplier: float) -> Leg:
+    if multiplier == 1.0:
+        return leg
+    return Leg(leg.distance_km, Minutes(leg.travel_min * multiplier))
+
+
 def _straight(
-    vehicle: VehicleRecord, task: Task, travel: TravelMatrix, not_before: Minutes
+    vehicle: VehicleRecord,
+    task: Task,
+    travel: TravelMatrix,
+    not_before: Minutes,
+    travel_multiplier: float = 1.0,
 ) -> Worked | Refused:
     start = vehicle.when_free
     try:
-        leg = travel.empty(start.node_id, task.origin_node)
+        leg = _scaled_leg(travel.empty(start.node_id, task.origin_node), travel_multiplier)
         to_origin = _going(
             vehicle,
             start.node_id,
@@ -119,6 +139,7 @@ def _straight(
         None,
         KilowattHours(to_origin.energy_kwh + task.energy_kwh),
         Kilometres(0.0),
+        travel_multiplier,
     )
 
 
@@ -130,6 +151,7 @@ def _by_charger(
     charge_to_kwh: KilowattHours | None,
     not_before: Minutes,
     queueing: Queueing,
+    travel_multiplier: float = 1.0,
 ) -> Worked | Refused:
     who = vehicle.name
     known = vehicle.vehicle
@@ -142,13 +164,13 @@ def _by_charger(
             start.node_id,
             charger.node_id,
             max(start.from_min, not_before),
-            travel.empty(start.node_id, charger.node_id),
+            _scaled_leg(travel.empty(start.node_id, charger.node_id), travel_multiplier),
             start.soc_kwh,
         )
         at_charger = to_charger.arrives_with_kwh
         if at_charger < known.reserve_kwh:
             return Refused(_below(who, f"reach {charger.name}", vehicle, at_charger))
-        back = travel.empty(charger.node_id, task.origin_node)
+        back = _scaled_leg(travel.empty(charger.node_id, task.origin_node), travel_multiplier)
         remaining = KilowattHours(
             leg_energy_kwh(back.distance_km, known.empty_kwh_per_km) + task.energy_kwh
         )
@@ -218,6 +240,7 @@ def _by_charger(
         ),
         remaining,
         to_charger.distance_km,
+        travel_multiplier,
     )
 
 
@@ -228,6 +251,7 @@ def _worked_out(
     charge: Charge | None,
     spent: KilowattHours,
     by_charger_km: Kilometres,
+    travel_multiplier: float = 1.0,
 ) -> Worked | Refused:
     """What is the same straight and by a charger: the task itself, and whether the reserve is kept.
 
@@ -238,7 +262,12 @@ def _worked_out(
     """
     leaves_with = vehicle.when_free.soc_kwh if charge is None else charge.charged_kwh
     start_min = max(task.release_min, to_origin.arrive_min)
-    finish_min = Minutes(start_min + task.loaded_travel_min + task.handling_min)
+    loaded_travel_min = (
+        task.loaded_travel_min
+        if travel_multiplier == 1.0
+        else Minutes(task.loaded_travel_min * travel_multiplier)
+    )
+    finish_min = Minutes(start_min + loaded_travel_min + task.handling_min)
     after = leaves_with - spent
     if after < vehicle.vehicle.reserve_kwh:
         return Refused(_below(vehicle.name, f"finish {task.name}", vehicle, after))
@@ -268,7 +297,7 @@ def _worked_out(
             Minutes(start_min + task.handling_min),
             finish_min,
             task.loaded_distance_km,
-            task.loaded_travel_min,
+            loaded_travel_min,
             task.energy_kwh,
             to_origin.arrives_with_kwh - task.handling_energy_kwh,
             after,

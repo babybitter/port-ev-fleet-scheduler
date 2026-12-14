@@ -49,10 +49,10 @@ RESERVATION_STATUSES = ("active", "completed", "cancelled")
 # How the charging problem contract calls what is known about the data of a vehicle.
 QUALITY_STATUSES = ("valid", "missing_soc", "soc_outlier", "stale")
 # What a job asks of a simulation worker, and how it can stand and fail.
-JOB_OPS = ("run.start", "run.advance", "run.inject", "run.cancel", "run.snapshot")
+JOB_OPS = ("run.start", "run.advance", "run.inject", "run.observe", "run.cancel", "run.snapshot")
 # The jobs that change what a run is doing while another job drives it, and so
 # are handed to that job's worker at once.
-CONTROL_OPS = ("run.inject", "run.cancel")
+CONTROL_OPS = ("run.inject", "run.observe", "run.cancel")
 JOB_STATUSES = ("queued", "running", "completed", "failed", "cancelled")
 JOB_FAILURES = ("refused", "worker_died", "timeout", "abandoned", "not_kept")
 RETRYABLE_FAILURES = ("worker_died", "timeout", "abandoned")

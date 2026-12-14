@@ -33,17 +33,23 @@ UNASSIGNED = "task.unassigned"
 DEPARTED = "vehicle.departed"
 ARRIVED = "vehicle.arrived"
 IDLE = "vehicle.idle"
+DELAYED = "vehicle.delayed"
 QUEUED = "charge.queued"
 CHARGE_STARTED = "charge.started"
 CHARGE_ENDED = "charge.ended"
 CHARGE_CANCELLED = "charge.cancelled"
 OUTAGE = "charger.outage"
 RESTORED = "charger.restored"
+CHARGER_STALE = "charger.stale"
 LOW = "soc.low"
 CRITICAL = "soc.critical"
+SOC_INVALID = "soc.invalid"
 INJECTED = "disturbance.injected"
 APPLIED = "disturbance.applied"
 EXPIRED = "disturbance.expired"
+QUALITY_QUARANTINED = "quality.quarantined"
+QUALITY_DEDUPLICATED = "quality.deduplicated"
+QUALITY_STALE = "quality.stale"
 
 # Why a vehicle leaves a node.
 EMPTY = "empty"
@@ -274,11 +280,30 @@ CARRIES = Step(frozenset({Activity.HANDLING}), Activity.MOVING_LOADED)
 ARRIVES = Step(frozenset({Activity.MOVING_EMPTY, Activity.MOVING_LOADED}), Activity.IDLE)
 TAKES_UP = Step(frozenset({Activity.IDLE}), Activity.HANDLING)
 IS_IDLE = Step[Activity].told_when(Activity.IDLE)
+RETURNS = Step(frozenset({Activity.UNAVAILABLE, Activity.QUARANTINED}), Activity.IDLE)
 JOINS_THE_QUEUE = Step(frozenset({Activity.IDLE}), Activity.QUEUED)
 IS_PLUGGED_IN = Step(frozenset({Activity.QUEUED}), Activity.CHARGING)
 IS_UNPLUGGED = Step(frozenset({Activity.CHARGING}), Activity.IDLE)
 LEAVES_THE_QUEUE = Step(frozenset({Activity.QUEUED}), Activity.IDLE)
 GOES_ON = Step[Activity].told_when(Activity.MOVING_EMPTY)
+GOES_UNAVAILABLE = Step(frozenset({Activity.IDLE, Activity.UNAVAILABLE}), Activity.UNAVAILABLE)
+STAYS_DELAYED = Step[Activity].told_when(
+    Activity.MOVING_EMPTY,
+    Activity.HANDLING,
+    Activity.MOVING_LOADED,
+    Activity.QUEUED,
+    Activity.CHARGING,
+    Activity.QUARANTINED,
+)
+QUARANTINES = Step(frozenset({Activity.IDLE, Activity.QUARANTINED}), Activity.QUARANTINED)
+STAYS_QUARANTINED = Step[Activity].told_when(
+    Activity.MOVING_EMPTY,
+    Activity.HANDLING,
+    Activity.MOVING_LOADED,
+    Activity.QUEUED,
+    Activity.CHARGING,
+    Activity.UNAVAILABLE,
+)
 
 VEHICLE = Transitions[Activity](
     "vehicle",
@@ -288,7 +313,9 @@ VEHICLE = Transitions[Activity](
         ARRIVED: ("arrive", (ARRIVES,)),
         # The task's events that are the vehicle's doing too.
         STARTED: ("take up a task", (TAKES_UP,)),
-        IDLE: ("be idle", (IS_IDLE,)),
+        IDLE: ("be idle", (IS_IDLE, RETURNS)),
+        DELAYED: ("be delayed", (GOES_UNAVAILABLE, STAYS_DELAYED)),
+        SOC_INVALID: ("have invalid SOC", (QUARANTINES, STAYS_QUARANTINED)),
         QUEUED: ("join the queue of a charger", (JOINS_THE_QUEUE,)),
         CHARGE_STARTED: ("be plugged in", (IS_PLUGGED_IN,)),
         CHARGE_ENDED: ("be unplugged", (IS_UNPLUGGED,)),
@@ -327,6 +354,10 @@ class VehicleRecord:
     A vehicle that has set out is left to arrive. Of all it was to do there,
     this way is the only thing kept.
     """
+    delayed_until_min: Minutes | None = None
+    """Minute until which an injected vehicle delay keeps the vehicle unavailable once free."""
+    pending_quarantine: bool = False
+    """True when an invalid SOC arrived mid-commitment and quarantines the vehicle once idle."""
 
     @classmethod
     def at_start(cls, vehicle: Vehicle) -> VehicleRecord:
@@ -482,11 +513,18 @@ class Booking:
 
 TAKEN = Step(frozenset({ChargerStatus.AVAILABLE}), ChargerStatus.OCCUPIED)
 FREED = Step(frozenset({ChargerStatus.OCCUPIED}), ChargerStatus.AVAILABLE)
+FREED_TO_STALE = Step(frozenset({ChargerStatus.OCCUPIED}), ChargerStatus.STALE)
 GOES_OUT = Step(
-    frozenset({ChargerStatus.AVAILABLE, ChargerStatus.OCCUPIED}), ChargerStatus.OUT_OF_SERVICE
+    frozenset({ChargerStatus.AVAILABLE, ChargerStatus.OCCUPIED, ChargerStatus.STALE}),
+    ChargerStatus.OUT_OF_SERVICE,
 )
 KEEPS_OUT = Step[ChargerStatus].told_when(ChargerStatus.OUT_OF_SERVICE)
 BACK = Step(frozenset({ChargerStatus.OUT_OF_SERVICE}), ChargerStatus.AVAILABLE)
+RECOVER_STALE = Step(frozenset({ChargerStatus.STALE}), ChargerStatus.AVAILABLE)
+STALENS = Step(frozenset({ChargerStatus.AVAILABLE, ChargerStatus.STALE}), ChargerStatus.STALE)
+KEEPS_STALE_ACTIVE = Step[ChargerStatus].told_when(
+    ChargerStatus.OCCUPIED, ChargerStatus.OUT_OF_SERVICE
+)
 
 CHARGER = Transitions[ChargerStatus](
     "charger",
@@ -496,7 +534,8 @@ CHARGER = Transitions[ChargerStatus](
         # Also when it went out of service from under the session.
         CHARGE_ENDED: ("be unplugged from", (FREED, KEEPS_OUT)),
         OUTAGE: ("go out of service", (GOES_OUT, KEEPS_OUT)),
-        RESTORED: ("come back into service", (BACK,)),
+        RESTORED: ("come back into service", (BACK, RECOVER_STALE)),
+        CHARGER_STALE: ("have stale status", (STALENS, KEEPS_STALE_ACTIVE)),
     },
 )
 
@@ -515,6 +554,13 @@ class ChargerRecord:
     An outage is among them from the moment it is let into the run, before it
     takes effect, so that nothing is planned in its stretch.
     """
+    stale_pending: bool = False
+    """True when stale telemetry arrived while occupied/out_of_service."""
+
+    @property
+    def is_stale(self) -> bool:
+        """Whether stale telemetry currently blocks new reservations on this charger."""
+        return self.status is ChargerStatus.STALE or self.stale_pending
 
     @property
     def charger_id(self) -> str:

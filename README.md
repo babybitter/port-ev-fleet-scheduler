@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：开发中。** 目前可用的是工程骨架、工具链、24 份数据契约、数据库迁移（至 `0005`）与 32 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、异步运行/作业调度、仿真 Worker 子进程池与监管、WebSocket 实时事件推送与回放读端点、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、测试底座（一条命令跑完全部测试、不变量测试、浏览器端到端冒烟、覆盖率门槛）、容器栈（数据库、API、nginx）和前端应用壳；其余调度策略、批量评估与业务页面尚未交付。功能表里的状态随交付进度更新。
+> **项目状态：开发中。** 目前可用的是工程骨架、工具链、24 份数据契约、数据库迁移（至 `0006`）与 32 张表、场景数据导入、API 的应用装配与统一错误、会话与 CSRF 防护、命令通道、异步运行/作业调度、仿真 Worker 子进程池与监管、WebSocket 实时事件推送与回放读端点、四类扰动注入与四类数据质量门控（含观测回执台账与快照续算锁定）、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、测试底座（一条命令跑完全部测试、不变量测试、浏览器端到端冒烟、覆盖率门槛）、容器栈（数据库、API、nginx）和前端应用壳；其余调度策略、批量评估与业务页面尚未交付。功能表里的状态随交付进度更新。
 
 ## 功能特性
 
@@ -19,7 +19,7 @@
 | 容器化启动             | 一条命令启动 PostgreSQL 17、API 与 nginx，含 WebSocket 代理                                                                                                                                                                                                                                                                             | 可用   |
 | API 健康检查           | 存活与就绪端点                                                                                                                                                                                                                                                                                                                          | 可用   |
 | API 会话与防护         | 统一的错误结构；会话 Cookie 与 CSRF 令牌；主机名、来源与请求体大小的检查；交互文档                                                                                                                                                                                                                                                      | 可用   |
-| 命令通道               | 向运行发送命令：命令号幂等、版本检查、发件箱投递、失败重试与三种终态；`disturbance.inject` 与 `run.cancel` 已接入作业调度与 Worker 执行                                                                                                                                                                                                 | 可用   |
+| 命令通道               | 向运行发送命令：命令号幂等、版本检查、发件箱投递、失败重试与三种终态；`disturbance.inject`、`observation.ingest`（带 `(run_id, source, event_id)` 去重与 `observation_receipt` 台账）与 `run.cancel` 已接入作业调度与 Worker 执行                                                                                                       | 可用   |
 | 仿真 Worker 与事件链路 | 异步建运行/推进/快照/重试与能力端点；独立 Worker 子进程池（spawn、心跳、卡死强杀、空闲回收）；`LISTEN/NOTIFY` 加周期补读 WebSocket Hub、每客户端有界队列与慢客户端断连（1008）、事件与快照回放端点                                                                                                                                      | 可用   |
 | 前端应用壳             | React 19：布局与菜单、路由与 404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端、会话状态、开发代理                                                                                                                                                                                                                                   | 可用   |
 | 领域内核               | 实体、六种度量的单位类型、不变量，以及能量模型（任务与空驶能耗、SOC 折算、线性充电、出发与完成时刻）；纯 Python，持续集成强制它不做 I/O、不依赖任何包                                                                                                                                                                                   | 可用   |
@@ -36,7 +36,7 @@
 | 决策可解释             | 每次派单给出选择理由和被排除的候选                                                                                                                                                                                                                                                                                                      | 未交付 |
 | 可复现                 | 场景、策略、求解器种子分别记录，同种子结果逐条相同                                                                                                                                                                                                                                                                                      | 未交付 |
 | 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻                                                                                                                                                                                                                                                                                          | 未交付 |
-| 扰动与数据质量         | 充电位停运、任务波峰、道路变慢、车辆延迟；四类异常数据                                                                                                                                                                                                                                                                                  | 未交付 |
+| 扰动与数据质量         | 充电位停运、任务波峰、道路变慢、车辆延迟；缺失/异常 SOC 隔离与恢复、过时遥测/充电位丢弃、重复任务去重；经命令与回执台账注入并在快照续算时锁定已承诺动作；120 个单扰动与 480 个质量用例全部通过校验                                                                                                                                      | 可用   |
 
 ## 快速开始
 
@@ -344,7 +344,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0005`）、数据集导入、场景装配、运行与作业队列、整批原子落库、事件与快照回放读函数和命令通道。`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -376,7 +376,7 @@ Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker in
 清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
 
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
-跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后单独不设 `PORTEV_STACK_URL` 跑 `uv run pytest` 的结果是 `2118 passed, 17 skipped`。要一次跑完、只跳过 Windows 文件权限测试，用 `pnpm test:all`。
+跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证的结果为 Python `2146 passed, 1 skipped`（分支覆盖率 `96.75%`）、前端单元测试 `31 passed`、Playwright 端到端 `11 passed`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

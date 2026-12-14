@@ -119,6 +119,7 @@ def test_every_request_and_every_reply_is_one_the_worker_knows() -> None:
         protocol.LOAD,
         protocol.ADVANCE,
         protocol.INJECT,
+        protocol.OBSERVE,
         protocol.CANCEL,
         protocol.SNAPSHOT,
         protocol.ACK,
@@ -147,12 +148,14 @@ def test_stops_outcomes_and_refusals_are_named_as_the_contract_names_them() -> N
         protocol.CANCELLED,
         protocol.TIMED_OUT,
         protocol.INJECTED,
+        protocol.OBSERVED,
     }
     codes = {
         protocol.UNKNOWN_POLICY,
         protocol.NOT_LOADED,
         protocol.RUN_ENDED,
         protocol.CANNOT_INJECT,
+        protocol.CANNOT_OBSERVE,
         protocol.NO_REASON,
         protocol.BAD_REQUEST,
         protocol.FAILED,

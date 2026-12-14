@@ -39,6 +39,7 @@ from portev.sim.fleet import (
     COMPLETED,
     DEPARTED,
     IDLE,
+    RELEASED,
     STARTED,
     UNASSIGNED,
 )
@@ -307,6 +308,7 @@ def read_off(scenario: SimScenario, events: Sequence[Event]) -> WhatCameOfIt:
     contract has that one status for a task that was not done.
     """
     givens = {task_id: _Giving() for task_id in scenario.tasks}
+    dynamic_windows: dict[str, tuple[Minutes, Minutes]] = {}
     vehicles = {vehicle_id: _Vehicle(vehicle) for vehicle_id, vehicle in scenario.vehicles.items()}
     shift_end = scenario.shift_length_min
     sessions: list[ChargeSession] = []
@@ -316,9 +318,16 @@ def read_off(scenario: SimScenario, events: Sequence[Event]) -> WhatCameOfIt:
     for event in events:
         payload = event.payload
         road = vehicles.get(event.entity)
-        if event.type == ASSIGNED and event.entity in givens:
+        if event.type == RELEASED and event.entity not in scenario.tasks:
+            givens.setdefault(event.entity, _Giving())
+            dynamic_windows[event.entity] = (
+                Minutes(_number(payload, "release_min")),
+                Minutes(_number(payload, "deadline_min")),
+            )
+            continue
+        if event.type == ASSIGNED:
             # Given again after it was taken back: what the last giving cost is the shift's now.
-            giving = givens[event.entity]
+            giving = givens.setdefault(event.entity, _Giving())
             uncarried_kwh += giving.driving_kwh
             spent_min += giving.spent_min
             givens[event.entity] = _Giving(given_at=event.seq)
@@ -429,8 +438,14 @@ def read_off(scenario: SimScenario, events: Sequence[Event]) -> WhatCameOfIt:
         elif event.type == UNASSIGNED and event.entity in givens:
             givens[event.entity].came_out = LEFT_ALONE
 
+    windows: list[tuple[str, Minutes, Minutes]] = [
+        (task_id, task.release_min, task.deadline_min) for task_id, task in scenario.tasks.items()
+    ]
+    windows.extend(
+        (task_id, rel_min, dl_min) for task_id, (rel_min, dl_min) in dynamic_windows.items()
+    )
     results: list[TaskResult] = []
-    for task_id, task in scenario.tasks.items():
+    for task_id, release_min, deadline_min in windows:
         giving = givens[task_id]
         spent_min += giving.spent_min
         done = giving.came_out in (DONE, DONE_AFTER_SHIFT)
@@ -446,8 +461,8 @@ def read_off(scenario: SimScenario, events: Sequence[Event]) -> WhatCameOfIt:
                 task_id=task_id,
                 status=LEFT_ALONE if giving.came_out is None else giving.came_out,
                 vehicle_id=giving.vehicle_id if done else None,
-                release_min=task.release_min,
-                deadline_min=task.deadline_min,
+                release_min=release_min,
+                deadline_min=deadline_min,
                 task_start_min=giving.start_min if done else None,
                 task_finish_min=giving.finish_min if done else None,
                 tardiness_min=giving.tardiness_min if done else None,

@@ -18,7 +18,14 @@ class Job(BaseModel):
     )
     job_id: Annotated[str, Field(description="Identifier of the job.", min_length=1)]
     op: Annotated[
-        Literal["run.start", "run.advance", "run.inject", "run.cancel", "run.snapshot"],
+        Literal[
+            "run.start",
+            "run.advance",
+            "run.inject",
+            "run.observe",
+            "run.cancel",
+            "run.snapshot",
+        ],
         Field(description="What the job asks for."),
     ]
     status: Annotated[

@@ -19,6 +19,7 @@ from portev.contracts import WorkerReply, parse_worker_request
 LOAD = "run.load"
 ADVANCE = "run.advance"
 INJECT = "run.inject"
+OBSERVE = "run.observe"
 CANCEL = "run.cancel"
 SNAPSHOT = "run.snapshot"
 ACK = "batch.ack"
@@ -38,18 +39,20 @@ SHIFT_END = "shift_end"
 CANCELLED = "cancelled"
 TIMED_OUT = "timeout"
 INJECTED = "injected"
+OBSERVED = "observed"
 
 # Why the worker refuses a request.
 UNKNOWN_POLICY = "unknown_policy"
 NOT_LOADED = "not_loaded"
 RUN_ENDED = "run_ended"
 CANNOT_INJECT = "cannot_inject"
+CANNOT_OBSERVE = "cannot_observe"
 NO_REASON = "no_reason"
 BAD_REQUEST = "bad_request"
 FAILED = "failed"
 
 StopName = Literal[
-    "decision_point", "time_reached", "shift_end", "cancelled", "timeout", "injected"
+    "decision_point", "time_reached", "shift_end", "cancelled", "timeout", "injected", "observed"
 ]
 """Why a run stands where a batch leaves it, as the contract says it."""
 OutcomeName = Literal["completed", "cancelled", "failed"]
@@ -58,6 +61,7 @@ RefusalCode = Literal[
     "not_loaded",
     "run_ended",
     "cannot_inject",
+    "cannot_observe",
     "no_reason",
     "bad_request",
     "failed",

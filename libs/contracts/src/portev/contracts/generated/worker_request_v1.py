@@ -123,6 +123,30 @@ class RunInject(BaseModel):
     ]
 
 
+class RunObserve(BaseModel):
+    """
+    Feed an incoming telemetry observation or data-quality case into the run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: Annotated[
+        str,
+        Field(
+            description="Name the API gives the request. Every reply to it names it too, and a batch is acknowledged under it.",
+            min_length=1,
+        ),
+    ]
+    op: Literal["run.observe"] = "run.observe"
+    observation: Annotated[
+        dict[str, Any],
+        Field(
+            description="The incoming observation record (`source`, `event_id`, `entity_type`, `entity_id`, `field`, `value`, plus optional timestamps and fault metadata)."
+        ),
+    ]
+
+
 class RunCancel(BaseModel):
     """
     End the run where it stands. Read while the run is being advanced, it ends it at the next decision point.
@@ -222,6 +246,7 @@ class WorkerRequest(
         RunLoad
         | RunAdvance
         | RunInject
+        | RunObserve
         | RunCancel
         | RunSnapshot
         | BatchAck
@@ -233,6 +258,7 @@ class WorkerRequest(
         RunLoad
         | RunAdvance
         | RunInject
+        | RunObserve
         | RunCancel
         | RunSnapshot
         | BatchAck

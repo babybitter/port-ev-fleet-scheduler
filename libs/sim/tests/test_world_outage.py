@@ -121,7 +121,7 @@ def test_nothing_but_a_charger_outage_is_let_in_and_nothing_is_said_of_what_is_n
     for refused, said in (
         (
             surge,
-            "A travel_time_surge cannot be let into this world: it lets in a charger outage only",
+            "disturbance D9 targets 'C2', and a travel_time_surge targets 'all_edges' or ''",
         ),
         (
             an_outage("D1", "C9", 10.0),

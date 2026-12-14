@@ -25,9 +25,9 @@ export interface Batch {
    */
   final: boolean;
   /**
-   * Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, or a disturbance was let in.
+   * Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, a disturbance was let in, or an observation was processed.
    */
-  stop: "decision_point" | "time_reached" | "shift_end" | "cancelled" | "timeout" | "injected";
+  stop: "decision_point" | "time_reached" | "shift_end" | "cancelled" | "timeout" | "injected" | "observed";
   /**
    * Number of the decision point the run stands at; null when it stands elsewhere.
    */
@@ -68,6 +68,10 @@ export interface Batch {
    * Every charger kept or kept in the past for a vehicle of the run, as it stands after the batch.
    */
   reservations: ReservationRecord[];
+  /**
+   * Observation receipts produced by this batch, if any.
+   */
+  receipts?: ObservationReceiptRecord[];
   /**
    * The whole state of the run as it stands, as the worker saves it: what the run is taken up from when its worker is lost. Its inside is the worker's own format, named by its `format`.
    */
@@ -313,6 +317,43 @@ export interface ReservationRecord {
   plan_version: number;
 }
 /**
+ * What came of feeding one observation into the run.
+ */
+export interface ObservationReceiptRecord {
+  /**
+   * Origin stream or feed of the observation.
+   */
+  source: string;
+  /**
+   * Source-assigned identifier for idempotency.
+   */
+  event_id: string;
+  /**
+   * Identifier of the vehicle, charger or task observed.
+   */
+  entity_id: string;
+  /**
+   * Field or attribute carried by the observation.
+   */
+  field: string;
+  /**
+   * `applied`: accepted into world state. `duplicate`: already recorded for this source event. `stale`: older than the latest accepted state. `quarantined`: faulty value quarantined.
+   */
+  outcome: "applied" | "duplicate" | "stale" | "quarantined";
+  /**
+   * Entity state snapshot before this observation.
+   */
+  before_value: {
+    [k: string]: unknown;
+  };
+  /**
+   * Entity state snapshot after this observation, or rejected value summary.
+   */
+  after_value: {
+    [k: string]: unknown;
+  };
+}
+/**
  * The worker cannot do what was asked, and will not do it if asked again the same way. Nothing of the run was handed over for the request.
  */
 export interface Refused {
@@ -326,9 +367,17 @@ export interface Refused {
    */
   run_id: string | null;
   /**
-   * `unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong.
+   * `unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `cannot_observe`: the observation cannot be processed against the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong.
    */
-  code: "unknown_policy" | "not_loaded" | "run_ended" | "cannot_inject" | "no_reason" | "bad_request" | "failed";
+  code:
+    | "unknown_policy"
+    | "not_loaded"
+    | "run_ended"
+    | "cannot_inject"
+    | "cannot_observe"
+    | "no_reason"
+    | "bad_request"
+    | "failed";
   /**
    * What is the matter, in words.
    */

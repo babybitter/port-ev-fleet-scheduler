@@ -100,7 +100,14 @@
           "description": "Identifier of the job."
         },
         "op": {
-          "enum": ["run.start", "run.advance", "run.inject", "run.cancel", "run.snapshot"],
+          "enum": [
+            "run.start",
+            "run.advance",
+            "run.inject",
+            "run.observe",
+            "run.cancel",
+            "run.snapshot"
+          ],
           "description": "What the job asks for."
         },
         "status": {

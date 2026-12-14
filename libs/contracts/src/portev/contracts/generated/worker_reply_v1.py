@@ -327,6 +327,50 @@ class ReservationRecord(BaseModel):
     ]
 
 
+class ObservationReceiptRecord(BaseModel):
+    """
+    What came of feeding one observation into the run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    source: Annotated[
+        str,
+        Field(description="Origin stream or feed of the observation.", min_length=1),
+    ]
+    event_id: Annotated[
+        str,
+        Field(description="Source-assigned identifier for idempotency.", min_length=1),
+    ]
+    entity_id: Annotated[
+        str,
+        Field(
+            description="Identifier of the vehicle, charger or task observed.",
+            min_length=1,
+        ),
+    ]
+    field: Annotated[
+        str,
+        Field(description="Field or attribute carried by the observation.", min_length=1),
+    ]
+    outcome: Annotated[
+        Literal["applied", "duplicate", "stale", "quarantined"],
+        Field(
+            description="`applied`: accepted into world state. `duplicate`: already recorded for this source event. `stale`: older than the latest accepted state. `quarantined`: faulty value quarantined."
+        ),
+    ]
+    before_value: Annotated[
+        Any, Field(description="Entity state snapshot before this observation.")
+    ]
+    after_value: Annotated[
+        Any,
+        Field(
+            description="Entity state snapshot after this observation, or rejected value summary."
+        ),
+    ]
+
+
 class Batch(BaseModel):
     """
     What the run said and how it stands at one stop: a decision point, a minute asked for, an injection or the end of the run. The API keeps it whole before it acknowledges it.
@@ -354,9 +398,10 @@ class Batch(BaseModel):
             "cancelled",
             "timeout",
             "injected",
+            "observed",
         ],
         Field(
-            description="Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, or a disturbance was let in."
+            description="Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, a disturbance was let in, or an observation was processed."
         ),
     ]
     decision_point: Annotated[
@@ -411,6 +456,13 @@ class Batch(BaseModel):
             description="Every charger kept or kept in the past for a vehicle of the run, as it stands after the batch."
         ),
     ]
+    receipts: Annotated[
+        list[ObservationReceiptRecord],
+        Field(
+            description="Observation receipts produced by this batch, if any.",
+            validate_default=True,
+        ),
+    ] = []
     state: Annotated[
         dict[str, Any],
         Field(
@@ -441,12 +493,13 @@ class Refused(BaseModel):
             "not_loaded",
             "run_ended",
             "cannot_inject",
+            "cannot_observe",
             "no_reason",
             "bad_request",
             "failed",
         ],
         Field(
-            description="`unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong."
+            description="`unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `cannot_observe`: the observation cannot be processed against the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong."
         ),
     ]
     message: Annotated[str, Field(description="What is the matter, in words.", min_length=1)]

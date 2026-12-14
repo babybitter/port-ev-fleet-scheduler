@@ -20,7 +20,7 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from portev.domain import Minutes
 from portev.sim._json import field_of, mapping, number, text, whole
@@ -34,7 +34,7 @@ from portev.sim.errors import (
     TimeGoesBack,
 )
 from portev.sim.events import Event, EventDraft, EventQueue, on_the_clock
-from portev.sim.observation import Moment, Observation
+from portev.sim.observation import Moment, Observation, ObservationInput, ObservationOutcome
 from portev.sim.scenario import Disturbance, SimScenario
 from portev.sim.seeds import Seeds
 
@@ -165,6 +165,13 @@ class World(Protocol):
     def restore(self, data: object) -> None:
         """Read back what ``to_json`` wrote. Raises ``BrokenState`` when it cannot be."""
         ...
+
+
+@runtime_checkable
+class ObservingWorld(Protocol):
+    """Optional capability of a world that reconciles telemetry observations."""
+
+    def observe_input(self, observation: ObservationInput, line: Line) -> ObservationOutcome: ...
 
 
 @dataclass(slots=True)
@@ -554,6 +561,19 @@ class SimEngine:
         said = self._take()
         self._world.inject(disturbance, self._line)
         return tuple(said + self._take())
+
+    def observe(
+        self, observation: ObservationInput
+    ) -> tuple[tuple[Event, ...], ObservationOutcome]:
+        """Reconcile an incoming telemetry observation or data quality case against the world."""
+        self._require_started()
+        if self._kernel.finished is not None:
+            raise RunIsOver(f"The run {self._run_id} ended as {self._kernel.finished}")
+        if not isinstance(self._world, ObservingWorld):
+            raise SimError("The world of this run does not support observation ingestion")
+        said = self._take()
+        outcome = self._world.observe_input(observation, self._line)
+        return tuple(said + self._take()), outcome
 
     def abort(self, outcome: str) -> tuple[Event, ...]:
         """End the run where it stands: it was cancelled, or it failed.

@@ -194,6 +194,23 @@
     "op": "run.snapshot"
   },
   {
+    "request_id": "Q-0008",
+    "op": "run.observe",
+    "observation": {
+      "source": "quality_case",
+      "event_id": "EX01-Q101",
+      "entity_type": "vehicle",
+      "entity_id": "EX01-V01",
+      "field": "initial_soc_pct",
+      "value": null,
+      "observed_at_min": 0.0,
+      "sequence": 1,
+      "fault_type": "missing_soc",
+      "case_id": "EX01-Q101",
+      "injected_value": null
+    }
+  },
+  {
     "request_id": "Q-0006",
     "op": "worker.capabilities"
   },

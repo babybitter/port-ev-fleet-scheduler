@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from portev.contracts import Batch
+from portev.contracts import Batch, ObservationReceiptRecord
 from portev.dispatch import make
 from portev.domain import Minutes
 from portev.sim import (
@@ -445,3 +445,111 @@ def test_a_run_that_ended_cannot_be_ended_again(the_scenario) -> None:
 def test_timed_took_returns_zero_past_recorded_decisions() -> None:
     timed = session.Timed(make("fcfs_baseline"), Ticks())
     assert timed.took(0) == 0.0
+
+
+def test_held_observe_records_receipts_and_refuses_invalid_payloads(the_scenario) -> None:
+    held = a_held(the_scenario)
+    held.step(None)
+    veh = the_scenario["vehicles"][0]["vehicle_id"]
+    charger = the_scenario["chargers"][0]["charger_id"]
+    task = the_scenario["tasks"][0]["task_id"]
+
+    # Bad observation payload raises CANNOT_OBSERVE.
+    for bad in (
+        {"event_id": "E1", "entity_type": "vehicle", "entity_id": veh, "field": "soc_pct"},
+        {
+            "source": " ",
+            "event_id": "E1",
+            "entity_type": "vehicle",
+            "entity_id": veh,
+            "field": "soc_pct",
+        },
+        {
+            "source": "tel",
+            "event_id": "E1",
+            "entity_type": "vehicle",
+            "entity_id": veh,
+            "field": "soc_pct",
+            "observed_at_min": True,
+        },
+        {
+            "source": "tel",
+            "event_id": "E1",
+            "entity_type": "vehicle",
+            "entity_id": "NOPE",
+            "field": "soc_pct",
+        },
+    ):
+        with pytest.raises(Refusal) as refused:
+            held.observe(bad)
+        assert refused.value.code == protocol.CANNOT_OBSERVE
+
+    ev_q, rec_q = held.observe(
+        {
+            "source": "quality_case",
+            "event_id": "Q-MISS",
+            "entity_type": "vehicle",
+            "entity_id": veh,
+            "field": "initial_soc_pct",
+            "value": None,
+            "fault_type": "missing_soc",
+            "case_id": "Q-MISS",
+        }
+    )
+    assert rec_q.outcome == "quarantined"
+    batch_q = held.batch(
+        "Q-OBS-1", events=ev_q, stop=protocol.OBSERVED, final=True, receipts=(rec_q,)
+    )
+    assert len(batch_q.receipts) == 1 and batch_q.receipts[0].outcome == "quarantined"
+
+    # Pre-built ObservationReceiptRecord passes through _receipt_of untouched.
+    ev_dup, rec_dup = held.observe(
+        {
+            "source": "quality_case",
+            "event_id": "Q-DUP",
+            "entity_type": "task",
+            "entity_id": task,
+            "field": "task_id",
+            "fault_type": "duplicate_task",
+        }
+    )
+    prebuilt = ObservationReceiptRecord(
+        source=rec_dup.source,
+        event_id=rec_dup.event_id,
+        entity_id=rec_dup.entity_id,
+        field=rec_dup.field,
+        outcome="duplicate",
+        before_value=rec_dup.before_value,
+        after_value=rec_dup.after_value,
+    )
+    batch_dup = held.batch(
+        "Q-OBS-2", events=ev_dup, stop=protocol.OBSERVED, final=True, receipts=(prebuilt,)
+    )
+    assert batch_dup.receipts == [prebuilt]
+
+    ev_st, rec_st = held.observe(
+        {
+            "source": "quality_case",
+            "event_id": "Q-CH",
+            "entity_type": "charger",
+            "entity_id": charger,
+            "field": "status",
+            "value": "stale",
+            "fault_type": "stale_charger_status",
+        }
+    )
+    assert rec_st.outcome == "stale" and len(ev_st) == 2
+
+    _, rec_ok = held.observe(
+        {
+            "source": "tel",
+            "event_id": "Q-REC",
+            "entity_type": "vehicle",
+            "entity_id": veh,
+            "field": "soc_pct",
+            "value": float(the_scenario["vehicles"][0]["initial_soc_pct"]) + 1.0,
+            "observed_at_min": 1.0,
+            "sequence": 1,
+        }
+    )
+    assert rec_ok.outcome == "applied"

@@ -31,8 +31,10 @@ from portev.sim.fleet import (
     CHARGE_ENDED,
     CHARGE_STARTED,
     CHARGER,
+    CHARGER_STALE,
     COMPLETED,
     CRITICAL_WITHIN_PCT,
+    DELAYED,
     DEPARTED,
     DONE,
     DONE_AFTER_SHIFT,
@@ -41,6 +43,7 @@ from portev.sim.fleet import (
     GIVEN,
     GOES_ON,
     GOES_OUT,
+    GOES_UNAVAILABLE,
     IDLE,
     IS_IDLE,
     IS_PLUGGED_IN,
@@ -51,11 +54,16 @@ from portev.sim.fleet import (
     LEAVES_THE_QUEUE,
     LEFT_ALONE,
     OUTAGE,
+    QUARANTINES,
     QUEUED,
+    RECOVER_STALE,
     RELEASED,
     RELEASED_ANYWAY,
     RESTORED,
+    RETURNS,
     SETS_OUT,
+    SOC_INVALID,
+    STALENS,
     STARTED,
     TAKEN,
     TAKEN_BACK,
@@ -83,7 +91,27 @@ HOW_A_VEHICLE_TAKES_AN_EVENT = {
     ARRIVED: {A.MOVING_EMPTY: A.IDLE, A.MOVING_LOADED: A.IDLE},
     # The task's events that are the vehicle's doing too.
     STARTED: {A.IDLE: A.HANDLING},
-    IDLE: {A.IDLE: A.IDLE},
+    IDLE: {A.IDLE: A.IDLE, A.UNAVAILABLE: A.IDLE, A.QUARANTINED: A.IDLE},
+    DELAYED: {
+        A.IDLE: A.UNAVAILABLE,
+        A.UNAVAILABLE: A.UNAVAILABLE,
+        A.MOVING_EMPTY: A.MOVING_EMPTY,
+        A.HANDLING: A.HANDLING,
+        A.MOVING_LOADED: A.MOVING_LOADED,
+        A.QUEUED: A.QUEUED,
+        A.CHARGING: A.CHARGING,
+        A.QUARANTINED: A.QUARANTINED,
+    },
+    SOC_INVALID: {
+        A.IDLE: A.QUARANTINED,
+        A.QUARANTINED: A.QUARANTINED,
+        A.MOVING_EMPTY: A.MOVING_EMPTY,
+        A.HANDLING: A.HANDLING,
+        A.MOVING_LOADED: A.MOVING_LOADED,
+        A.QUEUED: A.QUEUED,
+        A.CHARGING: A.CHARGING,
+        A.UNAVAILABLE: A.UNAVAILABLE,
+    },
     QUEUED: {A.IDLE: A.QUEUED},
     CHARGE_STARTED: {A.QUEUED: A.CHARGING},
     CHARGE_ENDED: {A.CHARGING: A.IDLE},
@@ -110,9 +138,16 @@ HOW_A_CHARGER_TAKES_AN_EVENT = {
     OUTAGE: {
         C.AVAILABLE: C.OUT_OF_SERVICE,
         C.OCCUPIED: C.OUT_OF_SERVICE,
+        C.STALE: C.OUT_OF_SERVICE,
         C.OUT_OF_SERVICE: C.OUT_OF_SERVICE,
     },
-    RESTORED: {C.OUT_OF_SERVICE: C.AVAILABLE},
+    RESTORED: {C.OUT_OF_SERVICE: C.AVAILABLE, C.STALE: C.AVAILABLE},
+    CHARGER_STALE: {
+        C.AVAILABLE: C.STALE,
+        C.STALE: C.STALE,
+        C.OCCUPIED: C.OCCUPIED,
+        C.OUT_OF_SERVICE: C.OUT_OF_SERVICE,
+    },
 }
 
 
@@ -183,7 +218,7 @@ def test_a_refused_transition_says_which_states_could_have_taken_the_event() -> 
         CHARGER.left_in(C.AVAILABLE, RESTORED, "charger C0")
     assert str(refused.value) == (
         "charger C0 breaks status_transition: it is available when charger.restored happens,"
-        " and only a charger that is out_of_service can then come back into service"
+        " and only a charger that is out_of_service or stale can then come back into service"
     )
 
 
@@ -218,6 +253,11 @@ CHANGING = (
     FREED,
     GOES_OUT,
     BACK,
+    RETURNS,
+    GOES_UNAVAILABLE,
+    QUARANTINES,
+    RECOVER_STALE,
+    STALENS,
 )
 
 
@@ -243,13 +283,13 @@ def test_every_state_an_entity_can_be_in_is_left_somewhere_by_the_steps() -> Non
     left_by = {
         state for steps in VEHICLE.steps.values() for step in steps[1] for state in step.out_of
     }
-    assert left_by == set(A) - {A.UNAVAILABLE, A.QUARANTINED}
+    assert left_by == set(A)
     left_by = {state for steps in TASK.steps.values() for step in steps[1] for state in step.out_of}
     assert left_by == set(T) - {T.CANCELLED, T.COMPLETED, T.COMPLETED_AFTER_SHIFT}
     left_by = {
         state for steps in CHARGER.steps.values() for step in steps[1] for state in step.out_of
     }
-    assert left_by == set(C) - {C.STALE}
+    assert left_by == set(C)
 
 
 # --- what is said of a battery ----------------------------------------------------------------

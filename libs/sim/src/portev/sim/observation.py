@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from portev.domain import Charger, Minutes, Percent, Task, VehicleState, Window
 from portev.domain.units import KilowattHours
@@ -172,3 +173,33 @@ class Observation:
     @property
     def now(self) -> Minutes:
         return self.moment.now
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationInput:
+    """An incoming telemetry observation or data-quality case fed into the world."""
+
+    source: str
+    event_id: str
+    entity_type: str
+    entity_id: str
+    field: str
+    value: Any = None
+    observed_at_min: float = 0.0
+    sequence: int = 0
+    fault_type: str | None = None
+    case_id: str | None = None
+    injected_value: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationOutcome:
+    """The recorded outcome of applying or rejecting one observation."""
+
+    source: str
+    event_id: str
+    entity_id: str
+    field: str
+    outcome: str
+    before_value: Any
+    after_value: Any

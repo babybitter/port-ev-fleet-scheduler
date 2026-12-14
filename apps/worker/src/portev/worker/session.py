@@ -23,6 +23,7 @@ from portev.contracts import (
     CandidateRecord,
     DecisionRecord,
     EventEnvelope,
+    ObservationReceiptRecord,
 )
 from portev.dispatch import Dispatcher, UnknownPolicy, make
 from portev.domain import Minutes
@@ -31,6 +32,8 @@ from portev.sim import (
     Action,
     Event,
     FleetWorld,
+    ObservationInput,
+    ObservationOutcome,
     SimEngine,
     SimError,
     SimScenario,
@@ -181,6 +184,14 @@ class HeldRun:
         except (SimError, ValueError, TypeError, KeyError) as caught:
             raise Refusal(protocol.CANNOT_INJECT, str(caught)) from caught
 
+    def observe(self, observation: Mapping[str, Any]) -> tuple[list[Event], ObservationOutcome]:
+        """Feed an incoming observation or data-quality case into the run."""
+        try:
+            events, outcome = self.engine.observe(_observation(observation))
+            return list(events), outcome
+        except (SimError, ValueError, TypeError, KeyError) as caught:
+            raise Refusal(protocol.CANNOT_OBSERVE, str(caught)) from caught
+
     def abort(self) -> list[Event]:
         """End the run where it stands: cancelled. What it says in settling is returned."""
         try:
@@ -197,6 +208,7 @@ class HeldRun:
         final: bool,
         decisions: Sequence[Decided] = (),
         decision_point: int | None = None,
+        receipts: Sequence[ObservationOutcome | ObservationReceiptRecord] = (),
     ) -> Batch:
         """What is handed over of the run at a stop.
 
@@ -219,6 +231,7 @@ class HeldRun:
             vehicles=vehicles_of(self.world),
             tasks=tasks_of(self.world),
             reservations=reservations_of(self.world),
+            receipts=[_receipt_of(item) for item in receipts],
             state=dict(self.engine.export_state()),
         )
 
@@ -328,4 +341,54 @@ def _disturbance(said: Mapping[str, Any]) -> Disturbance:
         target_id=said.get("target_id") or "",
         magnitude=float(said["magnitude"]),
         unit=DisturbanceUnit(said["unit"]),
+    )
+
+
+def _required_str(said: Mapping[str, Any], key: str) -> str:
+    value = said[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"observation.{key} must be a non-empty string")
+    return value.strip()
+
+
+def _observation(said: Mapping[str, Any]) -> ObservationInput:
+    """Validate and coerce an incoming worker observation payload."""
+    observed_at_raw = said.get("observed_at_min", 0.0)
+    sequence_raw = said.get("sequence", 0)
+    if isinstance(observed_at_raw, bool) or isinstance(sequence_raw, bool):
+        raise ValueError("observation timestamps and sequence must be numeric")
+    observed_at_min = float(0.0 if observed_at_raw is None else observed_at_raw)
+    sequence = int(0 if sequence_raw is None else sequence_raw)
+    if observed_at_min < 0 or sequence < 0:
+        raise ValueError("observation observed_at_min and sequence must be non-negative")
+    return ObservationInput(
+        source=_required_str(said, "source"),
+        event_id=_required_str(said, "event_id"),
+        entity_type=_required_str(said, "entity_type"),
+        entity_id=_required_str(said, "entity_id"),
+        field=_required_str(said, "field"),
+        value=said.get("value"),
+        observed_at_min=observed_at_min,
+        sequence=sequence,
+        fault_type=None if said.get("fault_type") is None else str(said["fault_type"]),
+        case_id=None if said.get("case_id") is None else str(said["case_id"]),
+        injected_value=(
+            None if said.get("injected_value") is None else str(said["injected_value"])
+        ),
+    )
+
+
+def _receipt_of(item: ObservationOutcome | ObservationReceiptRecord) -> ObservationReceiptRecord:
+    """Convert a kernel observation outcome into the reply contract shape."""
+    if isinstance(item, ObservationReceiptRecord):
+        return item
+    outcome = cast(Literal["applied", "duplicate", "stale", "quarantined"], item.outcome)
+    return ObservationReceiptRecord(
+        source=item.source,
+        event_id=item.event_id,
+        entity_id=item.entity_id,
+        field=item.field,
+        outcome=outcome,
+        before_value=_plain(item.before_value),
+        after_value=_plain(item.after_value),
     )

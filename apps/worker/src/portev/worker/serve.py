@@ -169,6 +169,8 @@ class Worker:
             self._advance(self._held, request)
         elif op == protocol.INJECT:
             self._inject(self._held, request)
+        elif op == protocol.OBSERVE:
+            self._observe(self._held, request)
         elif op == protocol.CANCEL:
             self._cancel(self._held, request)
         elif op == protocol.SNAPSHOT:
@@ -272,6 +274,22 @@ class Worker:
             return
         self._say(batch)
 
+    def _observe(self, held: HeldRun, request: Any) -> None:
+        """Feed an incoming observation or quality case into the run."""
+        try:
+            said, receipt = held.observe(request.observation)
+            batch = held.batch(
+                request.request_id,
+                events=said,
+                stop=protocol.OBSERVED,
+                final=True,
+                receipts=(receipt,),
+            )
+        except Refusal as refusal:
+            self._refuse(request, held.run_id, refusal.code, refusal.message)
+            return
+        self._say(batch)
+
     def _cancel(self, held: HeldRun, request: Any) -> None:
         if held.finished:
             self._refuse(request, held.run_id, protocol.RUN_ENDED, _ended(held))
@@ -367,6 +385,8 @@ class Worker:
             self._cancelling = request
         elif request.op == protocol.INJECT and held is not None and not held.finished:
             self._inject(held, request)
+        elif request.op == protocol.OBSERVE and held is not None and not held.finished:
+            self._observe(held, request)
         elif request.op == protocol.CAPABILITIES:
             self._take(line)
         elif request.op == protocol.SHUTDOWN:

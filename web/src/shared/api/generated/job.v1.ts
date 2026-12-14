@@ -18,9 +18,9 @@ export interface Job {
    */
   run_id: string;
   /**
-   * `run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in.
+   * `run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.observe`: feed an observation or data-quality case into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in.
    */
-  op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+  op: "run.start" | "run.advance" | "run.inject" | "run.observe" | "run.cancel" | "run.snapshot";
   /**
    * What the job was given; an empty object when nothing.
    */

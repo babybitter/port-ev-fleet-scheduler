@@ -352,6 +352,52 @@
         }
       }
     },
+    "ObservationReceiptRecord": {
+      "description": "What came of feeding one observation into the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "event_id",
+        "entity_id",
+        "field",
+        "outcome",
+        "before_value",
+        "after_value"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Origin stream or feed of the observation."
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Source-assigned identifier for idempotency."
+        },
+        "entity_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the vehicle, charger or task observed."
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Field or attribute carried by the observation."
+        },
+        "outcome": {
+          "enum": ["applied", "duplicate", "stale", "quarantined"],
+          "description": "`applied`: accepted into world state. `duplicate`: already recorded for this source event. `stale`: older than the latest accepted state. `quarantined`: faulty value quarantined."
+        },
+        "before_value": {
+          "description": "Entity state snapshot before this observation."
+        },
+        "after_value": {
+          "description": "Entity state snapshot after this observation, or rejected value summary."
+        }
+      }
+    },
     "Batch": {
       "description": "What the run said and how it stands at one stop: a decision point, a minute asked for, an injection or the end of the run. The API keeps it whole before it acknowledges it.",
       "unevaluatedProperties": false,
@@ -388,9 +434,10 @@
                 "shift_end",
                 "cancelled",
                 "timeout",
-                "injected"
+                "injected",
+                "observed"
               ],
-              "description": "Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, or a disturbance was let in."
+              "description": "Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, a disturbance was let in, or an observation was processed."
             },
             "decision_point": {
               "type": ["integer", "null"],
@@ -442,6 +489,12 @@
               "items": { "$ref": "#/$defs/ReservationRecord" },
               "description": "Every charger kept or kept in the past for a vehicle of the run, as it stands after the batch."
             },
+            "receipts": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/ObservationReceiptRecord" },
+              "default": [],
+              "description": "Observation receipts produced by this batch, if any."
+            },
             "state": {
               "type": "object",
               "description": "The whole state of the run as it stands, as the worker saves it: what the run is taken up from when its worker is lost. Its inside is the worker's own format, named by its `format`."
@@ -469,11 +522,12 @@
                 "not_loaded",
                 "run_ended",
                 "cannot_inject",
+                "cannot_observe",
                 "no_reason",
                 "bad_request",
                 "failed"
               ],
-              "description": "`unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong."
+              "description": "`unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `cannot_observe`: the observation cannot be processed against the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong."
             },
             "message": {
               "type": "string",

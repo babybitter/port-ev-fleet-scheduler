@@ -25,6 +25,7 @@ from portev.contracts import (
     Refused,
     RunCancel,
     RunInject,
+    RunObserve,
     RunSnapshot,
     WorkerCapabilities,
 )
@@ -600,3 +601,57 @@ def test_backpressure_handles_invalid_line_capabilities_and_shutdown(the_scenari
 
     assert isinstance(after[-2], Refused) and after[-2].code == "bad_request"
     assert isinstance(after[-1], CapabilitiesReply) and after[-1].request_id == "QCAP"
+
+
+def test_worker_handles_run_observe_when_idle_and_between_steps(the_scenario) -> None:
+    veh = the_scenario["vehicles"][0]["vehicle_id"]
+    task = the_scenario["tasks"][0]["task_id"]
+    obs_missing = {
+        "source": "quality_case",
+        "event_id": "Q-IDLE",
+        "entity_type": "vehicle",
+        "entity_id": veh,
+        "field": "initial_soc_pct",
+        "value": None,
+        "fault_type": "missing_soc",
+    }
+    obs_dup = {
+        "source": "quality_case",
+        "event_id": "Q-MID",
+        "entity_type": "task",
+        "entity_id": task,
+        "field": "task_id",
+        "fault_type": "duplicate_task",
+    }
+
+    # Idle run.observe after initial start + refused bad entity.
+    replies = answered(
+        the_load(the_scenario),
+        the_advance("Q1"),
+        RunObserve(request_id="QO1", op="run.observe", observation=obs_missing),
+        RunObserve(
+            request_id="QO2",
+            op="run.observe",
+            observation={**obs_missing, "event_id": "Q-BAD", "entity_id": "NOPE"},
+        ),
+    ).read_back()
+    obs_reply = replies[1]
+    bad_reply = replies[2]
+    assert isinstance(obs_reply, Batch)
+    assert (obs_reply.request_id, obs_reply.stop, obs_reply.final) == (
+        "QO1",
+        protocol.OBSERVED,
+        True,
+    )
+    assert len(obs_reply.receipts) == 1 and obs_reply.receipts[0].outcome == "quarantined"
+    assert isinstance(bad_reply, Refused) and bad_reply.code == protocol.CANNOT_OBSERVE
+
+    # Mid-advance run.observe handled between decision steps.
+    def _send_observe(ends: Ends, _: Batch) -> None:
+        ends.send(RunObserve(request_id="QOMID", op="run.observe", observation=obs_dup))
+
+    mid_batches = kept(advanced_with(the_scenario, _send_observe).read_back())
+    observed = [b for b in mid_batches if b.stop == protocol.OBSERVED]
+    assert len(observed) == 1
+    assert observed[0].request_id == "QOMID"
+    assert len(observed[0].receipts) == 1 and observed[0].receipts[0].outcome == "duplicate"

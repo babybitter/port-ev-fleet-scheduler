@@ -22,12 +22,14 @@ kilowatt hours, so that the reserve is never rounded across.
 
 from __future__ import annotations
 
+import math
+import random
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
-from portev.domain import Minutes, Window, charged_kwh
+from portev.domain import Minutes, Percent, Task, Window, charged_kwh
 from portev.sim._json import (
     field_of,
     mapping,
@@ -54,23 +56,30 @@ from portev.sim.fleet import (
     CHARGE_ENDED,
     CHARGE_STARTED,
     CHARGER_OUTAGE,
+    CHARGER_STALE,
     COMPLETED,
     CRITICAL,
+    DELAYED,
     DEPARTED,
     DONE,
     DONE_AFTER_SHIFT,
     EMPTY,
     EXPIRED,
+    FREED_TO_STALE,
     IDLE,
     INJECTED,
     LOADED,
     OUTAGE,
     PLAN_SUPERSEDED,
+    QUALITY_DEDUPLICATED,
+    QUALITY_QUARANTINED,
+    QUALITY_STALE,
     QUEUED,
     RELEASED,
     RESTORED,
     SETS_OUT,
     SHIFT_END,
+    SOC_INVALID,
     STARTED,
     STATUS_RULE,
     TAKEN_BACK,
@@ -98,6 +107,8 @@ from portev.sim.observation import (
     ChargerView,
     Moment,
     Observation,
+    ObservationInput,
+    ObservationOutcome,
     QualityStatus,
     Reservation,
     TaskStatus,
@@ -107,6 +118,20 @@ from portev.sim.observation import (
 from portev.sim.plans import work_out
 from portev.sim.roads import Roads
 from portev.sim.scenario import Disturbance, DisturbanceType, SimScenario
+from portev.sim.seeds import derived
+
+SOC_OUTLIER_JUMP_PCT = 20.0
+CHARGER_STALE_LAG_MIN = 5.0
+URGENT_SURGE_SLACK_MIN = Minutes(25.0)
+
+
+@dataclass(frozen=True, slots=True)
+class ProvenanceHead:
+    """Latest accepted sequence and observation timestamp for an `(entity, field)` stream."""
+
+    sequence: int
+    observed_at_min: Minutes
+
 
 FREEING = -1
 TAKING = 1
@@ -146,6 +171,12 @@ class FleetWorld:
         }
         self.let_in: dict[str, Disturbance] = {}
         """The disturbances let into the run and not over, by their identifier."""
+        self.active_disturbances: set[str] = set()
+        """Disturbance identifiers currently applied and not yet expired."""
+        self.dynamic_tasks: dict[str, Task] = {}
+        """Urgent surge tasks introduced during the run, preserved across snapshots."""
+        self.provenance: dict[str, ProvenanceHead] = {}
+        """Per-stream sequence and timestamp watermark for staleness detection."""
         self._roads = Roads(scenario.edges.values())
 
     # --- the contract with the kernel --------------------------------------------------------
@@ -251,24 +282,47 @@ class FleetWorld:
         self.now = line.now
         return self._work(action, line)
 
-    def inject(self, disturbance: Disturbance, line: Line) -> None:
-        """Let a charger outage into the run.
+    def travel_multiplier(self) -> float:
+        """Combined active edge travel-time multiplier (1.0 when no surge is in effect)."""
+        return math.prod(
+            (
+                disturbance.magnitude
+                for disturbance in self.let_in.values()
+                if disturbance.event_id in self.active_disturbances
+                and disturbance.event_type is DisturbanceType.TRAVEL_TIME_SURGE
+            ),
+            start=1.0,
+        )
 
-        It is announced at once, and from then on no charge is planned in its
-        stretch; it takes the charger out when its minute comes. What cannot
-        be let in changes nothing.
+    def locked_task_ids(self) -> frozenset[str]:
+        """Tasks whose committed execution has begun or is in flight on a vehicle."""
+        locked = {
+            task.task_id
+            for task in self.tasks.values()
+            if task.status
+            in (TaskStatus.STARTED, TaskStatus.COMPLETED, TaskStatus.COMPLETED_AFTER_SHIFT)
+        }
+        for vehicle in self.vehicles.values():
+            if vehicle.work and (
+                vehicle.on_the_way is not None
+                or vehicle.activity
+                in (
+                    Activity.MOVING_EMPTY,
+                    Activity.HANDLING,
+                    Activity.MOVING_LOADED,
+                    Activity.CHARGING,
+                )
+            ):
+                locked.add(vehicle.work[0].assignment.task_id)
+        return frozenset(locked)
+
+    def inject(self, disturbance: Disturbance, line: Line) -> None:
+        """Let one of the four supported disturbances into the run.
+
+        It is announced at once; charger outages reserve their stretch immediately,
+        while travel-time surges, urgent-task surges, and vehicle delays take effect
+        when their scheduled minute arrives. Refused requests leave the world unchanged.
         """
-        if disturbance.event_type is not DisturbanceType.CHARGER_OUTAGE:
-            raise SimError(
-                f"A {disturbance.event_type} cannot be let into this world:"
-                " it lets in a charger outage only"
-            )
-        charger = self.chargers.get(disturbance.target_id)
-        if charger is None:
-            raise SimError(
-                f"{disturbance.name} is out for {disturbance.target_id}, and no charger of"
-                f" scenario {self.scenario.scenario_id} is called so"
-            )
         if disturbance.duration_min <= 0.0:
             raise SimError(
                 f"{disturbance.name} lasts no time, and nothing is out of service for no time"
@@ -280,6 +334,36 @@ class FleetWorld:
             )
         if disturbance.event_id in self.let_in:
             raise SimError(f"{disturbance.name} is let into the run already")
+
+        charger: ChargerRecord | None = None
+        if disturbance.event_type is DisturbanceType.CHARGER_OUTAGE:
+            charger = self.chargers.get(disturbance.target_id)
+            if charger is None:
+                raise SimError(
+                    f"{disturbance.name} is out for {disturbance.target_id}, and no charger of"
+                    f" scenario {self.scenario.scenario_id} is called so"
+                )
+        elif disturbance.event_type is DisturbanceType.VEHICLE_DELAY:
+            if disturbance.target_id not in self.vehicles:
+                raise SimError(
+                    f"{disturbance.name} is out for {disturbance.target_id}, and no vehicle of"
+                    f" scenario {self.scenario.scenario_id} is called so"
+                )
+        elif disturbance.event_type is DisturbanceType.TRAVEL_TIME_SURGE:
+            if disturbance.target_id not in ("", "all_edges"):
+                raise SimError(
+                    f"{disturbance.name} targets {disturbance.target_id!r}, and a travel_time_surge"
+                    " targets 'all_edges' or ''"
+                )
+        elif disturbance.event_type is DisturbanceType.URGENT_TASK_SURGE:
+            if disturbance.target_id not in ("", "task_arrival_stream"):
+                raise SimError(
+                    f"{disturbance.name} targets {disturbance.target_id!r}, and an"
+                    " urgent_task_surge targets 'task_arrival_stream' or ''"
+                )
+            if round(disturbance.magnitude) < 1:
+                raise SimError(f"{disturbance.name} must introduce at least one additional task")
+
         self.now = line.now
         line.say(INJECTED, disturbance.event_id, self._of(disturbance, INJECTED))
         tag = line.label()
@@ -296,7 +380,305 @@ class FleetWorld:
             tag=tag,
         )
         self.let_in[disturbance.event_id] = disturbance
-        charger.outages[disturbance.event_id] = Window(disturbance.start_min, disturbance.end_min)
+        if charger is not None:
+            charger.outages[disturbance.event_id] = Window(
+                disturbance.start_min, disturbance.end_min
+            )
+
+    def observe_input(self, observation: ObservationInput, line: Line) -> ObservationOutcome:
+        """Reconcile an observation or data-quality case without breaking committed work."""
+        if not (
+            observation.source
+            and observation.event_id
+            and observation.entity_id
+            and observation.field
+        ):
+            raise SimError("observation source, event_id, entity_id and field must be non-blank")
+        if observation.observed_at_min < 0.0 or observation.sequence < 0:
+            raise SimError("observation observed_at_min and sequence must be non-negative")
+        self.now = line.now
+        fault = observation.fault_type
+        entity_type = observation.entity_type
+
+        if fault == "duplicate_task" or entity_type == "task":
+            return self._observe_task(observation, line)
+        if entity_type == "vehicle":
+            return self._observe_vehicle(observation, line)
+        if entity_type == "charger":
+            return self._observe_charger(observation, line)
+        raise SimError(f"unsupported observation entity_type {entity_type!r}")
+
+    def _observe_task(self, obs: ObservationInput, line: Line) -> ObservationOutcome:
+        task = self.tasks.get(obs.entity_id)
+        if task is None:
+            raise SimError(
+                f"observation {obs.event_id} names task {obs.entity_id}, which is not in scenario"
+                f" {self.scenario.scenario_id}"
+            )
+        state_view = {"task_id": task.task_id, "status": task.status.value}
+        injected = (
+            obs.injected_value
+            if obs.injected_value is not None
+            else (task.task_id if obs.value is None else str(obs.value))
+        )
+        line.say(
+            QUALITY_DEDUPLICATED,
+            task.task_id,
+            {
+                "case_id": obs.case_id or obs.event_id,
+                "entity_type": "task",
+                "entity_id": task.task_id,
+                "fault_type": "duplicate_task",
+                "handling": "deduplicate",
+                "field_name": obs.field,
+                "injected_value": injected,
+            },
+        )
+        return ObservationOutcome(
+            source=obs.source,
+            event_id=obs.event_id,
+            entity_id=task.task_id,
+            field=obs.field,
+            outcome="duplicate",
+            before_value=state_view,
+            after_value=state_view,
+        )
+
+    def _observe_vehicle(self, obs: ObservationInput, line: Line) -> ObservationOutcome:
+        vehicle = self.vehicles.get(obs.entity_id)
+        if vehicle is None:
+            raise SimError(
+                f"observation {obs.event_id} names vehicle {obs.entity_id}, which is not in"
+                f" scenario {self.scenario.scenario_id}"
+            )
+        before = self._vehicle_receipt_view(vehicle)
+        fault = obs.fault_type
+        raw_val = obs.value if obs.injected_value is None else obs.injected_value
+        if (fault == "missing_soc" or obs.value in (None, "")) and (
+            fault is None or fault == "missing_soc"
+        ):
+            return self._quarantine_vehicle(
+                vehicle,
+                obs,
+                "missing_soc",
+                None,
+                None if obs.injected_value is None else obs.injected_value,
+                before,
+                line,
+            )
+
+        parsed = _finite_float(obs.value if obs.value not in (None, "") else raw_val)
+        is_outlier = (
+            fault == "soc_outlier"
+            or parsed is None
+            or parsed < 0.0
+            or parsed > 100.0
+            or abs(parsed - vehicle.soc_pct) >= SOC_OUTLIER_JUMP_PCT
+        )
+        if is_outlier:
+            injected = (
+                obs.injected_value
+                if obs.injected_value is not None
+                else (None if obs.value is None else str(obs.value))
+            )
+            return self._quarantine_vehicle(
+                vehicle,
+                obs,
+                "soc_outlier",
+                parsed,
+                injected,
+                before,
+                line,
+            )
+
+        assert parsed is not None
+        key = f"{vehicle.vehicle_id}/{obs.field}"
+        head = self.provenance.get(key)
+        if head is not None and (
+            obs.sequence <= head.sequence or obs.observed_at_min < head.observed_at_min
+        ):
+            return ObservationOutcome(
+                source=obs.source,
+                event_id=obs.event_id,
+                entity_id=vehicle.vehicle_id,
+                field=obs.field,
+                outcome="stale",
+                before_value=before,
+                after_value=before,
+            )
+
+        soc_kwh = vehicle.vehicle.soc_kwh_at(Percent(parsed))
+        vehicle.quality = QualityStatus.VALID
+        vehicle.pending_quarantine = False
+        if not vehicle.work and vehicle.on_the_way is None:
+            vehicle.stands = Standing(vehicle.stands.node_id, soc_kwh, self.now)
+            vehicle.when_free = Standing(
+                vehicle.when_free.node_id,
+                soc_kwh,
+                max(self.now, vehicle.delayed_until_min or self.now),
+            )
+            vehicle.level = level_of(vehicle.soc_pct, vehicle.vehicle)
+            if vehicle.activity is Activity.QUARANTINED:
+                if vehicle.delayed_until_min is not None and on_the_clock(self.now) < on_the_clock(
+                    vehicle.delayed_until_min
+                ):
+                    vehicle.activity = vehicle.following(DELAYED)
+                else:
+                    self._rests(vehicle, line)
+        self.provenance[key] = ProvenanceHead(obs.sequence, Minutes(obs.observed_at_min))
+        return ObservationOutcome(
+            source=obs.source,
+            event_id=obs.event_id,
+            entity_id=vehicle.vehicle_id,
+            field=obs.field,
+            outcome="applied",
+            before_value=before,
+            after_value=self._vehicle_receipt_view(vehicle),
+        )
+
+    def _quarantine_vehicle(
+        self,
+        vehicle: VehicleRecord,
+        obs: ObservationInput,
+        fault_type: str,
+        reported_soc: float | None,
+        injected_value: str | None,
+        before: dict[str, object],
+        line: Line,
+    ) -> ObservationOutcome:
+        vehicle.quality = (
+            QualityStatus.MISSING_SOC if fault_type == "missing_soc" else QualityStatus.SOC_OUTLIER
+        )
+        if vehicle.activity in (Activity.IDLE, Activity.QUARANTINED):
+            if vehicle.work:
+                # Releasing queued unstarted work prevents orphan departed/started events
+                # and frees the tasks for healthy vehicles.
+                self._release_work(vehicle, 0, line, first_charge_reason=PLAN_SUPERSEDED)
+            vehicle.activity = vehicle.following(SOC_INVALID)
+            vehicle.pending_quarantine = False
+        else:
+            if len(vehicle.work) > 1:
+                self._release_work(vehicle, 1, line, first_charge_reason=PLAN_SUPERSEDED)
+            vehicle.following(SOC_INVALID)
+            vehicle.pending_quarantine = True
+        line.say(
+            SOC_INVALID,
+            vehicle.vehicle_id,
+            {"soc_pct": reported_soc, "fault_type": fault_type},
+        )
+        line.say(
+            QUALITY_QUARANTINED,
+            vehicle.vehicle_id,
+            {
+                "case_id": obs.case_id or obs.event_id,
+                "entity_type": "vehicle",
+                "entity_id": vehicle.vehicle_id,
+                "fault_type": fault_type,
+                "handling": "quarantine",
+                "field_name": obs.field,
+                "injected_value": injected_value,
+            },
+        )
+        return ObservationOutcome(
+            source=obs.source,
+            event_id=obs.event_id,
+            entity_id=vehicle.vehicle_id,
+            field=obs.field,
+            outcome="quarantined",
+            before_value=before,
+            after_value=self._vehicle_receipt_view(vehicle),
+        )
+
+    def _observe_charger(self, obs: ObservationInput, line: Line) -> ObservationOutcome:
+        charger = self.chargers.get(obs.entity_id)
+        if charger is None:
+            raise SimError(
+                f"observation {obs.event_id} names charger {obs.entity_id}, which is not in"
+                f" scenario {self.scenario.scenario_id}"
+            )
+        before = self._charger_receipt_view(charger)
+        key = f"{charger.charger_id}/{obs.field}"
+        head = self.provenance.get(key)
+        raw_lag = _finite_float(obs.value if obs.value not in (None, "") else obs.injected_value)
+        is_stale = (
+            obs.fault_type == "stale_charger_status"
+            or (obs.field == "status" and obs.value == "stale")
+            or (
+                obs.field == "status_timestamp_min"
+                and raw_lag is not None
+                and raw_lag >= CHARGER_STALE_LAG_MIN
+            )
+            or (
+                head is not None
+                and (obs.sequence <= head.sequence or obs.observed_at_min < head.observed_at_min)
+            )
+        )
+        if is_stale:
+            stale_since = (
+                max(0.0, self.now - raw_lag)
+                if obs.field == "status_timestamp_min" and raw_lag is not None
+                else max(0.0, obs.observed_at_min)
+            )
+            next_status = charger.following(CHARGER_STALE)
+            if charger.status in (ChargerStatus.AVAILABLE, ChargerStatus.STALE):
+                charger.status = next_status
+            else:
+                charger.stale_pending = True
+            line.say(CHARGER_STALE, charger.charger_id, {"stale_since_min": stale_since})
+            injected = (
+                obs.injected_value
+                if obs.injected_value is not None
+                else (None if obs.value is None else str(obs.value))
+            )
+            line.say(
+                QUALITY_STALE,
+                charger.charger_id,
+                {
+                    "case_id": obs.case_id or obs.event_id,
+                    "entity_type": "charger",
+                    "entity_id": charger.charger_id,
+                    "fault_type": "stale_charger_status",
+                    "handling": "mark_stale",
+                    "field_name": obs.field,
+                    "injected_value": injected,
+                },
+            )
+            return ObservationOutcome(
+                source=obs.source,
+                event_id=obs.event_id,
+                entity_id=charger.charger_id,
+                field=obs.field,
+                outcome="stale",
+                before_value=before,
+                after_value=self._charger_receipt_view(charger),
+            )
+
+        charger.stale_pending = False
+        if charger.status is ChargerStatus.STALE and not charger.is_out(self.now):
+            charger.status = charger.following(RESTORED)
+            line.say(RESTORED, charger.charger_id, {"restored_min": self.now})
+        self.provenance[key] = ProvenanceHead(obs.sequence, Minutes(obs.observed_at_min))
+        return ObservationOutcome(
+            source=obs.source,
+            event_id=obs.event_id,
+            entity_id=charger.charger_id,
+            field=obs.field,
+            outcome="applied",
+            before_value=before,
+            after_value=self._charger_receipt_view(charger),
+        )
+
+    @staticmethod
+    def _vehicle_receipt_view(vehicle: VehicleRecord) -> dict[str, object]:
+        return {
+            "soc_pct": vehicle.soc_pct,
+            "quality": vehicle.quality.value,
+            "activity": vehicle.activity.value,
+        }
+
+    @staticmethod
+    def _charger_receipt_view(charger: ChargerRecord) -> dict[str, object]:
+        return {"status": charger.status.value, "stale_pending": charger.stale_pending}
 
     def to_json(self) -> Mapping[str, object]:
         return {
@@ -307,6 +689,9 @@ class FleetWorld:
             "tasks": [self._written_task(task) for task in self.tasks.values()],
             "chargers": [self._written_charger(charger) for charger in self.chargers.values()],
             "disturbances": [to_json(one) for one in self.let_in.values()],
+            "active_disturbances": sorted(self.active_disturbances),
+            "dynamic_tasks": [to_json(task) for task in self.dynamic_tasks.values()],
+            "provenance": to_json(self.provenance),
         }
 
     def restore(self, data: object) -> None:
@@ -317,6 +702,18 @@ class FleetWorld:
         """
         where = "the world of the run"
         saved = mapping(data, where)
+        dynamic_tasks: list[Task] = read(
+            field_of(saved, "dynamic_tasks", where),
+            list[Task],
+            "the dynamic tasks of the world",
+        )
+        known_tasks = dict(self.scenario.tasks)
+        for task in dynamic_tasks:
+            if task.task_id in known_tasks:
+                raise BrokenState(
+                    f"dynamic task {task.task_id} shares an identifier with a scenario task"
+                )
+            known_tasks[task.task_id] = task
         vehicles = [
             self._vehicle_back(one, count)
             for count, one in enumerate(
@@ -324,7 +721,7 @@ class FleetWorld:
             )
         ]
         tasks = [
-            self._task_back(one, count)
+            self._task_back(one, count, known_tasks)
             for count, one in enumerate(
                 sequence(field_of(saved, "tasks", where), "the tasks of the world"), 1
             )
@@ -344,19 +741,37 @@ class FleetWorld:
                 1,
             )
         ]
+        active_disturbances: list[str] = read(
+            field_of(saved, "active_disturbances", where),
+            list[str],
+            "the active disturbances of the world",
+        )
+        if len(set(active_disturbances)) != len(active_disturbances):
+            raise BrokenState("two active disturbances share an identifier")
+        provenance: dict[str, ProvenanceHead] = read(
+            field_of(saved, "provenance", where),
+            dict[str, ProvenanceHead],
+            "the provenance of the world",
+        )
+        for key, head in provenance.items():
+            if not key or head.sequence < 0 or head.observed_at_min < 0.0:
+                raise BrokenState(f"provenance head {key!r} has invalid fields in the saved state")
         now = Minutes(number(field_of(saved, "now", where), "the minute of the world"))
         decision = whole(
             field_of(saved, "decision", where), "the decision point the world was last shown"
         )
         bookings = whole(field_of(saved, "bookings", where), "how many bookings the world has made")
-        self._agrees(vehicles, tasks, chargers, let_in)
+        self._agrees(vehicles, tasks, chargers, let_in, active_disturbances, known_tasks, now)
         self.now = now
         self.decision = decision
         self.bookings = bookings
+        self.dynamic_tasks = {task.task_id: task for task in dynamic_tasks}
         self.vehicles = {vehicle.vehicle_id: vehicle for vehicle in vehicles}
         self.tasks = {task.task_id: task for task in tasks}
         self.chargers = {charger.charger_id: charger for charger in chargers}
         self.let_in = {one.event_id: one for one in let_in}
+        self.active_disturbances = set(active_disturbances)
+        self.provenance = provenance
 
     # --- what an action does -----------------------------------------------------------------
 
@@ -400,6 +815,7 @@ class FleetWorld:
             action.charge_to_kwh,
             not_before=self.now,
             queueing=self.queueing,
+            travel_multiplier=self.travel_multiplier(),
         )
         if isinstance(found, Refused):
             return found
@@ -640,7 +1056,7 @@ class FleetWorld:
         vehicle.on_the_way = None
         self._watch(vehicle, line)
         if not vehicle.work:
-            self._rests(vehicle, line)
+            self._settle_idle(vehicle, line, event.t)
 
     def _started(self, event: EventDraft, line: Line) -> None:
         task = self._known(self.tasks, event, "task", STATUS_RULE)
@@ -666,7 +1082,7 @@ class FleetWorld:
         vehicle.work.pop(0)
         vehicle.charger_id = _heading_for(vehicle)
         if not vehicle.work:
-            self._rests(vehicle, line)
+            self._settle_idle(vehicle, line, event.t)
 
     def _queued(self, event: EventDraft, line: Line) -> None:
         vehicle = self._known(self.vehicles, event, "vehicle", ACTIVITY_RULE)
@@ -687,39 +1103,266 @@ class FleetWorld:
         self._unplugged(vehicle, charger, worked.assignment.task_id, charge.charged_kwh)
 
     def _applied(self, event: EventDraft, line: Line) -> None:
-        """An outage begins.
-
-        The charger goes out, told of until the last outage on it ends, and
-        what was promised on it in the stretch of this one is taken back.
-        """
+        """A disturbance takes effect according to its type."""
         disturbance = self._let_out(event)
-        charger = self.chargers[disturbance.target_id]
-        charger.status = charger.following(OUTAGE)
-        line.say(
-            OUTAGE,
-            charger.charger_id,
-            {"until_min": max(one.end_min for one in charger.outages.values())},
-        )
-        for vehicle in self.vehicles.values():
-            for at, worked in enumerate(vehicle.work):
-                charge = worked.charge
-                if charge is not None and self._in_the_stretch(charge, charger, disturbance):
-                    self._take_back_from(vehicle, at, charge, line)
-                    break
+        self.active_disturbances.add(disturbance.event_id)
+        if disturbance.event_type is DisturbanceType.CHARGER_OUTAGE:
+            charger = self.chargers[disturbance.target_id]
+            charger.status = charger.following(OUTAGE)
+            line.say(
+                OUTAGE,
+                charger.charger_id,
+                {"until_min": max(one.end_min for one in charger.outages.values())},
+            )
+            for vehicle in self.vehicles.values():
+                for at, worked in enumerate(vehicle.work):
+                    charge = worked.charge
+                    if charge is not None and self._in_the_stretch(charge, charger, disturbance):
+                        self._take_back_from(vehicle, at, charge, line)
+                        break
+        elif disturbance.event_type is DisturbanceType.URGENT_TASK_SURGE:
+            self._spawn_urgent_tasks(disturbance, line)
+        elif disturbance.event_type is DisturbanceType.VEHICLE_DELAY:
+            self._apply_vehicle_delay(disturbance, line)
 
     def _expired(self, event: EventDraft, line: Line) -> None:
-        """The disturbance is over.
-
-        The charger comes back when no outage on it is left: once, and not
-        once more for every other one that ended at the same minute.
-        """
+        """The disturbance is over."""
         disturbance = self._let_out(event)
-        charger = self.chargers[disturbance.target_id]
+        self.active_disturbances.discard(event.entity)
         del self.let_in[event.entity]
-        del charger.outages[event.entity]
-        if charger.status is ChargerStatus.OUT_OF_SERVICE and not charger.is_out(event.t):
-            charger.status = charger.following(RESTORED)
-            line.say(RESTORED, charger.charger_id, {"restored_min": event.t})
+        if disturbance.event_type is DisturbanceType.CHARGER_OUTAGE:
+            charger = self.chargers[disturbance.target_id]
+            del charger.outages[event.entity]
+            if charger.status is ChargerStatus.OUT_OF_SERVICE and not charger.is_out(event.t):
+                if charger.stale_pending:
+                    charger.status = charger.following(RESTORED)
+                    charger.status = charger.following(CHARGER_STALE)
+                    charger.stale_pending = False
+                else:
+                    charger.status = charger.following(RESTORED)
+                    line.say(RESTORED, charger.charger_id, {"restored_min": event.t})
+        elif disturbance.event_type is DisturbanceType.VEHICLE_DELAY:
+            vehicle = self.vehicles[disturbance.target_id]
+            later_until = max(
+                (
+                    one.end_min
+                    for one in self.let_in.values()
+                    if one.event_type is DisturbanceType.VEHICLE_DELAY
+                    and one.target_id == vehicle.vehicle_id
+                    and one.event_id in self.active_disturbances
+                ),
+                default=None,
+            )
+            vehicle.delayed_until_min = later_until
+            if (
+                later_until is None
+                and vehicle.activity is Activity.UNAVAILABLE
+                and not vehicle.work
+            ):
+                self._settle_idle(vehicle, line, event.t)
+
+    def _spawn_urgent_tasks(self, disturbance: Disturbance, line: Line) -> None:
+        templates = [self.tasks[task_id].task for task_id in sorted(self.scenario.tasks)]
+        if not templates:
+            return
+        count = max(1, round(disturbance.magnitude))
+        rng = random.Random(derived(self.scenario.seed, f"surge:{disturbance.event_id}"))
+        window_end = min(disturbance.end_min, self.scenario.shift_length_min)
+        for idx in range(count):
+            template = rng.choice(templates)
+            task_id = f"{disturbance.event_id}-T{idx + 1:02d}"
+            if task_id in self.tasks:
+                continue
+            if count == 1 or window_end <= disturbance.start_min:
+                rel = disturbance.start_min
+            else:
+                step_min = min(2.0, (window_end - disturbance.start_min) / count)
+                rel = Minutes(
+                    min(
+                        max(disturbance.start_min, self.scenario.shift_length_min - 1e-3),
+                        disturbance.start_min + idx * step_min,
+                    )
+                )
+            deadline = Minutes(
+                rel + template.loaded_travel_min + template.handling_min + URGENT_SURGE_SLACK_MIN
+            )
+            urgent = Task(
+                task_id=task_id,
+                release_min=rel,
+                deadline_min=deadline,
+                priority=1,
+                origin_node=template.origin_node,
+                destination_node=template.destination_node,
+                load_class=template.load_class,
+                loaded_distance_km=template.loaded_distance_km,
+                loaded_travel_min=template.loaded_travel_min,
+                handling_min=template.handling_min,
+                loaded_kwh_per_km=template.loaded_kwh_per_km,
+                handling_energy_kwh=template.handling_energy_kwh,
+            )
+            record = TaskRecord(urgent)
+            self.dynamic_tasks[task_id] = urgent
+            self.tasks[task_id] = record
+            line.later(
+                EventDraft(rel, RELEASED, task_id, self._about(record, None)),
+                tag=_release_of(task_id),
+            )
+
+    def _apply_vehicle_delay(self, disturbance: Disturbance, line: Line) -> None:
+        vehicle = self.vehicles[disturbance.target_id]
+        until_min = Minutes(max(disturbance.end_min, vehicle.delayed_until_min or 0.0))
+        vehicle.delayed_until_min = until_min
+        current_task_id = vehicle.task_id
+
+        if vehicle.activity is Activity.IDLE:
+            if vehicle.work:
+                self._release_work(vehicle, 0, line, first_charge_reason="vehicle_unavailable")
+            vehicle.activity = vehicle.following(DELAYED)
+            vehicle.when_free = Standing(vehicle.stands.node_id, vehicle.stands.soc_kwh, until_min)
+            line.say(
+                DELAYED,
+                vehicle.vehicle_id,
+                {
+                    "vehicle_id": vehicle.vehicle_id,
+                    "delay_min": disturbance.duration_min,
+                    "until_min": until_min,
+                    "reason": "disturbance",
+                    "task_id": None,
+                },
+            )
+            return
+
+        if vehicle.activity in (Activity.QUEUED, Activity.CHARGING):
+            first = vehicle.work[0]
+            if vehicle.activity is Activity.CHARGING and first.charge is not None:
+                self._cut(vehicle, first.charge, first.assignment.task_id, "preempted", line)
+            self._release_work(vehicle, 0, line, first_charge_reason="vehicle_unavailable")
+            vehicle.activity = vehicle.following(DELAYED)
+            vehicle.when_free = Standing(vehicle.stands.node_id, vehicle.stands.soc_kwh, until_min)
+            line.say(
+                DELAYED,
+                vehicle.vehicle_id,
+                {
+                    "vehicle_id": vehicle.vehicle_id,
+                    "delay_min": disturbance.duration_min,
+                    "until_min": until_min,
+                    "reason": "disturbance",
+                    "task_id": None,
+                },
+            )
+            return
+
+        if vehicle.activity is Activity.MOVING_EMPTY:
+            # Keep the physical move already in flight locked until arrival; cancel unstarted work.
+            if vehicle.work and vehicle.on_the_way is None:
+                first = vehicle.work[0]
+                if first.charge is not None and on_the_clock(self.now) < on_the_clock(
+                    first.charge.to_charger.arrive_min
+                ):
+                    vehicle.on_the_way = first.charge.to_charger
+                else:
+                    vehicle.on_the_way = first.to_origin
+            on_way = vehicle.on_the_way
+            in_flight_to_origin = (
+                bool(vehicle.work)
+                and on_way is not None
+                and on_way is vehicle.work[0].to_origin
+                and not on_way.is_nowhere
+            )
+            saved_task_id = vehicle.work[0].assignment.task_id if in_flight_to_origin else None
+            self._release_work(vehicle, 0, line, first_charge_reason="vehicle_unavailable")
+            if in_flight_to_origin and on_way is not None and saved_task_id is not None:
+                line.later(
+                    EventDraft(
+                        on_way.arrive_min,
+                        ARRIVED,
+                        vehicle.vehicle_id,
+                        {
+                            "vehicle_id": vehicle.vehicle_id,
+                            "node_id": on_way.to_node,
+                            "arrive_min": on_way.arrive_min,
+                            "soc_pct": vehicle.soc_pct_at(on_way.arrives_with_kwh),
+                            "distance_km": on_way.distance_km,
+                            "task_id": saved_task_id,
+                        },
+                    ),
+                    tag=line.label(),
+                )
+            vehicle.activity = vehicle.following(DELAYED)
+            on_way = vehicle.on_the_way
+            if on_way is not None:
+                vehicle.when_free = Standing(
+                    on_way.to_node,
+                    on_way.arrives_with_kwh,
+                    Minutes(max(on_way.arrive_min, until_min)),
+                )
+            line.say(
+                DELAYED,
+                vehicle.vehicle_id,
+                {
+                    "vehicle_id": vehicle.vehicle_id,
+                    "delay_min": disturbance.duration_min,
+                    "until_min": until_min,
+                    "reason": "disturbance",
+                    "task_id": None,
+                },
+            )
+            return
+
+        if vehicle.activity in (Activity.HANDLING, Activity.MOVING_LOADED) and vehicle.work:
+            # Lock the started task while releasing subsequent unstarted queued tasks.
+            self._release_work(vehicle, 1, line, first_charge_reason=PLAN_SUPERSEDED)
+            free = vehicle.work[0].free
+            vehicle.when_free = Standing(
+                free.node_id, free.soc_kwh, Minutes(max(free.from_min, until_min))
+            )
+            vehicle.activity = vehicle.following(DELAYED)
+            line.say(
+                DELAYED,
+                vehicle.vehicle_id,
+                {
+                    "vehicle_id": vehicle.vehicle_id,
+                    "delay_min": disturbance.duration_min,
+                    "until_min": until_min,
+                    "reason": "disturbance",
+                    "task_id": current_task_id,
+                },
+            )
+            return
+
+        vehicle.activity = vehicle.following(DELAYED)
+        vehicle.when_free = Standing(
+            vehicle.when_free.node_id,
+            vehicle.when_free.soc_kwh,
+            Minutes(max(vehicle.when_free.from_min, until_min)),
+        )
+        line.say(
+            DELAYED,
+            vehicle.vehicle_id,
+            {
+                "vehicle_id": vehicle.vehicle_id,
+                "delay_min": disturbance.duration_min,
+                "until_min": until_min,
+                "reason": "disturbance",
+                "task_id": current_task_id,
+            },
+        )
+
+    def _settle_idle(self, vehicle: VehicleRecord, line: Line, at_min: Minutes) -> None:
+        """Put a free vehicle into quarantined, delayed-unavailable, or idle activity."""
+        if vehicle.pending_quarantine or vehicle.quality is not QualityStatus.VALID:
+            vehicle.pending_quarantine = False
+            vehicle.activity = vehicle.following(SOC_INVALID)
+            return
+        if vehicle.delayed_until_min is not None and on_the_clock(at_min) < on_the_clock(
+            vehicle.delayed_until_min
+        ):
+            vehicle.activity = vehicle.following(DELAYED)
+            vehicle.when_free = Standing(
+                vehicle.stands.node_id, vehicle.stands.soc_kwh, vehicle.delayed_until_min
+            )
+            return
+        self._rests(vehicle, line)
 
     # --- what follows an event at its minute -------------------------------------------------
 
@@ -778,7 +1421,11 @@ class FleetWorld:
         until it is charged: so from the charge on, it can be said so again.
         """
         activity = vehicle.following(CHARGE_ENDED)
-        status = charger.following(CHARGE_ENDED)
+        if charger.stale_pending and charger.status is ChargerStatus.OCCUPIED:
+            status = charger.following(CHARGE_ENDED, FREED_TO_STALE)
+            charger.stale_pending = False
+        else:
+            status = charger.following(CHARGE_ENDED)
         self._booking_of(vehicle.vehicle_id, charger, task_id).status = BookingStatus.COMPLETED
         vehicle.activity = activity
         charger.status = status
@@ -787,47 +1434,68 @@ class FleetWorld:
         vehicle.level = level_of(vehicle.soc_pct, vehicle.vehicle)
 
     def _take_back_from(self, vehicle: VehicleRecord, first: int, hit: Charge, line: Line) -> None:
-        """Take back a vehicle's work from its `first` on.
-
-        The tasks are released again for the policy. The charger promised for
-        the charge of that work (`hit`) is let go, and every task after it is
-        taken back too, since each was planned from where the one before would
-        have left the vehicle.
-
-        A vehicle that has set out is left to arrive: the way it is on is kept
-        until then, and nothing else of what it was to do. That is the way to
-        the charger of `hit` when the vehicle is on it, and otherwise a way it
-        was left on by an earlier take-back.
-        """
+        """Take back a vehicle's work from its `first` on."""
         on_the_way = vehicle.on_the_way
         driving_to_hit = (
             first == 0 and on_the_way is None and vehicle.activity is Activity.MOVING_EMPTY
         )
         if driving_to_hit:
-            vehicle.on_the_way = on_the_way = hit.to_charger
+            vehicle.on_the_way = hit.to_charger
+        self._release_work(
+            vehicle,
+            first,
+            line,
+            hit=hit,
+            first_charge_reason=CHARGER_OUTAGE,
+            driving_to_hit=driving_to_hit,
+        )
+
+    def _release_work(
+        self,
+        vehicle: VehicleRecord,
+        first: int,
+        line: Line,
+        *,
+        hit: Charge | None = None,
+        first_charge_reason: str = CHARGER_OUTAGE,
+        rest_charge_reason: str = PLAN_SUPERSEDED,
+        driving_to_hit: bool = False,
+    ) -> None:
+        on_the_way = vehicle.on_the_way
         for count, worked in enumerate(vehicle.work[first:]):
-            # The vehicle is at the first work only: all the rest it never came to.
             at_it = first == 0 and count == 0
             charge = worked.charge
             task_id = worked.assignment.task_id
             line.drop(worked.tag)
-            if charge is not None and not (driving_to_hit and at_it):
+            has_active_booking = charge is not None and any(
+                booking.vehicle_id == vehicle.vehicle_id and booking.task_id == task_id
+                for booking in self.chargers[charge.plan.charger_id].active()
+            )
+            if (
+                charge is not None
+                and has_active_booking
+                and not (
+                    at_it
+                    and (
+                        driving_to_hit
+                        or (on_the_way is not None and on_the_way is charge.to_charger)
+                    )
+                )
+            ):
                 line.drop(charge.way)
-            if at_it and vehicle.activity is Activity.CHARGING:
-                self._cut(vehicle, hit, task_id, CHARGER_OUTAGE, line)
-            elif charge is not None:
+            if at_it and hit is not None and vehicle.activity is Activity.CHARGING:
+                self._cut(vehicle, hit, task_id, first_charge_reason, line)
+            elif charge is not None and has_active_booking:
                 self._drop_charge(
                     vehicle,
                     charge,
                     task_id,
-                    # The charge the outage lies over is gone for the outage; the others
-                    # because the plan they were part of is taken back.
-                    CHARGER_OUTAGE if charge is hit else PLAN_SUPERSEDED,
+                    first_charge_reason
+                    if (hit is None and at_it) or charge is hit
+                    else rest_charge_reason,
                     line,
-                    # The vehicle is on this charge now only when it is the work it is at.
-                    waiting=at_it,
+                    waiting=at_it and vehicle.activity in (Activity.MOVING_EMPTY, Activity.QUEUED),
                 )
-            # Said again here and now; its release, if still to come, is taken off the queue.
             line.drop(_release_of(task_id))
             line.drop(_release_of(task_id, held=True))
             task = self.tasks[task_id]
@@ -842,14 +1510,13 @@ class FleetWorld:
         if vehicle.work:
             vehicle.when_free = vehicle.work[-1].free
         elif on_the_way is not None:
-            # Still on its way: free where it arrives, with what it arrives with.
             vehicle.when_free = Standing(
                 on_the_way.to_node, on_the_way.arrives_with_kwh, on_the_way.arrive_min
             )
         else:
             vehicle.when_free = Standing(vehicle.stands.node_id, vehicle.stands.soc_kwh, self.now)
-        if not vehicle.work and on_the_way is None:
-            self._rests(vehicle, line)
+        if hit is not None and not vehicle.work and on_the_way is None:
+            self._settle_idle(vehicle, line, self.now)
 
     def _drop_charge(
         self,
@@ -1067,6 +1734,8 @@ class FleetWorld:
             "level": vehicle.level,
             "work": [to_json(one) for one in vehicle.work],
             "on_the_way": None if vehicle.on_the_way is None else to_json(vehicle.on_the_way),
+            "delayed_until_min": vehicle.delayed_until_min,
+            "pending_quarantine": vehicle.pending_quarantine,
         }
 
     def _written_task(self, task: TaskRecord) -> dict[str, object]:
@@ -1084,6 +1753,7 @@ class FleetWorld:
             "status": charger.status,
             "bookings": [to_json(one) for one in charger.bookings],
             "outages": {name: to_json(window) for name, window in charger.outages.items()},
+            "stale_pending": charger.stale_pending,
         }
 
     def _vehicle_back(self, item: object, count: int) -> VehicleRecord:
@@ -1095,6 +1765,11 @@ class FleetWorld:
             raise BrokenState(
                 f"{vehicle_id} is the vehicle_id of {place}, and is no vehicle of scenario"
                 f" {self.scenario.scenario_id}"
+            )
+        delayed_until_min = taken(one, "delayed_until_min", _maybe(_minute), place)
+        if delayed_until_min is not None and delayed_until_min < 0.0:
+            raise BrokenState(
+                f"the delayed_until_min of {place} is {delayed_until_min}; it is 0 or more"
             )
         return VehicleRecord(
             known.vehicle,
@@ -1111,20 +1786,22 @@ class FleetWorld:
                 )
             ],
             on_the_way=taken(one, "on_the_way", _maybe(_as(Way)), place),
+            delayed_until_min=delayed_until_min,
+            pending_quarantine=taken(one, "pending_quarantine", _as(bool), place),
         )
 
-    def _task_back(self, item: object, count: int) -> TaskRecord:
+    def _task_back(self, item: object, count: int, known_tasks: Mapping[str, Task]) -> TaskRecord:
         place = f"task {count} of the world"
         one = mapping(item, place)
         task_id = taken(one, "task_id", text, place)
-        known = self.tasks.get(task_id)
+        known = known_tasks.get(task_id)
         if known is None:
             raise BrokenState(
                 f"{task_id} is the task_id of {place}, and is no task of scenario"
                 f" {self.scenario.scenario_id}"
             )
         return TaskRecord(
-            known.task,
+            known,
             status=taken(one, "status", _member(TaskStatus), place),
             vehicle_id=taken(one, "vehicle_id", _maybe(text), place),
             planned_start_min=taken(one, "planned_start_min", _maybe(_minute), place),
@@ -1155,6 +1832,7 @@ class FleetWorld:
                 dict[str, Window],
                 f"the outages of {place}",
             ),
+            stale_pending=taken(one, "stale_pending", _as(bool), place),
         )
 
     def _agrees(
@@ -1163,6 +1841,9 @@ class FleetWorld:
         tasks: list[TaskRecord],
         chargers: list[ChargerRecord],
         let_in: list[Disturbance],
+        active_disturbances: list[str],
+        known_tasks: Mapping[str, Task],
+        now: Minutes,
     ) -> None:
         """That what was saved holds together.
 
@@ -1172,7 +1853,7 @@ class FleetWorld:
         scenario = self.scenario.scenario_id
         if (
             [one.vehicle_id for one in vehicles] != list(self.vehicles)
-            or [one.task_id for one in tasks] != list(self.tasks)
+            or [one.task_id for one in tasks] != list(known_tasks)
             or [one.charger_id for one in chargers] != list(self.chargers)
         ):
             raise BrokenState(
@@ -1214,6 +1895,31 @@ class FleetWorld:
         out_for = {one.event_id: one for one in let_in}
         if len(out_for) != len(let_in):
             raise BrokenState("two disturbances let into the world share an identifier")
+        unknown_active = set(active_disturbances) - set(out_for)
+        if unknown_active:
+            raise BrokenState(
+                f"active disturbance {next(iter(sorted(unknown_active)))!r}"
+                " was not let into the world"
+            )
+        active_set = set(active_disturbances)
+        clock_now = on_the_clock(now)
+        for one in let_in:
+            if on_the_clock(one.start_min) < clock_now < on_the_clock(one.end_min):
+                if one.event_id not in active_set:
+                    raise BrokenState(
+                        f"disturbance {one.event_id} is in effect at {now}"
+                        " and missing from active_disturbances"
+                    )
+            elif clock_now < on_the_clock(one.start_min) and one.event_id in active_set:
+                raise BrokenState(
+                    f"disturbance {one.event_id} starts at {one.start_min}"
+                    f" and cannot be active at {now}"
+                )
+            if one.event_type is DisturbanceType.VEHICLE_DELAY and one.target_id not in by_vehicle:
+                raise BrokenState(
+                    f"{one.target_id} is named by vehicle_delay {one.event_id},"
+                    f" and is no vehicle of scenario {scenario}"
+                )
         for charger in chargers:
             for event_id in charger.outages:
                 one = out_for.get(event_id)
@@ -1222,8 +1928,21 @@ class FleetWorld:
                         f"{charger.name} is said to be out of service for {event_id},"
                         " which was not let in for it"
                     )
+                if (
+                    charger.status is ChargerStatus.OUT_OF_SERVICE
+                    and on_the_clock(one.start_min) <= clock_now < on_the_clock(one.end_min)
+                    and event_id not in active_set
+                ):
+                    raise BrokenState(
+                        f"charger outage {event_id} has taken {charger.name} out of service"
+                        " and is missing from active_disturbances"
+                    )
             for one in let_in:
-                if one.target_id == charger.charger_id and one.event_id not in charger.outages:
+                if (
+                    one.event_type is DisturbanceType.CHARGER_OUTAGE
+                    and one.target_id == charger.charger_id
+                    and one.event_id not in charger.outages
+                ):
                     raise BrokenState(
                         f"{one.name} is let in, and {charger.name} is not said to be"
                         " out of service for it"
@@ -1310,3 +2029,13 @@ def _maybe(how: Callable[[object, str], Any]) -> Callable[[object, str], Any]:
 
 def _minute(value: object, what: str) -> Minutes:
     return Minutes(number(value, what))
+
+
+def _finite_float(value: object) -> float | None:
+    if isinstance(value, bool) or value is None or value == "":
+        return None
+    try:
+        num = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None

@@ -9,7 +9,15 @@
  * What the API asks of a simulation worker, as one line of JSON. `op` says which request it is, and every reply to it names its `request_id`. The requests are the same whatever carries them: a pipe to a child process, its standard input and output, later HTTP or gRPC.
  */
 export type WorkerRequest =
-  RunLoad | RunAdvance | RunInject | RunCancel | RunSnapshot | BatchAck | WorkerCapabilities | WorkerShutdown;
+  | RunLoad
+  | RunAdvance
+  | RunInject
+  | RunObserve
+  | RunCancel
+  | RunSnapshot
+  | BatchAck
+  | WorkerCapabilities
+  | WorkerShutdown;
 
 /**
  * Take a run into the worker: to start it from its scenario, or to take it up from a state the worker saved.
@@ -82,6 +90,22 @@ export interface RunInject {
    * The disturbance, as the `Disturbance` of `scenario.v1.json` writes it.
    */
   disturbance: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * Feed an incoming telemetry observation or data-quality case into the run.
+ */
+export interface RunObserve {
+  /**
+   * Name the API gives the request. Every reply to it names it too, and a batch is acknowledged under it.
+   */
+  request_id: string;
+  op: "run.observe";
+  /**
+   * The incoming observation record (`source`, `event_id`, `entity_type`, `entity_id`, `field`, `value`, plus optional timestamps and fault metadata).
+   */
+  observation: {
     [k: string]: unknown;
   };
 }

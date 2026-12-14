@@ -36,9 +36,16 @@ class Job(BaseModel):
     job_id: Annotated[str, Field(description="Identifier of the job.", min_length=1)]
     run_id: Annotated[str, Field(description="The run the job is for.", min_length=1)]
     op: Annotated[
-        Literal["run.start", "run.advance", "run.inject", "run.cancel", "run.snapshot"],
+        Literal[
+            "run.start",
+            "run.advance",
+            "run.inject",
+            "run.observe",
+            "run.cancel",
+            "run.snapshot",
+        ],
         Field(
-            description="`run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in."
+            description="`run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.observe`: feed an observation or data-quality case into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in."
         ),
     ]
     args: Annotated[

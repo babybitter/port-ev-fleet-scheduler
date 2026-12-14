@@ -129,6 +129,7 @@ from portev.contracts.generated.worker_reply_v1 import (
     DecisionRecord,
     EventEnvelope,
     Heartbeat,
+    ObservationReceiptRecord,
     Refused,
     ReservationRecord,
     TaskStateRecord,
@@ -140,6 +141,7 @@ from portev.contracts.generated.worker_request_v1 import (
     RunCancel,
     RunInject,
     RunLoad,
+    RunObserve,
     RunSnapshot,
     WorkerCapabilities,
     WorkerShutdown,
@@ -209,6 +211,7 @@ WorkerRequest = Annotated[
     RunLoad
     | RunAdvance
     | RunInject
+    | RunObserve
     | RunCancel
     | RunSnapshot
     | BatchAck
@@ -356,6 +359,7 @@ __all__ = [
     "Node",
     "ObjectiveWeightsConfig",
     "ObjectiveWeightsPayload",
+    "ObservationReceiptRecord",
     "PagedEvent",
     "PingRequest",
     "PlanApprovedEvent",
@@ -379,6 +383,7 @@ __all__ = [
     "RunFinishedEvent",
     "RunInject",
     "RunLoad",
+    "RunObserve",
     "RunPausedEvent",
     "RunPayload",
     "RunRequest",

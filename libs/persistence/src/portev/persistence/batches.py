@@ -30,7 +30,7 @@ from sqlalchemy import Connection, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from portev.contracts import EVENT_INFO, Batch, SimEvent, the_events
-from portev.persistence import jobs, master_data
+from portev.persistence import jobs, master_data, receipts
 from portev.persistence.decision import DispatchDecision, Plan
 from portev.persistence.runtime import (
     ChargeReservation,
@@ -118,6 +118,7 @@ def keep(
     _keep_reservations(connection, run_id, batch.reservations)
     _keep_what_follows(connection, run_id, run["scenario_id"], events)
     _keep_decisions(connection, run_id, batch, revision=run["revision"])
+    receipts.write_receipts(connection, run_id, getattr(batch, "receipts", ()))
     snapshot_seq = _keep_snapshot(connection, run_id, batch, last_seq)
     next_status = (
         ENDED_BY[batch.outcome]

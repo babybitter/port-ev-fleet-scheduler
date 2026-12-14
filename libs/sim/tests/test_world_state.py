@@ -174,6 +174,9 @@ def test_what_the_world_saves_of_itself() -> None:
         "tasks",
         "chargers",
         "disturbances",
+        "active_disturbances",
+        "dynamic_tasks",
+        "provenance",
     }
     assert (saved["now"], saved["decision"], saved["bookings"]) == (80.0, 2, 4)
 

@@ -1506,6 +1506,74 @@ export const workerReplyExamples = [
     }
   },
   {
+    "kind": "batch",
+    "request_id": "Q-0008",
+    "run_id": "RUN-7F3A",
+    "final": true,
+    "stop": "observed",
+    "decision_point": null,
+    "sim_time_min": 0.4,
+    "outcome": null,
+    "first_seq": null,
+    "last_seq": null,
+    "events": [],
+    "decisions": [],
+    "vehicles": [],
+    "tasks": [],
+    "reservations": [],
+    "receipts": [
+      {
+        "source": "quality_case",
+        "event_id": "EX01-Q101",
+        "entity_id": "EX01-V01",
+        "field": "initial_soc_pct",
+        "outcome": "quarantined",
+        "before_value": {
+          "soc_pct": 80.0,
+          "quality": "valid",
+          "activity": "idle"
+        },
+        "after_value": {
+          "soc_pct": 80.0,
+          "quality": "missing_soc",
+          "activity": "quarantined",
+          "injected_value": null
+        }
+      }
+    ],
+    "state": {
+      "format": "portev.sim-state.v1",
+      "run_id": "RUN-7F3A",
+      "scenario_id": "S003",
+      "seed": 20261212,
+      "policy": "rolling_heuristic",
+      "config": null,
+      "kernel": {
+        "now": 0.4,
+        "next_seq": 5,
+        "decision_points": 1,
+        "decisions": 1,
+        "labels": 2,
+        "queue": {
+          "serial": 12,
+          "cancelled": [],
+          "entries": []
+        },
+        "seeds": {},
+        "finished": null
+      },
+      "world": {
+        "now": 0.4,
+        "decision": 1,
+        "bookings": 0,
+        "vehicles": [],
+        "tasks": [],
+        "chargers": [],
+        "disturbances": []
+      }
+    }
+  },
+  {
     "kind": "refused",
     "request_id": "Q-0003",
     "run_id": "RUN-7F3A",
@@ -1737,6 +1805,23 @@ export const workerRequestExamples = [
   {
     "request_id": "Q-0005",
     "op": "run.snapshot"
+  },
+  {
+    "request_id": "Q-0008",
+    "op": "run.observe",
+    "observation": {
+      "source": "quality_case",
+      "event_id": "EX01-Q101",
+      "entity_type": "vehicle",
+      "entity_id": "EX01-V01",
+      "field": "initial_soc_pct",
+      "value": null,
+      "observed_at_min": 0.0,
+      "sequence": 1,
+      "fault_type": "missing_soc",
+      "case_id": "EX01-Q101",
+      "injected_value": null
+    }
   },
   {
     "request_id": "Q-0006",

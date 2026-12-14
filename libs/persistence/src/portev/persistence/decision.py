@@ -175,6 +175,7 @@ class ObservationReceipt(Base):
             name="identifiers_not_blank",
         ),
         CheckConstraint(one_of("outcome", RECEIPT_OUTCOMES), name="outcome"),
+        Index("ix_observation_receipt_run_source_event", "run_id", "source", "event_id"),
     )
 
 

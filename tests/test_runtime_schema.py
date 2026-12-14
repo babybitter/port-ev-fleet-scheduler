@@ -1049,6 +1049,11 @@ def test_the_index_of_the_outbox_covers_the_commands_that_are_queued(db: Connect
     assert "status = 'queued'" in index.get("dialect_options", {}).get("postgresql_where", "")
 
 
+def test_the_receipts_are_indexed_by_run_source_and_event(db: Connection) -> None:
+    index = index_of(db, "observation_receipt", "ix_observation_receipt_run_source_event")
+    assert index["column_names"] == ["run_id", "source", "event_id"]
+
+
 # --- what goes with a run, and what is not removed ----------------------------------------
 
 # The tables whose rows go when the run goes. `command_outbox` has no run of its
