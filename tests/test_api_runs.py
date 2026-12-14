@@ -598,3 +598,36 @@ def test_scheduler_error_refusal_not_kept_and_mid_advance_inject(store: Engine) 
     loop_bad._execute_job(c_bad)
     with store.connect() as conn:
         assert jobs.job(conn, c_bad.job_id)["failure"] == "not_kept"  # type: ignore[index]
+
+
+def test_list_runs_orders_newest_first_and_applies_filters(store: Engine) -> None:
+    app = app_on(_dsn(store), max_workers=2, job_poll_interval_s=0.05)
+    with TestClient(app) as client:
+        headers = _headers(client)
+        r1 = client.post(
+            "/api/v1/runs",
+            json={"scenario_id": "S001", "policy": "fcfs_baseline", "seed": 11},
+            headers=headers,
+        ).json()
+        _wait_job(client, r1["job_id"])
+
+        r2 = client.post(
+            "/api/v1/runs",
+            json={"scenario_id": "S002", "policy": "rolling_heuristic", "seed": 12},
+            headers=headers,
+        ).json()
+        _wait_job(client, r2["job_id"])
+
+        listed = client.get("/api/v1/runs?limit=10")
+        assert listed.status_code == 200
+        ids = [item["run_id"] for item in listed.json()]
+        assert r1["run_id"] in ids and r2["run_id"] in ids
+        assert ids.index(r2["run_id"]) < ids.index(r1["run_id"])
+
+        by_scenario = client.get(
+            "/api/v1/runs?scenario_id=S002&policy=rolling_heuristic&status=running"
+        )
+        assert by_scenario.status_code == 200
+        filtered_ids = [item["run_id"] for item in by_scenario.json()]
+        assert r2["run_id"] in filtered_ids
+        assert r1["run_id"] not in filtered_ids

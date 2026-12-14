@@ -38,6 +38,7 @@
 | [0032](0032-world-store-and-websocket-event-sync.md)                      | 世界状态存储、纯函数事件归并器与 WebSocket 实时同步            | 已采纳 |
 | [0033](0033-port-3d-scene-skeleton-and-chunking.md)                       | 三维港区场景骨架、几何合并与 Vite 分块懒加载                   | 已采纳 |
 | [0034](0034-fleet-3d-interpolation-and-soc-atlas.md)                      | 集卡三维模型、`useFrame` 路径插值与实例化贴图图集 SOC 标牌     | 已采纳 |
+| [0035](0035-replay-workbench-timebar-and-entity-inspection.md)            | 回放台、运行列表端点与实体 ECharts 检视抽屉                    | 已采纳 |
 
 约定：
 

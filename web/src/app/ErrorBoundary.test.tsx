@@ -11,6 +11,12 @@ import { ReplayPage } from "@/pages/replay/ReplayPage";
 import { stubApi } from "@/test/api";
 import { RETRY } from "@/test/labels";
 
+vi.mock("@/features/scene3d/PortSceneCanvas", () => ({
+  default: function MockPortSceneCanvas() {
+    return <div data-testid="mock-port-scene-canvas" />;
+  },
+}));
+
 /** A part of the page that fails to render when told to. */
 function Scene({ fails }: { fails: boolean }) {
   if (fails) {

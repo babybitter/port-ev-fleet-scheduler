@@ -209,6 +209,85 @@ def snapshot_run(
     return Accepted(run_id=run_id, job_id=queued.job_id)
 
 
+def _run_response(
+    row: Any,
+    job_summary: dict[str, Any] | None,
+    worker: Any,
+) -> Run:
+    return Run.model_validate(
+        {
+            "run_id": row["run_id"],
+            "scenario_id": row["scenario_id"],
+            "load_regime": row["load_regime"],
+            "policy": row["policy_id"],
+            "policy_version": row["algorithm_version"],
+            "config_version_id": row["config_version_id"],
+            "seed": row["seed"],
+            "status": row["status"],
+            "outcome": OUTCOME_OF_STATUS.get(row["status"]),
+            "sim_time_min": row["sim_time_min"],
+            "shift_length_min": row["shift_length_min"],
+            "last_event_seq": row["last_event_seq"],
+            "running": row["running"],
+            "revision": row["revision"],
+            "job": job_summary,
+            "worker": worker,
+        }
+    )
+
+
+def _job_summary(row: jobs.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {"job_id": row["job_id"], "op": row["op"], "status": row["status"]}
+
+
+@runs_router.get(
+    "/runs",
+    response_model=list[Run],
+    responses=error_responses(422),
+    summary="List simulation runs",
+    description="Returns recent simulation runs ordered newest first with optional filters.",
+)
+def list_runs(
+    request: Request,
+    scenario_id: str | None = None,
+    policy: str | None = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[Run]:
+    stmt = (
+        select(
+            SimRun,
+            Scenario.load_regime,
+            Scenario.shift_length_min,
+        )
+        .join(Scenario, Scenario.scenario_id == SimRun.scenario_id)
+        .order_by(SimRun.created_at.desc(), SimRun.run_id.desc())
+        .limit(limit)
+    )
+    if scenario_id is not None:
+        stmt = stmt.where(SimRun.scenario_id == scenario_id)
+    if policy is not None:
+        stmt = stmt.where(SimRun.policy_id == policy)
+    if status_filter is not None:
+        stmt = stmt.where(SimRun.status == status_filter)
+
+    with request.app.state.engine.connect() as conn:
+        rows = conn.execute(stmt).mappings().all()
+        items: list[Run] = []
+        for row in rows:
+            latest = jobs.latest(conn, row["run_id"])
+            items.append(
+                _run_response(
+                    row,
+                    _job_summary(latest),
+                    request.app.state.worker_pool.worker_info(row["run_id"]),
+                )
+            )
+    return items
+
+
 @runs_router.get(
     "/runs/{run_id}",
     response_model=Run,
@@ -235,30 +314,10 @@ def read_run(run_id: str, request: Request) -> Run:
             raise ApiError(404, "not_found", f"There is no run {run_id!r}.")
         latest = jobs.latest(conn, run_id)
 
-    job_summary = (
-        {"job_id": latest["job_id"], "op": latest["op"], "status": latest["status"]}
-        if latest is not None
-        else None
-    )
-    return Run.model_validate(
-        {
-            "run_id": row["run_id"],
-            "scenario_id": row["scenario_id"],
-            "load_regime": row["load_regime"],
-            "policy": row["policy_id"],
-            "policy_version": row["algorithm_version"],
-            "config_version_id": row["config_version_id"],
-            "seed": row["seed"],
-            "status": row["status"],
-            "outcome": OUTCOME_OF_STATUS.get(row["status"]),
-            "sim_time_min": row["sim_time_min"],
-            "shift_length_min": row["shift_length_min"],
-            "last_event_seq": row["last_event_seq"],
-            "running": row["running"],
-            "revision": row["revision"],
-            "job": job_summary,
-            "worker": request.app.state.worker_pool.worker_info(run_id),
-        }
+    return _run_response(
+        row,
+        _job_summary(latest),
+        request.app.state.worker_pool.worker_info(run_id),
     )
 
 

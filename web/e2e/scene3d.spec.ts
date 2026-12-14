@@ -24,8 +24,8 @@ test("lazy-loads 3D chunks on console, switches presets, and sustains steady fra
   });
 
   // Non-3D route must not fetch 3D chunks before visiting the console.
-  await page.goto("/replay");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText("回放台");
+  await page.goto("/charging");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("充电配置");
   expect(
     requestedAssets.some((u) => u.includes("PortSceneCanvas") || u.includes("vendor-three")),
   ).toBe(false);

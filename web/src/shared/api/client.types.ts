@@ -13,7 +13,7 @@ const receipt: Promise<Command> = readCommand("CMD-0042");
 const sent: Promise<Command> = sendCommand("RUN-7F3A", ASKED);
 
 // @ts-expect-error no route leads there
-api.GET("/api/v1/runs");
+api.GET("/api/v1/no-such-route");
 
 // @ts-expect-error a command names the revision of the run it was written against
 sendCommand("RUN-7F3A", { command_id: "CMD-0042", action: "run.pause" });

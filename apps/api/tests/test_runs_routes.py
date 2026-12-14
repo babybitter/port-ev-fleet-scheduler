@@ -467,6 +467,7 @@ def test_heartbeat_and_malformed_line_handling_in_reader_loop() -> None:
     [
         "/api/v1/runs/R1/events?after_seq=-1",
         "/api/v1/runs/R1/events?limit=0",
+        "/api/v1/runs?limit=0",
         "/api/v1/runs/R1/events?limit=2001",
         "/api/v1/runs/R1/snapshots?at_min=-1",
         "/api/v1/runs/R1/snapshots?snapshot_seq=0",

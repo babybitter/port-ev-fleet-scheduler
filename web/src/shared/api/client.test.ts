@@ -6,6 +6,7 @@ import {
   ApiError,
   endSession,
   forgetSession,
+  listRuns,
   NOT_OF_THE_CONTRACT,
   openSession,
   readCommand,
@@ -170,6 +171,28 @@ describe("the client of the API", () => {
   it("reads run metadata, event pages and snapshots with query parameters", async () => {
     calls = stubApi((request) => {
       const url = new URL(request.url);
+      if (url.pathname === "/api/v1/runs") {
+        return json([
+          {
+            run_id: "RUN-1",
+            scenario_id: "S003",
+            load_regime: "normal",
+            policy: "rolling_heuristic",
+            policy_version: "1.0.0",
+            config_version_id: null,
+            seed: 1,
+            status: "running",
+            outcome: null,
+            sim_time_min: 12,
+            shift_length_min: 480,
+            last_event_seq: 10,
+            running: true,
+            revision: 1,
+            job: null,
+            worker: { state: "idle", pid: 100, heartbeat_ms: 10 },
+          },
+        ]);
+      }
       if (url.pathname.endsWith("/events")) {
         return json({ run_id: "RUN-1", after_seq: 10, last_seq: 10, events: [] });
       }
@@ -203,16 +226,22 @@ describe("the client of the API", () => {
     });
 
     const run = await readRun("RUN-1");
+    const runsList = await listRuns({ scenarioId: "S003", limit: 20 });
+    const allRuns = await listRuns();
     const page = await readRunEvents("RUN-1", 10, 200);
     const snapByTime = await readRunSnapshot("RUN-1", { atMin: 12 });
     const snapLatest = await readRunSnapshot("RUN-1");
 
     expect(run.run_id).toBe("RUN-1");
+    expect(runsList).toHaveLength(1);
+    expect(allRuns).toHaveLength(1);
     expect(page.after_seq).toBe(10);
     expect(snapByTime.snapshot_seq).toBe(1);
     expect(snapLatest.last_event_seq).toBe(10);
     expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
       "/api/v1/runs/RUN-1",
+      "/api/v1/runs?scenario_id=S003&limit=20",
+      "/api/v1/runs",
       "/api/v1/runs/RUN-1/events?after_seq=10&limit=200",
       "/api/v1/runs/RUN-1/snapshots?at_min=12",
       "/api/v1/runs/RUN-1/snapshots",

@@ -175,6 +175,24 @@ export async function readCommand(commandId: string): Promise<Command> {
   );
 }
 
+/** List recent simulation runs, newest first, with optional filters. */
+export async function listRuns(
+  filters: { scenarioId?: string; policy?: string; status?: string; limit?: number } = {},
+): Promise<Run[]> {
+  return answered(
+    await api.GET("/api/v1/runs", {
+      params: {
+        query: {
+          ...(filters.scenarioId !== undefined ? { scenario_id: filters.scenarioId } : {}),
+          ...(filters.policy !== undefined ? { policy: filters.policy } : {}),
+          ...(filters.status !== undefined ? { status: filters.status } : {}),
+          ...(filters.limit !== undefined ? { limit: filters.limit } : {}),
+        },
+      },
+    }),
+  );
+}
+
 /** Read current metadata, progress, and live worker status of a run. */
 export async function readRun(runId: string): Promise<Run> {
   return answered(
