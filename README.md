@@ -74,7 +74,7 @@ bash infra/scripts/bootstrap.sh
 [bootstrap] done. Common commands: ...
 ```
 
-第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch，以及端到端测试用的浏览器（Windows 上约 440 MiB）。
+第一条行尾的后缀取决于切换方式（`via fnm`、`via nvm`，Node 已是固定版本时没有后缀）。首次运行需要联网下载全部依赖，其中包括 CPU 版 PyTorch，以及端到端测试用的浏览器（Windows 上约 440 MiB）。依赖、缓存和浏览器默认落在系统盘；要放到别的盘，先按“配置说明”里的“缓存、包安装与数据的目录”设好环境变量，再运行引导脚本。
 
 ### 启动容器栈
 
@@ -94,6 +94,8 @@ bash infra/scripts/up.sh
 ```
 
 首次运行会构建三个镜像，需要几分钟，之后只重建有改动的部分。`bash infra/scripts/down.sh` 停止并移除容器，默认保留数据库的数据卷。
+
+镜像、容器和数据卷里的数据不在仓库目录下，而在 Docker Desktop 的数据盘里：一个 `docker_data.vhdx` 文件，位置由 Docker Desktop 设置里的 Disk image location 决定。换盘用这一项设置来迁，不要手工移动那个文件。数据库的内容都在命名卷 `port-ev-fleet-scheduler_pgdata` 里，跟着数据盘走。本机把这个目录放在 `E:\DockerDesktopWSL`。
 
 ## 最小可用示例
 
@@ -226,18 +228,18 @@ API 在运行时右上角是“操作员会话”，页面里的改动就能发�
 
 ## 配置说明
 
-| 项                                      | 位置                               | 默认值                   | 说明                                                                                             |
-| --------------------------------------- | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `API_URL`                               | 环境变量                           | `http://127.0.0.1:8000`  | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标                                                         |
-| `PORTEV_DATABASE_URL`                   | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 数据库的 SQLAlchemy 地址，API 与迁移命令共用；容器栈里的 API 容器指向 `db` 主机                  |
-| `PORTEV_TEST_DATABASE_URL`              | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 测试在这台服务器上新建临时库，用完删除；连不上时，设置了就失败，没设置就跳过                     |
-| `PORTEV_STACK_URL`                      | 环境变量，可选                     | 未设置                   | 容器栈的地址；设置后，经 HTTP 访问容器栈的测试（冒烟与端到端）才会运行，`pnpm test:all` 自动设置 |
-| `PORTEV_HYPOTHESIS_PROFILE`             | 环境变量，可选                     | `portev`                 | 不变量测试的搜索密度：`portev` 每项 100 个例子，`thorough` 每项 2,000 个                         |
-| Node 版本                               | `.nvmrc`                           | `26.15.0`                | 首次安装时校验，见常见问题                                                                       |
-| Python 版本                             | `.python-version`                  | `3.12`                   | uv 据此下载解释器                                                                                |
-| pnpm 版本                               | `package.json` 的 `packageManager` | `11.13.0`                |                                                                                                  |
-| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` | 环境变量，可选                     | uv 的默认位置            | uv 的缓存与解释器目录；系统盘空间紧张时可指向其他盘                                              |
-| `FNM_DIR`                               | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                                         |
+| 项                                         | 位置                               | 默认值                   | 说明                                                                                             |
+| ------------------------------------------ | ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `API_URL`                                  | 环境变量                           | `http://127.0.0.1:8000`  | `pnpm dev` 时 `/api` 与 `/ws` 的代理目标                                                         |
+| `PORTEV_DATABASE_URL`                      | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 数据库的 SQLAlchemy 地址，API 与迁移命令共用；容器栈里的 API 容器指向 `db` 主机                  |
+| `PORTEV_TEST_DATABASE_URL`                 | 环境变量，可选                     | 本机容器栈的 `portev` 库 | 测试在这台服务器上新建临时库，用完删除；连不上时，设置了就失败，没设置就跳过                     |
+| `PORTEV_STACK_URL`                         | 环境变量，可选                     | 未设置                   | 容器栈的地址；设置后，经 HTTP 访问容器栈的测试（冒烟与端到端）才会运行，`pnpm test:all` 自动设置 |
+| `PORTEV_HYPOTHESIS_PROFILE`                | 环境变量，可选                     | `portev`                 | 不变量测试的搜索密度：`portev` 每项 100 个例子，`thorough` 每项 2,000 个                         |
+| Node 版本                                  | `.nvmrc`                           | `26.15.0`                | 首次安装时校验，见常见问题                                                                       |
+| Python 版本                                | `.python-version`                  | `3.12`                   | uv 据此下载解释器                                                                                |
+| pnpm 版本                                  | `package.json` 的 `packageManager` | `11.13.0`                |                                                                                                  |
+| `UV_CACHE_DIR`、`UV_PYTHON_INSTALL_DIR` 等 | 环境变量，可选                     | 各工具的默认位置         | uv 的缓存与解释器目录；其余工具的同类变量见下面“缓存、包安装与数据的目录”                        |
+| `FNM_DIR`                                  | 环境变量，可选                     | fnm 的默认位置           | fnm 不在 `PATH` 上时，引导脚本到这里查找                                                         |
 
 API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作目录下的 `.env` 文件里。留空的变量等于没设置：
 
@@ -274,6 +276,31 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `PORTEV_DB_NAME`、`PORTEV_DB_USER`、`PORTEV_DB_PASSWORD` | `portev`                      | 开发数据库的库名与凭据                                                                                     |
 | `PORTEV_PYPI_INDEX_URL`                                  | `https://pypi.org/simple`     | 构建 API 镜像用的包索引                                                                                    |
 | `PORTEV_NPM_REGISTRY`                                    | `https://registry.npmjs.org/` | 构建前端镜像用的 npm 源                                                                                    |
+
+**缓存、包安装与数据的目录**
+
+工具链默认把缓存、解释器、浏览器和全局包都放在系统盘，Docker Desktop 的数据盘默认也在系统盘。它们的位置由下表决定，都可以改到非系统盘；项目本身不依赖任何盘符。本机的约定是全部放在 E 盘：已有的五个目录原样沿用，其余的统一放进 `E:\dev-packages\`，完整的规则与理由见[决策记录 0025](docs/adr/0025-e-drive-storage-for-caches-packages-and-docker.md)。
+
+| 东西                           | 环境变量                                         | 本机约定目录                                               | 说明                                                          |
+| ------------------------------ | ------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------- |
+| uv 的缓存                      | `UV_CACHE_DIR`                                   | `E:\uv-cache`                                              |                                                               |
+| uv 下载的 Python 解释器        | `UV_PYTHON_INSTALL_DIR`                          | `E:\uv-python`                                             |                                                               |
+| `uv tool install` 装的全局工具 | `UV_TOOL_DIR`、`UV_TOOL_BIN_DIR`                 | `E:\dev-packages\uv-tools`                                 | 可执行文件在其下的 `bin`，需在 `PATH` 上                      |
+| fnm 与它装的 Node              | `FNM_DIR`                                        | `E:\fnm`                                                   | fnm 不在 `PATH` 上时，引导脚本到这里找                        |
+| pnpm 的包存储                  | `PNPM_CONFIG_STORE_DIR`                          | `E:\.pnpm-store`                                           | 不设时各项目各自记录，换项目会回到系统盘                      |
+| pnpm 的元数据缓存与状态        | `PNPM_CONFIG_CACHE_DIR`、`PNPM_CONFIG_STATE_DIR` | `E:\dev-packages\pnpm-cache`、`E:\dev-packages\pnpm-state` |                                                               |
+| pnpm 的全局包                  | `PNPM_HOME`                                      | `E:\dev-packages\pnpm-global`                              | 需在 `PATH` 上                                                |
+| npm 的缓存                     | `npm_config_cache`                               | `E:\dev-packages\npm-cache`                                | 也可写在用户目录的 `.npmrc` 里（`cache=...`）                 |
+| npm 的全局包                   | 无（安装时指定 `--prefix`）                      | `E:\dev-packages\npm-global`                               | 已有全局命令仍在系统盘；新装全局包优先用 `pnpm add -g`        |
+| pip 的缓存                     | `PIP_CACHE_DIR`                                  | `E:\dev-packages\pip-cache`                                |                                                               |
+| Playwright 的浏览器            | `PLAYWRIGHT_BROWSERS_PATH`                       | `E:\dev-packages\playwright`                               | 约 1 GB；端到端测试从这里找浏览器                             |
+| pre-commit 的钩子环境          | `PRE_COMMIT_HOME`                                | `E:\dev-packages\pre-commit`                               | 换目录后第一次提交会重新安装钩子                              |
+| pyright 的下载缓存             | `PYRIGHT_PYTHON_CACHE_DIR`                       | `E:\dev-packages\pyright-cache`                            | 平时用包内自带的程序，不落盘                                  |
+| PyTorch 权重、HuggingFace 缓存 | `TORCH_HOME`、`HF_HOME`                          | `E:\dev-packages\torch`、`E:\dev-packages\huggingface`     | 用到预训练权重或第三方模型时会缓存在这里                      |
+| API 自己保存的文件             | `PORTEV_STATE_DIR`                               | `E:\dev-packages\portev-state`                             | 只影响在宿主机上直接运行的 API；容器里的 API 用容器内默认位置 |
+| Docker Desktop 的数据盘        | Docker Desktop 设置里的 Disk image location      | `E:\DockerDesktopWSL`                                      | 镜像、容器与数据卷                                            |
+
+项目的虚拟环境（`.venv`）和前端依赖（`node_modules`）跟着仓库走。缓存与仓库在同一个盘时，uv 和 pnpm 用硬链接共享文件而不是复制，否则会多占一倍空间，所以仓库、缓存和包存储要放在同一个非系统盘上。以上都是用户级环境变量，改完后新开的终端才会生效。今后新增缓存、包安装目录或临时排查文件，也一律放在 E 盘的这些目录下，不放系统盘，也不放系统的临时目录。
 
 常用命令：
 
@@ -322,7 +349,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 ## 常见问题
 
 **`pnpm install` 提示 `Node 26.15.0 is required (see .nvmrc)`**
-当前终端的 Node 不是固定版本。安装 fnm 或 nvm 后重新运行 `bash infra/scripts/bootstrap.sh`，它会自动切换。这个校验只在首次安装时执行。
+当前终端的 Node 不是固定版本。安装 fnm 或 nvm 后重新运行 `bash infra/scripts/bootstrap.sh`，它会自动切换。这个校验只在首次安装时执行。引导脚本只在自己运行的那一次里切换，不改你的终端；之后在新终端里跑 `pnpm dev`、`pnpm build` 之前，先切到固定版本（fnm 是先 `eval "$(fnm env --shell bash)"` 再 `fnm use`，nvm 是 `nvm use`），否则用的还是系统装的 Node。
 
 **Windows 上提示找不到 `bash`**
 引导脚本需要 Bash，请用 Git Bash 执行。
@@ -342,11 +369,17 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
+**Docker Desktop 重启之后容器是 `Exited (255)`，或者 `docker info` 没有回应**
+Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker info` 有回应，再 `bash infra/scripts/up.sh`，数据卷里的数据库不受影响。迁移过数据盘的，顺便确认设置里的 Disk image location 指向新的位置，`wsl -l -v` 里 `docker-desktop` 是 Running。
+
+**`docker compose ps` 的 IMAGE 一栏显示一串散列**
+清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
+
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
 跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后单独不设 `PORTEV_STACK_URL` 跑 `uv run pytest` 的结果是 `2118 passed, 17 skipped`。要一次跑完、只跳过 Windows 文件权限测试，用 `pnpm test:all`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
-端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：
+端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：
 
 ```bash
 PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright pnpm --dir web exec playwright install chromium
@@ -384,6 +417,7 @@ docker tag public.ecr.aws/docker/library/python:3.12-slim-bookworm python:3.12-s
 3. 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)，用英文书写。
 4. 方案文档没有写明、或与实际情况冲突的技术选择，记入 [`docs/adr/`](docs/adr/README.md)。
 5. 报告问题时附上复现步骤、预期行为和实际行为。
+6. 新引入会下载或缓存内容的工具（包管理器、浏览器、模型权重等）时，把它的目录变量登记到“配置说明”里的目录表，放到非系统盘的约定目录下（[决策记录 0025](docs/adr/0025-e-drive-storage-for-caches-packages-and-docker.md)）。
 
 ## 许可证
 

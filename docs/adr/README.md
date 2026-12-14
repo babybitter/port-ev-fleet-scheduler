@@ -28,6 +28,7 @@
 | [0022](0022-rolling-heuristic.md)                                         | 滚动启发式：原型的候选、打分与前视窗，搬进内核                 | 已采纳 |
 | [0023](0023-worker-encapsulation-and-job-scheduler.md)                    | Worker 封装、进程池监管与异步作业调度                          | 已采纳 |
 | [0024](0024-event-pipeline-and-websocket-hub.md)                          | 实时事件链路、WebSocket Hub 与回放端点                         | 已采纳 |
+| [0025](0025-e-drive-storage-for-caches-packages-and-docker.md)            | 缓存、包安装与 Docker 数据统一放在 E 盘                        | 已采纳 |
 
 约定：
 
