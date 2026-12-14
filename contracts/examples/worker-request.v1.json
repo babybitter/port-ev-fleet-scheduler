@@ -1,0 +1,204 @@
+[
+  {
+    "request_id": "Q-0001",
+    "op": "run.load",
+    "run_id": "RUN-7F3A",
+    "scenario": {
+      "scenario_id": "EX01",
+      "seed": 20261210,
+      "load_regime": "normal",
+      "shift_length_min": 480,
+      "release_profile": null,
+      "generation_version": "1.0.0",
+      "nodes": [
+        {
+          "node_id": "N00",
+          "grid_row": 0,
+          "grid_col": 0,
+          "x_km": 0.0,
+          "y_km": 0.0,
+          "zone_type": "yard"
+        },
+        {
+          "node_id": "N01",
+          "grid_row": 0,
+          "grid_col": 1,
+          "x_km": 0.6845,
+          "y_km": 0.0,
+          "zone_type": "transfer"
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "EX01-E01",
+          "from_node": "N00",
+          "to_node": "N01",
+          "distance_km": 0.6845,
+          "travel_min_empty": 2.804,
+          "traffic_factor": 1.0842,
+          "direction": "bidirectional"
+        }
+      ],
+      "travel_matrix": [
+        {
+          "from_node": "N00",
+          "to_node": "N00",
+          "empty_distance_km": 0.0,
+          "empty_travel_min": 0.0,
+          "loaded_distance_km": 0.0,
+          "loaded_travel_min": 0.0
+        },
+        {
+          "from_node": "N00",
+          "to_node": "N01",
+          "empty_distance_km": 0.6845,
+          "empty_travel_min": 2.804,
+          "loaded_distance_km": 1.8262,
+          "loaded_travel_min": 9.18
+        },
+        {
+          "from_node": "N01",
+          "to_node": "N00",
+          "empty_distance_km": 0.6845,
+          "empty_travel_min": 2.804,
+          "loaded_distance_km": 1.8262,
+          "loaded_travel_min": 9.18
+        },
+        {
+          "from_node": "N01",
+          "to_node": "N01",
+          "empty_distance_km": 0.0,
+          "empty_travel_min": 0.0,
+          "loaded_distance_km": 0.0,
+          "loaded_travel_min": 0.0
+        }
+      ],
+      "tasks": [
+        {
+          "task_id": "EX01-T001",
+          "release_min": 0.374,
+          "deadline_min": 36.201,
+          "priority": 1,
+          "origin_node": "N00",
+          "destination_node": "N01",
+          "load_class": "standard",
+          "loaded_distance_km": 1.8262,
+          "loaded_travel_min": 9.18,
+          "handling_min": 17.937,
+          "loaded_kwh_per_km": 3.3053,
+          "handling_energy_kwh": 4.459
+        }
+      ],
+      "vehicles": [
+        {
+          "vehicle_id": "EX01-V01",
+          "initial_node": "N00",
+          "initial_soc_pct": 33.111,
+          "battery_capacity_kwh": 130.663,
+          "reserve_soc_pct": 15.0,
+          "charge_threshold_pct": 35.0,
+          "charge_target_pct": 80.0,
+          "empty_kwh_per_km": 2.1258
+        }
+      ],
+      "stations": [
+        {
+          "station_id": "EX01-ST01",
+          "node_id": "N00",
+          "max_power_kw": 120.0
+        }
+      ],
+      "chargers": [
+        {
+          "charger_id": "EX01-C01",
+          "station_id": "EX01-ST01",
+          "node_id": "N00",
+          "power_kw": 60.0,
+          "available_from_min": 0.0,
+          "available_to_min": 480
+        }
+      ],
+      "tariff": [
+        {
+          "start_min": 0.0,
+          "end_min": 240.0,
+          "price_per_kwh": 0.62,
+          "period_type": "flat"
+        },
+        {
+          "start_min": 240.0,
+          "end_min": 480.0,
+          "price_per_kwh": 1.18,
+          "period_type": "peak"
+        }
+      ],
+      "disturbances": [
+        {
+          "event_id": "EX01-D01",
+          "event_type": "charger_outage",
+          "start_min": 121.051,
+          "duration_min": 64.932,
+          "target_id": "EX01-C01",
+          "magnitude": 1.0,
+          "unit": "charger_count"
+        }
+      ],
+      "quality_cases": [
+        {
+          "case_id": "EX01-Q101",
+          "fault_type": "missing_soc",
+          "entity_type": "vehicle",
+          "entity_id": "EX01-V01",
+          "field_name": "initial_soc_pct",
+          "injected_value": null,
+          "expected_handling": "reject candidate or use safe fallback; never coerce to zero",
+          "severity": "high"
+        }
+      ]
+    },
+    "policy": "rolling_heuristic",
+    "config": null,
+    "seed": 20261212,
+    "state": null
+  },
+  {
+    "request_id": "Q-0002",
+    "op": "run.advance",
+    "to_min": 120.0,
+    "time_limit_s": 30.0
+  },
+  {
+    "request_id": "Q-0002",
+    "op": "batch.ack",
+    "through_seq": 8
+  },
+  {
+    "request_id": "Q-0003",
+    "op": "run.inject",
+    "disturbance": {
+      "event_id": "D-0018",
+      "event_type": "charger_outage",
+      "start_min": 150.0,
+      "duration_min": 35.98,
+      "target_id": "S003-C02",
+      "magnitude": 1,
+      "unit": "charger_count"
+    }
+  },
+  {
+    "request_id": "Q-0004",
+    "op": "run.cancel"
+  },
+  {
+    "request_id": "Q-0005",
+    "op": "run.snapshot"
+  },
+  {
+    "request_id": "Q-0006",
+    "op": "worker.capabilities"
+  },
+  {
+    "request_id": "Q-0007",
+    "op": "worker.shutdown"
+  }
+]

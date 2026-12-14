@@ -39,7 +39,7 @@ jobs:
       # held to the same. Their own tests hold them to that, check the fixed
       # baseline and its KPI against the reference results of the data set, and
       # need no database.
-      - run: uv run pytest libs/domain/tests libs/sim/tests libs/dispatch/tests libs/eval/tests
+      - run: uv run pytest libs/domain/tests libs/sim/tests libs/dispatch/tests libs/eval/tests apps/worker/tests
 
   contracts:
     name: generated code matches the contracts

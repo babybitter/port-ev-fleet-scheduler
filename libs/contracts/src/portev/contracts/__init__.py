@@ -13,10 +13,14 @@ module::
     vehicle = charging_problem_v1.Vehicle(vehicle_id="S003-V01", ...)
 """
 
+from collections.abc import Iterable
 from typing import Annotated
 
 from pydantic import Field, TypeAdapter
 
+from portev.contracts.generated.accepted_v1 import Accepted
+from portev.contracts.generated.advance_request_v1 import AdvanceRequest
+from portev.contracts.generated.capabilities_v1 import Capabilities, Limits, Policy
 from portev.contracts.generated.charging_plan_v1 import ChargingPlan
 from portev.contracts.generated.charging_problem_v1 import ChargingProblem
 from portev.contracts.generated.command_request_v1 import CommandRequest
@@ -35,8 +39,13 @@ from portev.contracts.generated.event_catalog import (
     EVENT_TYPES,
     EventTypeInfo,
 )
+from portev.contracts.generated.event_page_v1 import EventEnvelope as PagedEvent
+from portev.contracts.generated.event_page_v1 import EventPage
+from portev.contracts.generated.job_v1 import Job, JobError
 from portev.contracts.generated.kpi_summary_v1 import KpiSummary, ReplanLatency
 from portev.contracts.generated.kpi_task_result_v1 import KpiTaskResult
+from portev.contracts.generated.run_request_v1 import RunRequest
+from portev.contracts.generated.run_v1 import Run
 from portev.contracts.generated.scenario_v1 import (
     Charger,
     DataQualityCase,
@@ -111,6 +120,30 @@ from portev.contracts.generated.sim_event_v1 import (
     VehicleIdleEvent,
     VehicleIdlePayload,
 )
+from portev.contracts.generated.snapshot_v1 import Snapshot
+from portev.contracts.generated.worker_reply_v1 import (
+    ActionRecord,
+    Batch,
+    CandidateRecord,
+    CapabilitiesReply,
+    DecisionRecord,
+    EventEnvelope,
+    Heartbeat,
+    Refused,
+    ReservationRecord,
+    TaskStateRecord,
+    VehicleStateRecord,
+)
+from portev.contracts.generated.worker_request_v1 import (
+    BatchAck,
+    RunAdvance,
+    RunCancel,
+    RunInject,
+    RunLoad,
+    RunSnapshot,
+    WorkerCapabilities,
+    WorkerShutdown,
+)
 
 # The root of a schema whose variants differ by one field is a union told apart
 # by that field. Pydantic then reads the field and validates against exactly one
@@ -156,8 +189,34 @@ SimEvent = Annotated[
 ConfigVersion = Annotated[ObjectiveWeightsConfig | SolverConfig, Field(discriminator="kind")]
 """A configuration profile, told apart by ``kind``. Parse with :func:`parse_config_version`."""
 
+WorkerRequest = Annotated[
+    RunLoad
+    | RunAdvance
+    | RunInject
+    | RunCancel
+    | RunSnapshot
+    | BatchAck
+    | WorkerCapabilities
+    | WorkerShutdown,
+    Field(discriminator="op"),
+]
+"""What the API asks of a simulation worker, told apart by ``op``.
+
+Parse with :func:`parse_worker_request`.
+"""
+
+WorkerReply = Annotated[
+    Batch | Refused | CapabilitiesReply | Heartbeat, Field(discriminator="kind")
+]
+"""What a simulation worker answers, told apart by ``kind``.
+
+Parse with :func:`parse_worker_reply`.
+"""
+
 _EVENTS: TypeAdapter[SimEvent] = TypeAdapter(SimEvent)
 _CONFIG_VERSIONS: TypeAdapter[ConfigVersion] = TypeAdapter(ConfigVersion)
+_WORKER_REQUESTS: TypeAdapter[WorkerRequest] = TypeAdapter(WorkerRequest)
+_WORKER_REPLIES: TypeAdapter[WorkerReply] = TypeAdapter(WorkerReply)
 
 
 def parse_event(data: object) -> SimEvent:
@@ -170,11 +229,43 @@ def parse_config_version(data: object) -> ConfigVersion:
     return _CONFIG_VERSIONS.validate_python(data)
 
 
+def parse_worker_request(data: object) -> WorkerRequest:
+    """Validate one request as the API sends it to a simulation worker."""
+    return _WORKER_REQUESTS.validate_python(data)
+
+
+def parse_worker_reply(data: object) -> WorkerReply:
+    """Validate one reply as a simulation worker sends it to the API."""
+    return _WORKER_REPLIES.validate_python(data)
+
+
+def the_events(envelopes: Iterable[EventEnvelope]) -> list[SimEvent]:
+    """The events of a batch or a page, each checked against the event contract.
+
+    A message names the five fields of an event and leaves the payload to the
+    event contract; this is where that contract is applied.
+    """
+    return [parse_event(event.model_dump()) for event in envelopes]
+
+
+def the_capabilities(reply: CapabilitiesReply) -> Capabilities:
+    """What a worker said of itself, as the API tells it to clients."""
+    return Capabilities.model_validate(reply.model_dump(exclude={"kind", "request_id"}))
+
+
 __all__ = [
     "EVENT_CATALOG_VERSION",
     "EVENT_CATEGORIES",
     "EVENT_INFO",
     "EVENT_TYPES",
+    "Accepted",
+    "ActionRecord",
+    "AdvanceRequest",
+    "Batch",
+    "BatchAck",
+    "CandidateRecord",
+    "Capabilities",
+    "CapabilitiesReply",
     "ChargeCancelledEvent",
     "ChargeCancelledPayload",
     "ChargeEndedEvent",
@@ -196,6 +287,7 @@ __all__ = [
     "CommandRequest",
     "ConfigVersion",
     "DataQualityCase",
+    "DecisionRecord",
     "Disturbance",
     "DisturbanceAppliedEvent",
     "DisturbanceExpiredEvent",
@@ -205,32 +297,50 @@ __all__ = [
     "ErrorBody",
     "ErrorDetail",
     "ErrorResponse",
+    "EventEnvelope",
+    "EventPage",
     "EventTypeInfo",
+    "Heartbeat",
+    "Job",
+    "JobError",
     "KpiSummary",
     "KpiTaskResult",
+    "Limits",
     "Node",
     "ObjectiveWeightsConfig",
     "ObjectiveWeightsPayload",
+    "PagedEvent",
     "PlanApprovedEvent",
     "PlanDecidedPayload",
     "PlanProposedEvent",
     "PlanProposedPayload",
     "PlanRejectedEvent",
     "PlanSupersededEvent",
+    "Policy",
     "QualityDeduplicatedEvent",
     "QualityPayload",
     "QualityQuarantinedEvent",
     "QualityStaleEvent",
+    "Refused",
     "ReplanLatency",
+    "ReservationRecord",
+    "Run",
+    "RunAdvance",
+    "RunCancel",
     "RunFinishedEvent",
+    "RunInject",
+    "RunLoad",
     "RunPausedEvent",
     "RunPayload",
+    "RunRequest",
     "RunResumedEvent",
+    "RunSnapshot",
     "RunStartedEvent",
     "Scenario",
     "Session",
     "SessionRequest",
     "SimEvent",
+    "Snapshot",
     "SocCriticalEvent",
     "SocCriticalPayload",
     "SocInvalidEvent",
@@ -250,6 +360,7 @@ __all__ = [
     "TaskReleasedPayload",
     "TaskStartedEvent",
     "TaskStartedPayload",
+    "TaskStateRecord",
     "TaskUnassignedEvent",
     "TaskUnassignedPayload",
     "TravelLeg",
@@ -262,6 +373,15 @@ __all__ = [
     "VehicleDepartedPayload",
     "VehicleIdleEvent",
     "VehicleIdlePayload",
+    "VehicleStateRecord",
+    "WorkerCapabilities",
+    "WorkerReply",
+    "WorkerRequest",
+    "WorkerShutdown",
     "parse_config_version",
     "parse_event",
+    "parse_worker_reply",
+    "parse_worker_request",
+    "the_capabilities",
+    "the_events",
 ]

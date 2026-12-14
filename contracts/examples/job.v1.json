@@ -1,0 +1,19 @@
+{
+  "job_id": "J-0C5B3A9E4D2F",
+  "run_id": "RUN-7F3A",
+  "op": "run.advance",
+  "args": {
+    "to_min": 120.0,
+    "time_limit_s": 30.0
+  },
+  "status": "completed",
+  "attempts": 1,
+  "batches": 14,
+  "sim_time_min": 120.0,
+  "error": null,
+  "can_retry": false,
+  "command_id": null,
+  "created_at": "2026-12-14T08:00:05Z",
+  "started_at": "2026-12-14T08:00:05Z",
+  "finished_at": "2026-12-14T08:00:06Z"
+}

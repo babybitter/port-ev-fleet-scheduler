@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/snapshot.v1.json",
+  "title": "Snapshot",
+  "description": "The state of a run as it stood at one of its stops, and the last event that state includes. To replay from here, take the state and apply to it the events numbered greater than `last_event_seq`; to take the run up again, hand the state to a worker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "snapshot_seq", "sim_time_min", "last_event_seq", "state"],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The run the state belongs to."
+    },
+    "snapshot_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of the snapshot in its run: the first stop of the run is 1, and the numbers rise by one at every stop."
+    },
+    "sim_time_min": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The minute of the shift the run stood at."
+    },
+    "last_event_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of the last event of the run the state includes; 0 when the run had said nothing."
+    },
+    "state": {
+      "type": "object",
+      "description": "The state as the simulation worker saved it. Its inside is the worker's own format, named by its `format`, and it is read back only by a worker."
+    }
+  }
+}

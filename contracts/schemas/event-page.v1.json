@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/event-page.v1.json",
+  "title": "EventPage",
+  "description": "One page of the events of a run, read back from what was kept: the way a client fills a gap after a lost connection, or replays a run from a snapshot. Events are numbered and never change, so asking again for the same place gives the same page.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "after_seq", "last_seq", "events"],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The run the events belong to."
+    },
+    "after_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number the page was asked to start after: the page holds the events numbered greater than this, in order."
+    },
+    "last_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of the last event of the run that was kept when the page was read; 0 while the run has said nothing."
+    },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/EventEnvelope" },
+      "description": "The events of the page, in order. Fewer than asked for when the run has said no more; empty when nothing comes after `after_seq`."
+    }
+  },
+  "$defs": {
+    "EventEnvelope": {
+      "description": "An event as `sim-event.v1.json` writes it. The five fields are named here; the payload is the one of its type there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "t", "type", "entity", "payload"],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Position of the event in its run. Increases by one per event and never repeats, so consumers can drop duplicates and resume after a gap."
+        },
+        "t": { "type": "number", "minimum": 0, "description": "Simulation time in shift minutes." },
+        "type": { "type": "string", "description": "Event type, as listed in the catalog." },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the subject of the event: a run, task, vehicle, charger, disturbance, plan or data record."
+        },
+        "payload": { "type": "object", "description": "Fields specific to the event type." }
+      }
+    }
+  }
+}

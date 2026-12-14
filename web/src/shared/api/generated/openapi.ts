@@ -71,6 +71,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read simulation worker capabilities
+         * @description Returns the scheduling policies, state format, backpressure limit, tested scale limits, and worker code fingerprint reported by a worker.
+         */
+        get: operations["read_capabilities_api_v1_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a simulation run
+         * @description Validates the policy against worker capabilities, assembles the scenario, creates the run row, and queues its `run.start` job.
+         */
+        post: operations["create_run_api_v1_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Advance a simulation run
+         * @description Queues a `run.advance` job to advance the run either to its next decision point or up to `to_min`, enforcing an optional `time_limit_s`.
+         */
+        post: operations["advance_run_api_v1_runs__run_id__advance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snapshot a simulation run
+         * @description Queues a `run.snapshot` job to save the run's current engine state.
+         */
+        post: operations["snapshot_run_api_v1_runs__run_id__snapshot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a simulation run
+         * @description Returns run metadata, progress, latest job summary, and live worker status.
+         */
+        get: operations["read_run_api_v1_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a simulation job
+         * @description Returns the status, progress, error, and retry eligibility of one job.
+         */
+        get: operations["read_job_api_v1_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry a failed simulation job
+         * @description Re-queues a retryable failed job (`worker_died`, `timeout`, or `abandoned`) so a worker resumes from the run's latest saved snapshot.
+         */
+        post: operations["retry_job_api_v1_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/commands": {
         parameters: {
             query?: never;
@@ -115,6 +255,65 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Accepted
+         * @description What comes of a request that only queues work: the run it is about and the job that does it. The request itself computes nothing; read the job, or watch the run, for what comes of it.
+         */
+        Accepted: {
+            /**
+             * Run Id
+             * @description The run the job is for.
+             */
+            run_id: string;
+            /**
+             * Job Id
+             * @description The job that was queued. Read it with `GET /api/v1/jobs/{job_id}`.
+             */
+            job_id: string;
+        };
+        /**
+         * AdvanceRequest
+         * @description How far a run is to be advanced. The worker stops at every decision point on the way, and what the run says there is kept before it goes on.
+         */
+        AdvanceRequest: {
+            /**
+             * To Min
+             * @description Advance to this minute of the shift at most. Left out or null: to the next decision point and no further. A minute at or past the end of the shift runs the shift to its end.
+             */
+            to_min?: number | null;
+            /**
+             * Time Limit S
+             * @description How long the worker may take over the job, counted from when it starts. It stops at the first decision point after that, and the job fails with the code `timeout`; what was kept before is kept. Left out or null: the limit of the API.
+             */
+            time_limit_s?: number | null;
+        };
+        /**
+         * Capabilities
+         * @description What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself.
+         */
+        Capabilities: {
+            /**
+             * Policies
+             * @description The policies a run can be started under, by name, with the version of each.
+             */
+            policies: components["schemas"]["Policy"][];
+            /**
+             * State Format
+             * @description Name under which a worker writes the state of a run and reads it back, for example `portev.sim-state.v1`.
+             */
+            state_format: string;
+            /**
+             * Max Unacknowledged Batches
+             * @description How many batches a worker hands over without waiting for the API to say they are kept. At this many it stops advancing until some are.
+             */
+            max_unacknowledged_batches: number;
+            limits: components["schemas"]["Limits"];
+            /**
+             * Code Fingerprint
+             * @description SHA-256 of the source the worker computes with: the domain kernel, the simulation kernel and the policies. It changes when any of them changes.
+             */
+            code_fingerprint: string;
+        };
         /**
          * Command
          * @description A command and what came of it: the receipt a client reads after sending one.
@@ -262,6 +461,65 @@ export interface components {
              */
             status: "ok";
         };
+        /**
+         * JobError
+         * @description Why a job failed.
+         */
+        JobError: {
+            /**
+             * Code
+             * @description `refused`: the worker would not do what was asked, and will not do it if asked again. `worker_died`: the worker process ended while the job ran. `timeout`: the job ran out of time. `abandoned`: the API was restarted while the job ran. `not_kept`: what the worker sent could not be kept.
+             * @enum {string}
+             */
+            code: "refused" | "worker_died" | "timeout" | "abandoned" | "not_kept";
+            /**
+             * Message
+             * @description What went wrong, in words.
+             */
+            message: string;
+        };
+        /**
+         * Limits
+         * @description The scale the worker has been checked on. A larger scenario is not refused; it has only not been measured.
+         */
+        Limits: {
+            /**
+             * Vehicles
+             * @description The most vehicles of a scenario the worker has been checked on.
+             */
+            vehicles: number;
+            /**
+             * Chargers
+             * @description The most chargers of a scenario the worker has been checked on.
+             */
+            chargers: number;
+            /**
+             * Tasks
+             * @description The most tasks of a scenario the worker has been checked on.
+             */
+            tasks: number;
+            /**
+             * Shift Length Min
+             * @description The longest shift, in minutes, the worker has been checked on.
+             */
+            shift_length_min: number;
+        };
+        /**
+         * Policy
+         * @description A policy a run can be started under.
+         */
+        Policy: {
+            /**
+             * Name
+             * @description Name the policy is started by.
+             */
+            name: string;
+            /**
+             * Version
+             * @description Version of the policy, as the policy names it.
+             */
+            version: string;
+        };
         /** ReadinessResponse */
         ReadinessResponse: {
             /**
@@ -273,6 +531,113 @@ export interface components {
             checks: {
                 [key: string]: "ok" | "failed";
             };
+        };
+        /**
+         * Run
+         * @description A run as it stands: what it was started from, how far it has got, and whether a worker process holds it. What the run has said is read from its events.
+         */
+        Run: {
+            /**
+             * Run Id
+             * @description Identifier of the run.
+             */
+            run_id: string;
+            /**
+             * Scenario Id
+             * @description The scenario of the master data the run is on.
+             */
+            scenario_id: string;
+            /**
+             * Load Regime
+             * @description How loaded the scenario is.
+             * @enum {string}
+             */
+            load_regime: "normal" | "peak" | "stress";
+            /**
+             * Policy
+             * @description Name of the policy that decides what the vehicles are given.
+             */
+            policy: string;
+            /**
+             * Policy Version
+             * @description Version of the policy, as the worker names it.
+             */
+            policy_version: string;
+            /**
+             * Config Version Id
+             * @description The configuration version the run is computed with; null for the defaults of the policy.
+             */
+            config_version_id: string | null;
+            /**
+             * Seed
+             * @description Seed the run was started from.
+             */
+            seed: number;
+            /**
+             * Status
+             * @description `created`: queued to start, nothing said yet. `running`: it has begun and has not ended. `paused`: kept for later, and nothing drives it. `finished`, `failed`, `cancelled`: how it ended.
+             * @enum {string}
+             */
+            status: "created" | "running" | "paused" | "finished" | "failed" | "cancelled";
+            /**
+             * Outcome
+             * @description How the run ended, as its last event says; null while it has not.
+             */
+            outcome: ("completed" | "cancelled" | "failed") | null;
+            /**
+             * Sim Time Min
+             * @description The minute of the shift the run stands at.
+             */
+            sim_time_min: number;
+            /**
+             * Shift Length Min
+             * @description Length of the shift, in minutes: the run ends at this minute.
+             */
+            shift_length_min: number;
+            /**
+             * Last Event Seq
+             * @description Number of the last event of the run that was kept; 0 while the run has said nothing.
+             */
+            last_event_seq: number;
+            /**
+             * Running
+             * @description True while a job is driving the run; false while it waits to be advanced.
+             */
+            running: boolean;
+            /**
+             * Revision
+             * @description How many commands have been acknowledged for the run. A command names the revision its sender saw.
+             */
+            revision: number;
+            /** @description The job that drives the run, or the last one that did; null when there is none. */
+            job: components["schemas"]["portev__contracts__generated__run_v1__Job"] | null;
+            worker: components["schemas"]["Worker"];
+        };
+        /**
+         * RunRequest
+         * @description What a client asks for when it asks for a run: a scenario of the master data, under a policy, from a seed. The API assembles the scenario and queues a job that starts the run; the same request gives the same run.
+         */
+        RunRequest: {
+            /**
+             * Scenario Id
+             * @description The scenario of the master data the run is on.
+             */
+            scenario_id: string;
+            /**
+             * Policy
+             * @description Name of the policy that decides what the vehicles are given, as `GET /api/v1/capabilities` lists them, for example `rolling_heuristic`.
+             */
+            policy: string;
+            /**
+             * Config Version Id
+             * @description The configuration version the run is computed with, for example a set of objective weights. Null, or left out, for the defaults of the policy.
+             */
+            config_version_id?: string | null;
+            /**
+             * Seed
+             * @description Seed of the run. The same scenario, policy, configuration and seed give the same run, event for event.
+             */
+            seed: number;
         };
         /**
          * Session
@@ -306,6 +671,129 @@ export interface components {
              * @description The scenario administrator code, when the session is to be a scenario administrator's.
              */
             admin_code?: string | null;
+        };
+        /**
+         * Worker
+         * @description The worker process that holds the run in memory, as the API sees it.
+         */
+        Worker: {
+            /**
+             * State
+             * @description `none`: no worker process holds the run; the next job starts one from the last snapshot. `starting`: one is being started. `idle`: one holds the run and does nothing. `busy`: one is at a job of the run.
+             * @enum {string}
+             */
+            state: "none" | "starting" | "idle" | "busy";
+            /**
+             * Pid
+             * @description Number of the worker process in the operating system; null when there is none.
+             */
+            pid: number | null;
+            /**
+             * Heartbeat Ms
+             * @description How long ago the worker process was last heard from, in milliseconds; null when there is none.
+             */
+            heartbeat_ms: number | null;
+        };
+        /**
+         * Job
+         * @description A job: one request to the simulation worker, kept until it has come to one of its ends. A request that needs the simulation is queued as a job and answered with 202; the job says what came of it.
+         */
+        portev__contracts__generated__job_v1__Job: {
+            /**
+             * Job Id
+             * @description Identifier of the job.
+             */
+            job_id: string;
+            /**
+             * Run Id
+             * @description The run the job is for.
+             */
+            run_id: string;
+            /**
+             * Op
+             * @description `run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in.
+             * @enum {string}
+             */
+            op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+            /**
+             * Args
+             * @description What the job was given; an empty object when nothing.
+             */
+            args: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @description `queued`: waiting for a worker. `running`: a worker is at it. `completed`: it did what was asked. `failed`: it could not, and `error` says why. `cancelled`: the run was cancelled while it was at it.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
+            /**
+             * Attempts
+             * @description How many times the job was started. One more after each time it was taken up again with `POST /api/v1/jobs/{job_id}/retry`.
+             */
+            attempts: number;
+            /**
+             * Batches
+             * @description How many batches the job had kept while it ran: one for every decision point it came to.
+             */
+            batches: number;
+            /**
+             * Sim Time Min
+             * @description Where the run stood, in minutes of the shift, when the job last had something kept, or when it started if nothing was.
+             */
+            sim_time_min: number;
+            /** @description Why the job failed; null when it did not. */
+            error: components["schemas"]["JobError"] | null;
+            /**
+             * Can Retry
+             * @description Whether the job can be taken up again as it is: true when it failed for a reason of the worker and not of the request.
+             */
+            can_retry: boolean;
+            /**
+             * Command Id
+             * @description The command that asked for the job, when one did.
+             */
+            command_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the job was queued.
+             */
+            created_at: string;
+            /**
+             * Started At
+             * @description When the job was last started; null while it is queued for the first time.
+             */
+            started_at: string | null;
+            /**
+             * Finished At
+             * @description When the job came to its end; null while it is queued or running.
+             */
+            finished_at: string | null;
+        };
+        /**
+         * Job
+         * @description The job that drives the run, or the last one that did; null when there is none.
+         */
+        portev__contracts__generated__run_v1__Job: {
+            /**
+             * Job Id
+             * @description Identifier of the job.
+             */
+            job_id: string;
+            /**
+             * Op
+             * @description What the job asks for.
+             * @enum {string}
+             */
+            op: "run.start" | "run.advance" | "run.inject" | "run.cancel" | "run.snapshot";
+            /**
+             * Status
+             * @description How the job stands.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
         };
     };
     responses: never;
@@ -443,6 +931,380 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_capabilities_api_v1_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_run_api_v1_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advance_run_api_v1_runs__run_id__advance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdvanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    snapshot_run_api_v1_runs__run_id__snapshot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_api_v1_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_job_api_v1_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["portev__contracts__generated__job_v1__Job"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_job_api_v1_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

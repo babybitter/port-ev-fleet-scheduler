@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/advance-request.v1.json",
+  "title": "AdvanceRequest",
+  "description": "How far a run is to be advanced. The worker stops at every decision point on the way, and what the run says there is kept before it goes on.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "to_min": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Advance to this minute of the shift at most. Left out or null: to the next decision point and no further. A minute at or past the end of the shift runs the shift to its end."
+    },
+    "time_limit_s": {
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0,
+      "description": "How long the worker may take over the job, counted from when it starts. It stops at the first decision point after that, and the job fails with the code `timeout`; what was kept before is kept. Left out or null: the limit of the API."
+    }
+  }
+}

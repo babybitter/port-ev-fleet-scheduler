@@ -1,0 +1,23 @@
+{
+  "run_id": "RUN-7F3A",
+  "after_seq": 4,
+  "last_seq": 1841,
+  "events": [
+    {
+      "seq": 5,
+      "t": 0.45,
+      "type": "vehicle.departed",
+      "entity": "S003-V01",
+      "payload": {
+        "vehicle_id": "S003-V01",
+        "from_node": "N04",
+        "to_node": "N04",
+        "path": ["N04"],
+        "purpose": "empty",
+        "depart_min": 0.45,
+        "arrive_min": 0.45,
+        "soc_pct": 82.4
+      }
+    }
+  ]
+}

@@ -56,7 +56,7 @@ def test_upgrade_takes_an_empty_database_to_the_latest_revision(engine: Engine) 
 
     assert tables_of(engine) - {"alembic_version"} == set(TABLES)
     assert revision_of(engine) == migrate.head()
-    assert len(TABLES) == 31
+    assert len(TABLES) == 32
     assert len(MASTER_DATA_TABLES) == 11
 
 

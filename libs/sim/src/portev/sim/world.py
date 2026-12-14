@@ -221,6 +221,29 @@ class FleetWorld:
             disturbances=tuple(one for one in self.let_in.values() if _during(one, self.now)),
         )
 
+    def move_of(self, vehicle: VehicleRecord) -> tuple[Way, list[str]] | None:
+        """The way `vehicle` is on at the minute, and the nodes it passes; none when it stands.
+
+        Told by what it is doing, the way it is on is found as it is when the
+        vehicle arrives (``_arriving``): on the road with its task, or going
+        empty to the charger of its charge, and otherwise to the origin of its
+        task.
+        """
+        if vehicle.on_the_way is not None:
+            way = vehicle.on_the_way
+        elif vehicle.activity is Activity.MOVING_LOADED:
+            way = vehicle.work[0].loaded
+        elif vehicle.activity is Activity.MOVING_EMPTY:
+            worked = vehicle.work[0]
+            charge = worked.charge
+            if charge is None or self.now >= charge.to_charger.arrive_min:
+                way = worked.to_origin
+            else:
+                way = charge.to_charger
+        else:
+            return None
+        return way, self._roads.way(way.from_node, way.to_node)
+
     def preview(self, action: Action) -> Outcome | None:
         return self._work(action)
 

@@ -1,0 +1,273 @@
+[
+  {
+    "kind": "batch",
+    "request_id": "Q-0002",
+    "run_id": "RUN-7F3A",
+    "final": false,
+    "stop": "decision_point",
+    "decision_point": 1,
+    "sim_time_min": 0.4,
+    "outcome": null,
+    "first_seq": 1,
+    "last_seq": 4,
+    "events": [
+      {
+        "seq": 1,
+        "t": 0.0,
+        "type": "run.started",
+        "entity": "RUN-7F3A",
+        "payload": {
+          "run_id": "RUN-7F3A",
+          "sim_time_min": 0.0,
+          "speed": 1.0,
+          "policy": "rolling_heuristic"
+        }
+      },
+      {
+        "seq": 2,
+        "t": 0.0,
+        "type": "vehicle.idle",
+        "entity": "S003-V01",
+        "payload": {
+          "vehicle_id": "S003-V01",
+          "node_id": "N04",
+          "since_min": 0.0,
+          "soc_pct": 82.4
+        }
+      },
+      {
+        "seq": 3,
+        "t": 0.374,
+        "type": "task.released",
+        "entity": "S003-T003",
+        "payload": {
+          "task_id": "S003-T003",
+          "vehicle_id": null,
+          "origin_node": "N04",
+          "destination_node": "N07",
+          "release_min": 0.374,
+          "deadline_min": 36.201,
+          "priority": 1
+        }
+      },
+      {
+        "seq": 4,
+        "t": 0.4,
+        "type": "task.assigned",
+        "entity": "S003-T003",
+        "payload": {
+          "task_id": "S003-T003",
+          "vehicle_id": "S003-V01",
+          "plan_id": "P1",
+          "plan_version": 1,
+          "planned_start_min": 2.7,
+          "planned_finish_min": 29.8
+        }
+      }
+    ],
+    "decisions": [
+      {
+        "seq": 1,
+        "decision": 1,
+        "t": 0.4,
+        "trigger": "initial",
+        "action": {
+          "kind": "assign",
+          "task_id": "S003-T003",
+          "vehicle_id": "S003-V01",
+          "charger_id": null,
+          "charge_to_kwh": null,
+          "reason": null,
+          "rationale": "S003-V01 takes S003-T003 straight: score -1.685, the lowest of the 2 ways that can be done over the 1 tasks within twenty minutes; it finishes at 29.8 minutes, on time"
+        },
+        "outcome": {
+          "vehicle_id": "S003-V01",
+          "task_id": "S003-T003",
+          "charge": null,
+          "depart_min": 0.4,
+          "start_min": 2.7,
+          "finish_min": 29.8,
+          "soc_before_pct": 82.4,
+          "soc_after_pct": 74.6,
+          "energy_kwh": 7.84,
+          "empty_distance_km": 1.15,
+          "on_time": true,
+          "tardiness_min": 0.0
+        },
+        "candidates": [
+          {
+            "action": {
+              "kind": "assign",
+              "task_id": "S003-T003",
+              "vehicle_id": "S003-V01",
+              "charger_id": "S003-C01",
+              "charge_to_kwh": null,
+              "reason": null,
+              "rationale": "looked at"
+            },
+            "outcome": {
+              "refused": "the task can be done without charging"
+            },
+            "score": 0.112
+          }
+        ],
+        "compute_ms": 2.46
+      }
+    ],
+    "vehicles": [
+      {
+        "vehicle_id": "S003-V01",
+        "node_id": "N04",
+        "activity": "moving_empty",
+        "current_task_id": "S003-T003",
+        "target_node": "N04",
+        "path": ["N04"],
+        "move_t0": 0.4,
+        "move_t1": 0.4,
+        "soc_pct": 82.4,
+        "free_from_min": 29.8,
+        "quality_status": "valid"
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "S003-T003",
+        "vehicle_id": "S003-V01",
+        "status": "assigned",
+        "plan_version": 1,
+        "planned_start_min": 2.7,
+        "planned_finish_min": 29.8,
+        "actual_start_min": null,
+        "actual_finish_min": null,
+        "tardiness_min": null,
+        "on_time": null
+      }
+    ],
+    "reservations": [],
+    "state": {
+      "format": "portev.sim-state.v1",
+      "run_id": "RUN-7F3A",
+      "scenario_id": "S003",
+      "seed": 20261212,
+      "policy": "rolling_heuristic",
+      "config": null,
+      "kernel": {
+        "now": 0.4,
+        "next_seq": 5,
+        "decision_points": 1,
+        "decisions": 1,
+        "labels": 2,
+        "queue": {
+          "serial": 12,
+          "cancelled": [],
+          "entries": []
+        },
+        "seeds": {},
+        "finished": null
+      },
+      "world": {
+        "now": 0.4,
+        "decision": 1,
+        "bookings": 0,
+        "vehicles": [],
+        "tasks": [],
+        "chargers": [],
+        "disturbances": []
+      }
+    }
+  },
+  {
+    "kind": "batch",
+    "request_id": "Q-0002",
+    "run_id": "RUN-7F3A",
+    "final": true,
+    "stop": "time_reached",
+    "decision_point": 14,
+    "sim_time_min": 120.0,
+    "outcome": null,
+    "first_seq": null,
+    "last_seq": null,
+    "events": [],
+    "decisions": [],
+    "vehicles": [],
+    "tasks": [],
+    "reservations": [
+      {
+        "reservation_id": "R1",
+        "vehicle_id": "S003-V02",
+        "charger_id": "S003-C02",
+        "start_min": 118.2,
+        "end_min": 131.6,
+        "status": "active",
+        "energy_kwh": 13.4,
+        "plan_version": 1
+      }
+    ],
+    "state": {
+      "format": "portev.sim-state.v1",
+      "run_id": "RUN-7F3A",
+      "scenario_id": "S003",
+      "seed": 20261212,
+      "policy": "rolling_heuristic",
+      "config": null,
+      "kernel": {
+        "now": 0.4,
+        "next_seq": 5,
+        "decision_points": 1,
+        "decisions": 1,
+        "labels": 2,
+        "queue": {
+          "serial": 12,
+          "cancelled": [],
+          "entries": []
+        },
+        "seeds": {},
+        "finished": null
+      },
+      "world": {
+        "now": 0.4,
+        "decision": 1,
+        "bookings": 0,
+        "vehicles": [],
+        "tasks": [],
+        "chargers": [],
+        "disturbances": []
+      }
+    }
+  },
+  {
+    "kind": "refused",
+    "request_id": "Q-0003",
+    "run_id": "RUN-7F3A",
+    "code": "cannot_inject",
+    "message": "disturbance D-0018 takes effect at 150.0, and the run is at 184.0"
+  },
+  {
+    "kind": "capabilities",
+    "request_id": "Q-0006",
+    "policies": [
+      {
+        "name": "fcfs_baseline",
+        "version": "1.0.0"
+      },
+      {
+        "name": "rolling_heuristic",
+        "version": "1.0.0"
+      }
+    ],
+    "state_format": "portev.sim-state.v1",
+    "max_unacknowledged_batches": 8,
+    "limits": {
+      "vehicles": 10,
+      "chargers": 3,
+      "tasks": 40,
+      "shift_length_min": 480.0
+    },
+    "code_fingerprint": "3b9e1c7a5d2f4e8b6a0c9d1e3f5b7a9c2d4e6f8a0b1c3d5e7f9a2b4c6d8e0f1a"
+  },
+  {
+    "kind": "heartbeat",
+    "request_id": null,
+    "at_ms": 8412
+  }
+]

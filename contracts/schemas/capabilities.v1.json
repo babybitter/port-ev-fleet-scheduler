@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/capabilities.v1.json",
+  "title": "Capabilities",
+  "description": "What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policies",
+    "state_format",
+    "max_unacknowledged_batches",
+    "limits",
+    "code_fingerprint"
+  ],
+  "properties": {
+    "policies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Policy"
+      },
+      "description": "The policies a run can be started under, by name, with the version of each."
+    },
+    "state_format": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name under which a worker writes the state of a run and reads it back, for example `portev.sim-state.v1`."
+    },
+    "max_unacknowledged_batches": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many batches a worker hands over without waiting for the API to say they are kept. At this many it stops advancing until some are."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicles", "chargers", "tasks", "shift_length_min"],
+      "properties": {
+        "vehicles": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most vehicles of a scenario the worker has been checked on."
+        },
+        "chargers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most chargers of a scenario the worker has been checked on."
+        },
+        "tasks": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most tasks of a scenario the worker has been checked on."
+        },
+        "shift_length_min": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The longest shift, in minutes, the worker has been checked on."
+        }
+      },
+      "description": "The scale the worker has been checked on. A larger scenario is not refused; it has only not been measured."
+    },
+    "code_fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the source the worker computes with: the domain kernel, the simulation kernel and the policies. It changes when any of them changes."
+    }
+  },
+  "$defs": {
+    "Policy": {
+      "description": "A policy a run can be started under.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Name the policy is started by."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Version of the policy, as the policy names it."
+        }
+      }
+    }
+  }
+}

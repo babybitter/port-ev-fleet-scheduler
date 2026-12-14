@@ -60,6 +60,20 @@ class Settings(BaseSettings):
     and keeps it in a file under `state_dir`."""
     state_dir: Path = Field(default_factory=default_state_dir)
 
+    # --- simulation workers & jobs --------------------------------------------------------------
+    max_workers: int = Field(default=4, ge=1)
+    """Maximum number of simulation worker processes kept at once."""
+    worker_idle_ttl_s: float = Field(default=300.0, gt=0.0)
+    """Seconds an idle worker holding a paused run stays alive before it is reaped."""
+    worker_first_reply_timeout_s: float = Field(default=60.0, gt=0.0)
+    """Seconds allowed for a freshly spawned child process before its first message."""
+    worker_heartbeat_timeout_s: float = Field(default=15.0, gt=0.0)
+    """Seconds without any heartbeat or message before a live worker is killed as stalled."""
+    default_job_time_limit_s: float = Field(default=300.0, gt=0.0)
+    """Default wall-clock seconds allowed for a `run.advance` job when the caller omits it."""
+    job_poll_interval_s: float = Field(default=0.25, gt=0.0)
+    """Maximum wait between scheduler cycles when no wake signal arrived."""
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def split_list(cls, value: Any) -> Any:

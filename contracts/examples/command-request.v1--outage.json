@@ -2,5 +2,13 @@
   "command_id": "CMD-0042",
   "expected_revision": 1841,
   "action": "disturbance.inject",
-  "args": { "kind": "charger_outage", "charger_id": "S003-C02", "until_min": 185.98 }
+  "args": {
+    "event_id": "D-0042",
+    "event_type": "charger_outage",
+    "start_min": 155.98,
+    "duration_min": 30.0,
+    "target_id": "S003-C02",
+    "magnitude": 1.0,
+    "unit": "charger_count"
+  }
 }

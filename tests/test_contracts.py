@@ -8,7 +8,8 @@ its JSON Schema and the generated Python model, and survive a round trip.
 import csv
 import functools
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, get_args
 
@@ -40,7 +41,22 @@ ROOT_MODELS: dict[str, type[BaseModel]] = {
     "session-request.v1.json": contracts.SessionRequest,
     "command.v1.json": contracts.Command,
     "command-request.v1.json": contracts.CommandRequest,
+    "run-request.v1.json": contracts.RunRequest,
+    "advance-request.v1.json": contracts.AdvanceRequest,
+    "accepted.v1.json": contracts.Accepted,
+    "job.v1.json": contracts.Job,
+    "run.v1.json": contracts.Run,
+    "capabilities.v1.json": contracts.Capabilities,
+    "event-page.v1.json": contracts.EventPage,
+    "snapshot.v1.json": contracts.Snapshot,
 }
+UNIONS: dict[str, Callable[[object], BaseModel]] = {
+    "sim-event.v1.json": contracts.parse_event,
+    "config.v1.json": contracts.parse_config_version,
+    "worker-request.v1.json": contracts.parse_worker_request,
+    "worker-reply.v1.json": contracts.parse_worker_reply,
+}
+"""The schemas whose root is a union told apart by a field: parsed by the hand-written union."""
 
 
 def load(path: Path) -> Any:
@@ -69,10 +85,8 @@ def catalog() -> dict[str, Any]:
 
 def parse(schema_name: str, instance: object) -> BaseModel:
     """Parse one instance with the Python model generated from the schema."""
-    if schema_name == "sim-event.v1.json":
-        return contracts.parse_event(instance)
-    if schema_name == "config.v1.json":
-        return contracts.parse_config_version(instance)
+    if schema_name in UNIONS:
+        return UNIONS[schema_name](instance)
     return ROOT_MODELS[schema_name].model_validate(instance)
 
 
@@ -208,6 +222,97 @@ def test_charging_problem_rejects_a_negative_state_of_charge() -> None:
     problem["vehicles"][0]["soc_pct"] = 101.0
     with pytest.raises(ValidationError):
         contracts.ChargingProblem.model_validate(problem)
+
+
+# --- what passes between the API and the worker ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("schema_name", "union"),
+    [
+        ("worker-request.v1.json", contracts.WorkerRequest),
+        ("worker-reply.v1.json", contracts.WorkerReply),
+    ],
+)
+def test_the_unions_of_the_worker_reach_every_variant_of_their_contract(
+    schema_name: str, union: Any
+) -> None:
+    variants, *_ = get_args(union)
+    declared = {ref["$ref"].removeprefix("#/$defs/") for ref in schema(schema_name)["oneOf"]}
+    assert {cls.__name__ for cls in get_args(variants)} == declared
+
+
+def test_the_unions_cover_every_root_schema() -> None:
+    # A schema whose root is a model is in ROOT_MODELS; one whose root is a union is in UNIONS.
+    assert set(ROOT_MODELS) | set(UNIONS) == set(SCHEMA_NAMES)
+    assert not set(ROOT_MODELS) & set(UNIONS)
+
+
+def test_a_request_with_the_fields_of_another_op_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        contracts.parse_worker_request({"request_id": "Q-1", "op": "run.cancel", "to_min": 3.0})
+
+
+def test_a_reply_of_an_unknown_kind_is_refused() -> None:
+    with pytest.raises(ValidationError, match="progress"):
+        contracts.parse_worker_reply({"kind": "progress", "request_id": "Q-1"})
+
+
+def test_a_batch_with_a_field_the_contract_does_not_have_is_refused() -> None:
+    batch = next(
+        reply
+        for reply in load(CONTRACTS / "examples" / "worker-reply.v1.json")
+        if reply["kind"] == "batch"
+    )
+    with pytest.raises(ValidationError):
+        contracts.parse_worker_reply(batch | {"progress": 0.5})
+
+
+def replies() -> list[dict[str, Any]]:
+    return load(CONTRACTS / "examples" / "worker-reply.v1.json")
+
+
+def test_the_events_of_a_batch_are_read_against_the_event_contract() -> None:
+    batch = next(reply for reply in replies() if reply["kind"] == "batch")
+    parsed = contracts.parse_worker_reply(batch)
+    assert isinstance(parsed, contracts.Batch)
+
+    events = contracts.the_events(parsed.events)
+
+    assert [event.type for event in events] == [event["type"] for event in batch["events"]]
+    assert [event.model_dump(exclude_unset=True) for event in events] == batch["events"]
+
+
+def test_an_event_whose_payload_is_not_its_type_is_refused_when_its_batch_is_read() -> None:
+    batch = next(reply for reply in replies() if reply["kind"] == "batch")
+    batch = deepcopy(batch)
+    # The envelope is well formed whatever the payload holds; the event contract is not.
+    batch["events"][3]["payload"] = {"until_min": 5.0}
+    parsed = contracts.parse_worker_reply(batch)
+    assert isinstance(parsed, contracts.Batch)
+
+    with pytest.raises(ValidationError):
+        contracts.the_events(parsed.events)
+
+
+@pytest.mark.parametrize("schema_name", ["worker-reply.v1.json", "event-page.v1.json"])
+def test_an_event_is_written_the_same_way_by_every_contract_that_carries_one(
+    schema_name: str,
+) -> None:
+    the_event = schema("sim-event.v1.json")["$defs"]["EventEnvelope"]
+    elsewhere = schema(schema_name)["$defs"]["EventEnvelope"]
+    for part in ("type", "required", "properties", "additionalProperties"):
+        assert elsewhere[part] == the_event[part], part
+
+
+def test_what_a_worker_says_of_itself_is_what_the_api_tells_of_it() -> None:
+    said = next(reply for reply in replies() if reply["kind"] == "capabilities")
+    parsed = contracts.parse_worker_reply(said)
+    assert isinstance(parsed, contracts.CapabilitiesReply)
+
+    told = contracts.the_capabilities(parsed)
+
+    assert told.model_dump() == load(CONTRACTS / "examples" / "capabilities.v1.json")
 
 
 # --- public API --------------------------------------------------------------------------

@@ -1,0 +1,21 @@
+{
+  "policies": [
+    {
+      "name": "fcfs_baseline",
+      "version": "1.0.0"
+    },
+    {
+      "name": "rolling_heuristic",
+      "version": "1.0.0"
+    }
+  ],
+  "state_format": "portev.sim-state.v1",
+  "max_unacknowledged_batches": 8,
+  "limits": {
+    "vehicles": 10,
+    "chargers": 3,
+    "tasks": 40,
+    "shift_length_min": 480.0
+  },
+  "code_fingerprint": "3b9e1c7a5d2f4e8b6a0c9d1e3f5b7a9c2d4e6f8a0b1c3d5e7f9a2b4c6d8e0f1a"
+}

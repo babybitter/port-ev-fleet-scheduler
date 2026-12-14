@@ -15,6 +15,13 @@ ROUTES = {
     "/api/health",
     "/api/ready",
     "/api/v1/session",
+    "/api/v1/capabilities",
+    "/api/v1/runs",
+    "/api/v1/runs/{run_id}",
+    "/api/v1/runs/{run_id}/advance",
+    "/api/v1/runs/{run_id}/snapshot",
+    "/api/v1/jobs/{job_id}",
+    "/api/v1/jobs/{job_id}/retry",
     "/api/v1/runs/{run_id}/commands",
     "/api/v1/commands/{command_id}",
 }

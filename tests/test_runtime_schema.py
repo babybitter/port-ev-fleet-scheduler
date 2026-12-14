@@ -155,6 +155,7 @@ SNAPSHOT = {
     "run_id": R,
     "snapshot_seq": 1,
     "sim_time_min": 121.6,
+    "last_event_seq": 1,
     "state": {"sim_time_min": 121.6, "vehicles": {"V1": {"soc_pct": 62.5}}},
 }
 PLAN = {
@@ -295,6 +296,20 @@ MODEL = {
     "obs_schema_version": "v1",
     "metrics": {"mean_reward": 12.5},
 }
+# A job of the simulation worker, asked for by a command and at it.
+SIM_JOB = {
+    "job_id": "SJ1",
+    "run_id": R,
+    "op": "run.inject",
+    "args": {"disturbance": {"event_id": "D1"}},
+    "status": "running",
+    "command_id": None,
+    "attempts": 1,
+    "batches": 0,
+    "sim_time_min": 121.6,
+    "failure": None,
+    "error": None,
+}
 
 # One run, with one row in every table, in the order the rows refer to each
 # other: what the run holds, what was planned and decided, what was commanded
@@ -314,6 +329,7 @@ VALID = {
     "dispatch_decision": [DECISION],
     "command": [COMMAND, COMMAND_WAITING],
     "command_outbox": [OUTBOX],
+    "sim_job": [SIM_JOB],
     "observation_receipt": [RECEIPT],
     "user_action": [ACTION],
     "kpi_result": [KPI],
@@ -441,6 +457,19 @@ OTHER = {
         "status": "queued",
         "attempts": 0,
         "last_error": None,
+    },
+    # The second job is over, and failed: one that goes on has no moment it ended.
+    "sim_job": {
+        **SIM_JOB,
+        "job_id": "SJ2",
+        "op": "run.cancel",
+        # Asked for by the command that was acknowledged.
+        "command_id": "CMD1",
+        "status": "failed",
+        "failure": "worker_died",
+        "error": "The worker process ended while the job ran.",
+        "started_at": datetime(2026, 12, 13, 1, 0, tzinfo=UTC),
+        "finished_at": datetime(2026, 12, 13, 1, 1, tzinfo=UTC),
     },
     "observation_receipt": {
         **RECEIPT,
@@ -575,7 +604,12 @@ VIOLATIONS: list[Case] = [
     breaking("ck_task_state_plan_version_positive", "task_state", plan_version=0),
     breaking("ck_task_state_planned_window", "task_state", planned_start_min=120.0),
     breaking("ck_task_state_planned_window", "task_state", planned_finish_min=119.0),
-    breaking("ck_task_state_actual_window", "task_state", actual_start_min=121.6),
+    breaking(
+        "ck_task_state_actual_window",
+        "task_state",
+        actual_start_min=121.6,
+        actual_finish_min=121.5,
+    ),
     breaking("ck_task_state_actual_window", "task_state", actual_finish_min=121.5),
     breaking("ck_task_state_actual_window", "task_state", actual_start_min=-1.0),
     breaking("ck_task_state_tardiness_non_negative", "task_state", tardiness_min=-0.1),
@@ -643,6 +677,25 @@ VIOLATIONS: list[Case] = [
     breaking("fk_sim_snapshot_run_id_sim_run", "sim_snapshot", run_id="R0"),
     breaking("ck_sim_snapshot_snapshot_seq_positive", "sim_snapshot", snapshot_seq=0),
     breaking("ck_sim_snapshot_sim_time_non_negative", "sim_snapshot", sim_time_min=-1.0),
+    breaking("ck_sim_snapshot_last_event_seq_non_negative", "sim_snapshot", last_event_seq=-1),
+    # sim_job. A status that is none of the three ends, with a moment of
+    # ending, and a failure kept by a job that did not fail, each break two
+    # rules at once; whichever the database names is one of them. The rows
+    # that end a job are derived from the second job, which failed and is over.
+    duplicate("pk_sim_job", "sim_job"),
+    breaking("fk_sim_job_run_id_sim_run", "sim_job", run_id="R0"),
+    breaking("fk_sim_job_command_id_command", "sim_job", command_id="CMD0"),
+    breaking("ck_sim_job_op", "sim_job", op="run.pause"),
+    breaking(("ck_sim_job_status", "ck_sim_job_ended"), "sim_job", status="sent"),
+    breaking(("ck_sim_job_failure", "ck_sim_job_failure_says_why"), "sim_job", failure="lost"),
+    breaking("ck_sim_job_counts", "sim_job", attempts=-1),
+    breaking("ck_sim_job_counts", "sim_job", batches=-1),
+    breaking("ck_sim_job_sim_time", "sim_job", sim_time_min=-1.0),
+    breaking("ck_sim_job_ended", "sim_job", finished_at=None),
+    breaking(("ck_sim_job_ended", "ck_sim_job_failure_says_why"), "sim_job", status="running"),
+    breaking("ck_sim_job_failure_says_why", "sim_job", error=None),
+    breaking("ck_sim_job_failure_says_why", "sim_job", status="completed"),
+    breaking("ck_sim_job_failure_says_why", "sim_job", failure=None),
     # plan
     duplicate("pk_plan", "plan"),
     breaking("fk_plan_run_id_sim_run", "plan", run_id="R0"),
@@ -984,6 +1037,12 @@ def test_the_events_are_indexed_by_the_time_of_the_shift(db: Connection) -> None
     assert index.get("dialect_options", {}).get("postgresql_using") == "brin"
 
 
+def test_the_index_of_the_jobs_covers_the_jobs_that_are_queued(db: Connection) -> None:
+    index = index_of(db, "sim_job", "ix_sim_job_status_created_at")
+    assert index["column_names"] == ["status", "created_at"]
+    assert "status = 'queued'" in index.get("dialect_options", {}).get("postgresql_where", "")
+
+
 def test_the_index_of_the_outbox_covers_the_commands_that_are_queued(db: Connection) -> None:
     index = index_of(db, "command_outbox", "ix_command_outbox_available_at")
     assert index["column_names"] == ["available_at"]
@@ -1006,6 +1065,7 @@ GOES_WITH_THE_RUN = (
     "dispatch_decision",
     "command",
     "command_outbox",
+    "sim_job",
     "observation_receipt",
     "user_action",
     "kpi_result",
@@ -1018,6 +1078,7 @@ OWN_KEYS = {
     "plan": {"plan_id": "P9"},
     "command": {"command_id": "CMD9"},
     "command_outbox": {"outbox_id": 9, "command_id": "CMD9"},
+    "sim_job": {"job_id": "SJ9"},
     "observation_receipt": {"receipt_id": 9},
     "user_action": {"action_id": "UA9"},
 }
@@ -1071,6 +1132,14 @@ def test_a_command_that_led_to_an_event_is_not_removed(loaded: Connection) -> No
     with pytest.raises(IntegrityError) as refused, loaded.begin_nested():
         loaded.execute(delete(command).where(command.c.command_id == "CMD1"))
     assert broken(refused.value) == "fk_sim_event_command_id_command"
+
+
+def test_a_command_that_asked_for_a_job_is_not_removed(loaded: Connection) -> None:
+    loaded.execute(insert(TABLES["sim_job"]).values(OTHER["sim_job"]))
+    command = TABLES["command"]
+    with pytest.raises(IntegrityError) as refused, loaded.begin_nested():
+        loaded.execute(delete(command).where(command.c.command_id == "CMD1"))
+    assert broken(refused.value) == "fk_sim_job_command_id_command"
 
 
 def test_deleting_a_command_takes_its_delivery(loaded: Connection) -> None:

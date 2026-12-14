@@ -1,0 +1,26 @@
+{
+  "run_id": "RUN-7F3A",
+  "scenario_id": "S003",
+  "load_regime": "normal",
+  "policy": "rolling_heuristic",
+  "policy_version": "1.0.0",
+  "config_version_id": null,
+  "seed": 20261212,
+  "status": "running",
+  "outcome": null,
+  "sim_time_min": 121.05,
+  "shift_length_min": 480,
+  "last_event_seq": 1841,
+  "running": false,
+  "revision": 1,
+  "job": {
+    "job_id": "J-0C5B3A9E4D2F",
+    "op": "run.advance",
+    "status": "completed"
+  },
+  "worker": {
+    "state": "idle",
+    "pid": 41832,
+    "heartbeat_ms": 214
+  }
+}

@@ -9,8 +9,10 @@ from fastapi.responses import RedirectResponse
 from portev.api.errors import install_error_handlers
 from portev.api.health import ReadinessCheck, health_router
 from portev.api.routes import api_router
+from portev.api.scheduler import JobLoop, default_command_handlers
 from portev.api.security import ADMIN_CODE_FILE, AdminCode, Protect, SessionStore
 from portev.api.settings import Settings
+from portev.api.workers import CapabilitiesCache, WorkerPool
 from portev.api.ws import ws_router
 from portev.persistence.commands import CommandChannel, CommandLoop, Handler
 from portev.persistence.engine import check_database, create_db_engine
@@ -46,6 +48,7 @@ def create_app(
     sessions: SessionStore | None = None,
     handlers: Mapping[str, Handler] | None = None,
     deliver_commands: bool = True,
+    run_jobs: bool | None = None,
 ) -> FastAPI:
     """Assemble the application.
 
@@ -55,22 +58,34 @@ def create_app(
     command, by action; a command whose action is not among them is refused.
     ``deliver_commands`` starts the loop that delivers the commands, as the API
     runs in production; the tests of the routes turn it off and deliver by hand.
+    ``run_jobs`` defaults to ``deliver_commands`` and controls the background
+    simulation job scheduler.
     """
     settings = settings or Settings()
     engine = create_db_engine(settings.database_url)
     sessions = sessions or SessionStore(
         ttl_s=settings.session_ttl_s, max_sessions=settings.max_sessions
     )
-    channel = CommandChannel(handlers)
-    command_loop = CommandLoop(engine, channel)
+    worker_pool = WorkerPool(settings)
+    capabilities = CapabilitiesCache(worker_pool)
+    job_loop = JobLoop(engine, settings, worker_pool)
+    active_handlers = default_command_handlers() if handlers is None else handlers
+    channel = CommandChannel(active_handlers)
+    command_loop = CommandLoop(engine, channel, on_delivered=job_loop.wake)
+    start_jobs = deliver_commands if run_jobs is None else run_jobs
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if start_jobs:
+            job_loop.start()
         if deliver_commands:
             command_loop.start()
-        yield
-        command_loop.stop()
-        engine.dispose()
+        try:
+            yield
+        finally:
+            command_loop.stop()
+            job_loop.stop()
+            engine.dispose()
 
     app = FastAPI(
         title=API_TITLE,
@@ -87,6 +102,9 @@ def create_app(
     # What becomes of a command, and the loop that delivers the commands.
     app.state.channel = channel
     app.state.command_loop = command_loop
+    app.state.worker_pool = worker_pool
+    app.state.capabilities = capabilities
+    app.state.job_loop = job_loop
     # Read when a session is first opened, not here: making an application has no
     # side effect on the machine.
     app.state.admin_code = AdminCode(settings.admin_code, settings.state_dir / ADMIN_CODE_FILE)

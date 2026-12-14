@@ -1,0 +1,22 @@
+{
+  "job_id": "J-1B7E2C4D6A8F",
+  "run_id": "RUN-7F3A",
+  "op": "run.advance",
+  "args": {
+    "to_min": 480.0,
+    "time_limit_s": null
+  },
+  "status": "failed",
+  "attempts": 1,
+  "batches": 23,
+  "sim_time_min": 262.4,
+  "error": {
+    "code": "worker_died",
+    "message": "The worker process of the run ended while the job ran, after 23 batches were kept. The run stands at minute 262.4; the job can be taken up again from there."
+  },
+  "can_retry": true,
+  "command_id": null,
+  "created_at": "2026-12-14T08:01:00Z",
+  "started_at": "2026-12-14T08:01:00Z",
+  "finished_at": "2026-12-14T08:01:02Z"
+}

@@ -356,11 +356,13 @@ class CommandLoop:
         *,
         idle_wait_s: float = IDLE_WAIT_S,
         error_wait_s: float = ERROR_WAIT_S,
+        on_delivered: Callable[[], None] | None = None,
     ) -> None:
         self._engine = engine
         self._channel = channel
         self._idle_wait_s = idle_wait_s
         self._error_wait_s = error_wait_s
+        self._on_delivered = on_delivered
         self._wake = threading.Event()
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
@@ -398,6 +400,8 @@ class CommandLoop:
                 self._stopped.wait(self._error_wait_s)
                 continue
             if delivered:
+                if self._on_delivered is not None:
+                    self._on_delivered()
                 continue
             self._wake.wait(self._idle_wait_s)
             self._wake.clear()

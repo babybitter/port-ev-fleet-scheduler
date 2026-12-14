@@ -48,6 +48,14 @@ TASK_STATUSES = (
 RESERVATION_STATUSES = ("active", "completed", "cancelled")
 # How the charging problem contract calls what is known about the data of a vehicle.
 QUALITY_STATUSES = ("valid", "missing_soc", "soc_outlier", "stale")
+# What a job asks of a simulation worker, and how it can stand and fail.
+JOB_OPS = ("run.start", "run.advance", "run.inject", "run.cancel", "run.snapshot")
+# The jobs that change what a run is doing while another job drives it, and so
+# are handed to that job's worker at once.
+CONTROL_OPS = ("run.inject", "run.cancel")
+JOB_STATUSES = ("queued", "running", "completed", "failed", "cancelled")
+JOB_FAILURES = ("refused", "worker_died", "timeout", "abandoned", "not_kept")
+RETRYABLE_FAILURES = ("worker_died", "timeout", "abandoned")
 # What an event is about, in the order of the catalog.
 EVENT_SUBJECTS = tuple(dict.fromkeys(info.subject for info in EVENT_INFO.values()))
 # A SHA-256 written as 64 lowercase hexadecimal characters.
@@ -71,6 +79,14 @@ def window(start: str, end: str) -> str:
     return (
         f"(({start} IS NULL) = ({end} IS NULL))"
         f" AND {start} >= 0 AND ({start} IS NULL OR {start} <= {end})"
+    )
+
+
+def actual_window(start: str, end: str) -> str:
+    """A CHECK expression for actual task timestamps: unstarted, started, or finished."""
+    return (
+        f"({start} IS NULL AND {end} IS NULL)"
+        f" OR ({start} IS NOT NULL AND {start} >= 0 AND ({end} IS NULL OR {end} >= {start}))"
     )
 
 
@@ -159,7 +175,7 @@ class VehicleSocLog(Base):
         Text, ForeignKey("sim_run.run_id", ondelete="CASCADE"), primary_key=True
     )
     vehicle_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    seq: Mapped[int] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
     sim_time_min: Mapped[float] = mapped_column(Double)
     soc_pct: Mapped[float] = mapped_column(Double)
     # Negative while driving or handling, positive while charging.
@@ -195,7 +211,9 @@ class TaskState(Base):
         CheckConstraint(one_of("status", TASK_STATUSES), name="status"),
         CheckConstraint(or_null("plan_version >= 1"), name="plan_version_positive"),
         CheckConstraint(window("planned_start_min", "planned_finish_min"), name="planned_window"),
-        CheckConstraint(window("actual_start_min", "actual_finish_min"), name="actual_window"),
+        CheckConstraint(
+            actual_window("actual_start_min", "actual_finish_min"), name="actual_window"
+        ),
         CheckConstraint(or_null("tardiness_min >= 0"), name="tardiness_non_negative"),
     )
 
@@ -311,7 +329,7 @@ class SimEvent(Base):
 
 
 class SimSnapshot(Base):
-    """The whole state of the run at one decision point, for replay and recovery."""
+    """The whole state of the run at one stop, for replay and recovery."""
 
     __tablename__ = "sim_snapshot"
 
@@ -321,8 +339,68 @@ class SimSnapshot(Base):
     snapshot_seq: Mapped[int] = mapped_column(Integer, primary_key=True)
     sim_time_min: Mapped[float] = mapped_column(Double)
     state: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # The last event the state includes: what comes after it is applied on top.
+    # Added by migration 0003, and so after the state it tells of.
+    last_event_seq: Mapped[int] = mapped_column(Integer)
 
     __table_args__ = (
         CheckConstraint("snapshot_seq >= 1", name="snapshot_seq_positive"),
         CheckConstraint("sim_time_min >= 0", name="sim_time_non_negative"),
+        CheckConstraint("last_event_seq >= 0", name="last_event_seq_non_negative"),
+    )
+
+
+class SimJob(Base):
+    """A job: one request to the simulation worker, kept from the queue to its end.
+
+    A job that failed for a reason of the worker can be taken up again; one
+    that was refused cannot. ``failure`` names which, and is kept only by a
+    job that failed.
+    """
+
+    __tablename__ = "sim_job"
+
+    job_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("sim_run.run_id", ondelete="CASCADE"), nullable=False
+    )
+    op: Mapped[str] = mapped_column(Text, nullable=False)
+    args: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    # The command that asked for the job, when one did.
+    command_id: Mapped[str | None] = mapped_column(Text, ForeignKey("command.command_id"))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    batches: Mapped[int] = mapped_column(Integer, nullable=False)
+    sim_time_min: Mapped[float] = mapped_column(Double, nullable=False)
+    failure: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(one_of("op", JOB_OPS), name="op"),
+        CheckConstraint(one_of("status", JOB_STATUSES), name="status"),
+        CheckConstraint(or_null(one_of("failure", JOB_FAILURES)), name="failure"),
+        CheckConstraint("attempts >= 0 AND batches >= 0", name="counts"),
+        CheckConstraint("sim_time_min >= 0", name="sim_time"),
+        # A job ends once: one of the three ends has a moment, and only they do.
+        CheckConstraint(
+            "(status IN ('completed', 'failed', 'cancelled')) = (finished_at IS NOT NULL)",
+            name="ended",
+        ),
+        # Only a job that failed says why, and it always does.
+        CheckConstraint(
+            "(status = 'failed') = (failure IS NOT NULL) AND (failure IS NULL) = (error IS NULL)",
+            name="failure_says_why",
+        ),
+        # The scheduler asks for the queued jobs, the oldest first.
+        Index(
+            "ix_sim_job_status_created_at",
+            "status",
+            "created_at",
+            postgresql_where=text("status = 'queued'"),
+        ),
     )

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/accepted.v1.json",
+  "title": "Accepted",
+  "description": "What comes of a request that only queues work: the run it is about and the job that does it. The request itself computes nothing; read the job, or watch the run, for what comes of it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id", "job_id"],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The run the job is for."
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The job that was queued. Read it with `GET /api/v1/jobs/{job_id}`."
+    }
+  }
+}

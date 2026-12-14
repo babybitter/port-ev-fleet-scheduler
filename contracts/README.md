@@ -13,24 +13,34 @@
 | `openapi/openapi.json`          | API 当前提供的 OpenAPI 文档快照                            |
 | `generate.py`                   | 生成脚本                                                   |
 
-现有的十二份契约：
+现有的二十二份契约：
 
-| 契约             | 根模型            | 用途                                                                     |
-| ---------------- | ----------------- | ------------------------------------------------------------------------ |
-| scenario         | `Scenario`        | 一次运行的完整输入，由 API 从主数据装配后交给仿真进程                    |
-| config           | `ConfigVersion`   | 配置版本，按 `kind` 分为目标权重和求解设置两种                           |
-| kpi-summary      | `KpiSummary`      | 一个运行在一个场景上的 KPI，字段与 `baseline_summary.csv` 对齐           |
-| kpi-task-result  | `KpiTaskResult`   | 单个任务的结果，字段与 `baseline_task_results.csv` 对齐                  |
-| charging-problem | `ChargingProblem` | 充电优化插件的输入                                                       |
-| charging-plan    | `ChargingPlan`    | 充电优化插件的输出                                                       |
-| sim-event        | `SimEvent`        | 事件，按 `type` 区分 33 种，见[事件目录 v1](events/catalog.v1.md)        |
-| error            | `ErrorResponse`   | API 回答的每一个错误，`code` 是客户端据以行动的稳定错误码                |
-| session          | `Session`         | 打开会话的应答：角色、CSRF 令牌、剩余秒数                                |
-| session-request  | `SessionRequest`  | 打开会话的请求，可以不带管理员口令                                       |
-| command-request  | `CommandRequest`  | 发给运行的命令：客户端生成的命令号、它看到的版本号、动作与参数           |
-| command          | `Command`         | 命令的回执：排队中、已确认、被拒绝或失败，以及到达的版本号或被拒绝的原因 |
+| 契约             | 根模型            | 用途                                                                                     |
+| ---------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| scenario         | `Scenario`        | 一次运行的完整输入，由 API 从主数据装配后交给仿真进程                                    |
+| config           | `ConfigVersion`   | 配置版本，按 `kind` 分为目标权重和求解设置两种                                           |
+| kpi-summary      | `KpiSummary`      | 一个运行在一个场景上的 KPI，字段与 `baseline_summary.csv` 对齐                           |
+| kpi-task-result  | `KpiTaskResult`   | 单个任务的结果，字段与 `baseline_task_results.csv` 对齐                                  |
+| charging-problem | `ChargingProblem` | 充电优化插件的输入                                                                       |
+| charging-plan    | `ChargingPlan`    | 充电优化插件的输出                                                                       |
+| sim-event        | `SimEvent`        | 事件，按 `type` 区分 33 种，见[事件目录 v1](events/catalog.v1.md)                        |
+| error            | `ErrorResponse`   | API 回答的每一个错误，`code` 是客户端据以行动的稳定错误码                                |
+| session          | `Session`         | 打开会话的应答：角色、CSRF 令牌、剩余秒数                                                |
+| session-request  | `SessionRequest`  | 打开会话的请求，可以不带管理员口令                                                       |
+| command-request  | `CommandRequest`  | 发给运行的命令：客户端生成的命令号、它看到的版本号、动作与参数                           |
+| command          | `Command`         | 命令的回执：排队中、已确认、被拒绝或失败，以及到达的版本号或被拒绝的原因                 |
+| run-request      | `RunRequest`      | 创建一次仿真的请求：场景号、策略名、可选配置版本和随机种子                               |
+| accepted         | `Accepted`        | 异步写请求的 `202` 应答：入队的 `run_id` 与 `job_id`                                     |
+| advance-request  | `AdvanceRequest`  | 推进仿真的参数：`to_min`（置空推进到下一决策点）与可选耗时上限 `time_limit_s`            |
+| run              | `Run`             | 运行的当前视图：来源、进度、当前/最近作业摘要、持有运行的 Worker 状态与心跳延迟          |
+| job              | `Job`             | 仿真作业记录：操作、参数、状态、重试次数、已落库批次数、错误码与是否可重试               |
+| capabilities     | `Capabilities`    | API 对外暴露的 Worker 能力：可用策略及版本、状态格式、背压窗口、已测规模上限与代码指纹   |
+| snapshot         | `Snapshot`        | 可序列化的仿真引擎与世界状态存档格式                                                     |
+| heartbeat        | `Heartbeat`       | Worker 心跳消息（协议包络）                                                              |
+| worker-request   | `WorkerRequest`   | API 发往 Worker 的 JSON 行协议请求（`run.load` / `advance` / `inject` / `cancel` 等）    |
+| worker-reply     | `WorkerReply`     | Worker 发回 API 的 JSON 行协议应答（`batch` / `refused` / `capabilities` / `heartbeat`） |
 
-仿真进程的消息、WebSocket 帧和快照结构，在实现它们的任务里加进来，走同一套机制。命令的 `action` 是开放的：每接入一种动作，在这里说明它的参数。
+WebSocket 帧契约将在后续事件链路任务里按同一机制补充。已接入命令处理器：`disturbance.inject`（`args` 为 `scenario.v1.json` 的 `Disturbance` 记录，校验预期版本号）和 `run.cancel`（`args` 为空，任意版本号生效）。
 
 ## 修改一份契约
 
@@ -56,7 +66,7 @@ uv run python contracts/generate.py --check
 ```
 
 ```
-contracts: 31 generated files are up to date.
+contracts: 51 generated files are up to date.
 ```
 
 产物与契约不一致时，脚本以退出码 1 结束，并列出缺失、过期或多余的文件。持续集成在每次提交上运行这条检查；提交钩子在改动 `contracts/`、API 路由或生成器版本时也会运行它。

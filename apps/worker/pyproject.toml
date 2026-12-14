@@ -4,8 +4,11 @@ version = "0.1.0"
 license = "Apache-2.0"
 description = "Simulation worker process: advances runs to decision points over a JSON-lines protocol."
 requires-python = ">=3.12,<3.13"
+# The contracts: the lines the worker reads and writes are their models, and
+# the scenario and the disturbance come in as their records too.
 dependencies = [
     "portev-charging",
+    "portev-contracts",
     "portev-dispatch",
     "portev-sim",
 ]

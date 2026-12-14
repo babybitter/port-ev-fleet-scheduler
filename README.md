@@ -96,7 +96,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、测试底座和前端应用壳。
+当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、仿真 Worker 与进程池调度、异步运行/作业/能力与命令路由、测试底座和前端应用壳。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -105,10 +105,10 @@ uv run pytest
 ```
 
 ```
-====================== 1430 passed, 451 skipped in 43.51s ======================
+====================== 1626 passed, 490 skipped in 72.30s ======================
 ```
 
-其中 55 项是契约测试：数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过契约校验。238 项是领域内核的测试：余量、能耗与时间窗的规则，以及把能量模型和时间模型与固定基线的 1,200 行逐行核对，它们不需要 PostgreSQL。698 项是仿真内核的测试，它们同样不需要 PostgreSQL（其中 100 项检查仿真内核、派单策略和 KPI 计算三个包里的每个模块是不是纯 Python）：事件队列的顺序、按名字分开的随机流、契约里的场景怎样读进来、时钟停在哪里与决策点在哪里产生、策略怎样被问到不再提出动作、存档怎样读回、同种子两次运行的事件逐条相同；以及车辆、任务与充电位的状态机——三张迁移表逐个状态核对、手算的事件链、充电位的预约与同一分钟的交接、停运时的截断与收回、存档逐字段读回，并在 30 个数据集场景上用随机策略加随机停运验证电量不跌破余量。56 项是固定基线策略的测试：在院子里手算它的每一条规则，把 30 个场景的 1,200 行逐任务结果与数据集的参考结果对照到末位，它们也不需要 PostgreSQL。76 项是 KPI 计算的测试：在院子里手算从事件读出的每个结果和每一项指标，再把 30 个场景各跑一遍固定基线，算出的汇总与 1,200 行逐任务结果同数据集的参考结果对照到末位，它们也不需要 PostgreSQL。53 项是滚动启发式的测试：在院子里手算它的打分、前视窗和取最低分的规则，再把 30 个场景各跑一遍，合并算出的准时率、平均逾期和单任务能耗同原型的三个数对照，它们也不需要 PostgreSQL。35 项是不变量测试：由 Hypothesis 自己挑数字，检查领域内核守不守得住它的承诺——电量与 SOC 的换算、充电时长、余量、时间窗、执行估算——以及由合规的数构成的实体都被接受、一个数越界就按规则名拒绝；其中 17 项把数据集的一行改一个数后同时交给领域内核和数据库，两边要么都接受，要么都拒绝，规则名与约束名一一对应。跳过的 451 项里，389 项是数据库测试，每次运行新建一个空库，升级到最新版本，逐条验证表上的 192 个约束和 5 个触发器，把数据集的 8,640 行导入后逐字段核对，再把本系统自己跑出来的 30 个基线运行的 KPI 写进去、与参考结果逐列比较；45 项是命令通道的测试；16 项是容器栈的冒烟测试；1 项检查文件的权限位，Windows 上无法检查。前三类都需要 PostgreSQL。第 3 步启动容器栈之后，这条命令的结果是 `1864 passed, 17 skipped`。
+其中 55 项是契约测试（含 22 份 Schema 与 51 份生成产物核对，数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过校验）；238 项是领域内核的测试；698 项是仿真内核的测试；56 项是固定基线策略的测试（30 个场景的 1,200 行逐任务结果与数据集参考结果一致）；76 项是 KPI 计算的测试；53 项是滚动启发式的测试（合并准时率、平均逾期和单任务能耗对齐原型）；133 项是独立 Worker 协议、会话与子进程测试；56 项是 API 壳、路由与进程池单元测试；35 项是不变量测试（其中 17 项同时对照领域内核与数据库，无库时跳过）。跳过的 490 项里包括数据库、持久化命令与作业通道、真实 Worker API 联调、容器栈冒烟（需启动容器栈）以及 1 项 Windows 上跳过的文件权限测试。第 3 步启动容器栈之后，不设 `PORTEV_STACK_URL` 的结果是 `2099 passed, 17 skipped`（分支覆盖率 `97.71%`）。
 
 要连数据库一起、一次跑完，只需要一条命令：
 
@@ -119,14 +119,14 @@ pnpm test:all
 ```
 [test] stack at http://127.0.0.1:8080
 [test] database: bringing the database of the stack to its latest revision
-[migrate] portev is at 0002
+[migrate] portev is at 0005
 [test] python: every test, with the coverage floor
-================= 1880 passed, 1 skipped in 180.60s (0:03:00) ==================
-Required test coverage of 95.0% reached. Total coverage: 98.28%
+================ 2115 passed, 1 skipped in 305.64s (0:05:05) =================
+Required test coverage of 95.0% reached. Total coverage: 97.71%
 [test] frontend: the unit tests, with the coverage floor
       Tests  31 passed (31)
 [test] frontend: end to end, in a browser, against the stack
-  11 passed (7.3s)
+  11 passed (7.7s)
 [test] every test passed
 ```
 
@@ -139,10 +139,10 @@ uv run python contracts/generate.py --check
 ```
 
 ```
-contracts: 31 generated files are up to date.
+contracts: 51 generated files are up to date.
 ```
 
-契约是 `contracts/` 下的十二份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划、错误、会话、命令，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
+契约是 `contracts/` 下的二十二份 JSON Schema 和一份事件目录，覆盖场景输入、配置版本、KPI、充电问题与充电计划、运行与作业控制、Worker 协议与快照、错误、会话、命令，以及 33 种事件。Python 模型和 TypeScript 类型都由它们生成，两边共用同一批样例做校验。做法见[契约说明](contracts/README.md)。
 
 **3. 启动容器栈，迁移开发数据库：**
 
@@ -151,10 +151,10 @@ bash infra/scripts/up.sh && uv run python -m portev.persistence upgrade
 ```
 
 ```
-[migrate] portev is at 0002
+[migrate] portev is at 0005
 ```
 
-API 启动时不迁移数据库，全新的容器栈起来后库是空的，所以迁移要先做一次，再做下一步的自检。数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 31 张表：11 张主数据表，8 张运行态表，6 张决策与审计表，5 张配置与评估表。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
+API 启动时不迁移数据库，全新的容器栈起来后库是空的，所以迁移要先做一次，再做下一步的自检。数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 32 张表（11 张主数据表、9 张运行态表、6 张决策与审计表、6 张配置与评估模型表）。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
 
 **4. 自检：**
 
@@ -240,17 +240,23 @@ API 在运行时右上角是“操作员会话”，页面里的改动就能发�
 
 API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作目录下的 `.env` 文件里。留空的变量等于没设置：
 
-| 变量                     | 默认值                  | 说明                                                              |
-| ------------------------ | ----------------------- | ----------------------------------------------------------------- |
-| `PORTEV_ALLOWED_HOSTS`   | `127.0.0.1, localhost`  | API 应答的主机名，逗号分隔；别的名字要经过设了密钥的代理          |
-| `PORTEV_PROXY_KEY`       | 未设置                  | 设置后，每个请求都要在 `X-PORTEV-Proxy` 头里带上它，由 nginx 添加 |
-| `PORTEV_ALLOWED_ORIGINS` | 空                      | 除 API 自己的来源之外，允许发起写请求的来源，逗号分隔             |
-| `PORTEV_MAX_BODY_BYTES`  | `65536`                 | 请求体上限，超过即拒绝                                            |
-| `PORTEV_SESSION_TTL_S`   | `86400`                 | 会话时长，单位秒                                                  |
-| `PORTEV_MAX_SESSIONS`    | `1000`                  | 同时有效的会话数上限                                              |
-| `PORTEV_SECURE_COOKIES`  | `false`                 | 会话 Cookie 只经 HTTPS 发送；API 在 TLS 代理之后时设为 `true`     |
-| `PORTEV_ADMIN_CODE`      | 未设置                  | 场景管理员口令；未设置时 API 生成一个，保存在仓库之外的状态目录   |
-| `PORTEV_STATE_DIR`       | `~/.local/state/portev` | API 为自己保存文件的目录，目前只有管理员口令                      |
+| 变量                                  | 默认值                  | 说明                                                              |
+| ------------------------------------- | ----------------------- | ----------------------------------------------------------------- |
+| `PORTEV_ALLOWED_HOSTS`                | `127.0.0.1, localhost`  | API 应答的主机名，逗号分隔；别的名字要经过设了密钥的代理          |
+| `PORTEV_PROXY_KEY`                    | 未设置                  | 设置后，每个请求都要在 `X-PORTEV-Proxy` 头里带上它，由 nginx 添加 |
+| `PORTEV_ALLOWED_ORIGINS`              | 空                      | 除 API 自己的来源之外，允许发起写请求的来源，逗号分隔             |
+| `PORTEV_MAX_BODY_BYTES`               | `65536`                 | 请求体上限，超过即拒绝                                            |
+| `PORTEV_SESSION_TTL_S`                | `86400`                 | 会话时长，单位秒                                                  |
+| `PORTEV_MAX_SESSIONS`                 | `1000`                  | 同时有效的会话数上限                                              |
+| `PORTEV_SECURE_COOKIES`               | `false`                 | 会话 Cookie 只经 HTTPS 发送；API 在 TLS 代理之后时设为 `true`     |
+| `PORTEV_ADMIN_CODE`                   | 未设置                  | 场景管理员口令；未设置时 API 生成一个，保存在仓库之外的状态目录   |
+| `PORTEV_STATE_DIR`                    | `~/.local/state/portev` | API 为自己保存文件的目录，目前只有管理员口令                      |
+| `PORTEV_MAX_WORKERS`                  | `4`                     | 同时保留和调度的仿真 Worker 子进程数量上限                        |
+| `PORTEV_WORKER_IDLE_TTL_S`            | `300.0`                 | 持有暂停运行的空闲 Worker 在回收前保留的秒数                      |
+| `PORTEV_WORKER_FIRST_REPLY_TIMEOUT_S` | `60.0`                  | 新启动 Worker 子进程发出首条消息前的等待上限（秒）                |
+| `PORTEV_WORKER_HEARTBEAT_TIMEOUT_S`   | `15.0`                  | 存活 Worker 无心跳或应答超过该秒数时判定卡死并强杀                |
+| `PORTEV_DEFAULT_JOB_TIME_LIMIT_S`     | `300.0`                 | 未指定 `time_limit_s` 时 `run.advance` 作业的默认耗时上限（秒）   |
+| `PORTEV_JOB_POLL_INTERVAL_S`          | `0.25`                  | 作业队列无唤醒信号时的最大轮询等待间隔（秒）                      |
 
 容器栈的设置写在仓库根目录的 `.env` 里，模板是 [`.env.example`](.env.example)：
 
@@ -307,7 +313,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的各个包目前以依赖清单和入口模块为主；`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、发送与读取命令的路由、WebSocket 入口，`libs/contracts` 已有由契约生成的数据模型，`libs/persistence` 已有 31 张表的模型、迁移、数据集的导入和命令通道。`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型：任务与空驶的能耗、电量与 SOC 的换算、线性充电的时长，和“一辆车去做一项任务”的时刻与电量估算。`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，`libs/persistence` 已有把 KPI 按契约校验后写入两张表的入库函数。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/能力与命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`run.cancel` 命令处理器，以及 WebSocket 入口；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`libs/contracts` 已有 22 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0005`）、数据集导入、场景装配、运行与作业队列、整批原子落库和命令通道。`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳：布局与菜单、四个页面的入口、404 页、错误边界，以及按 OpenAPI 文档定类型的 API 客户端。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -332,8 +338,8 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 **启动容器栈时提示端口被占用**
 在 `.env` 里修改 `PORTEV_HTTP_PORT` 或 `PORTEV_DB_PORT`，模板见 `.env.example`。
 
-**`uv run pytest` 里有 432 项显示 skipped**
-跳过的是 370 项数据库测试、45 项命令通道测试和 16 项容器栈冒烟测试，它们都需要 PostgreSQL 可用：先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`。另外 1 项检查文件的权限位，Windows 上总是跳过。要一次跑完、不留跳过的，用 `pnpm test:all`。
+**`uv run pytest` 里有 490 项显示 skipped**
+跳过的是 473 项依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程 API 联调、数据库不变量对照）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后单独跑 `uv run pytest` 的结果是 `2099 passed, 17 skipped`。要一次跑完、不留跳过的，用 `pnpm test:all`。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：

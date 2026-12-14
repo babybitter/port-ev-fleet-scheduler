@@ -41,12 +41,18 @@ def test_the_proxy_the_cookie_and_the_administrator_code_are_read(
     monkeypatch.setenv("PORTEV_PROXY_KEY", "through-the-proxy")
     monkeypatch.setenv("PORTEV_SECURE_COOKIES", "true")
     monkeypatch.setenv("PORTEV_ADMIN_CODE", "s3cret")
+    monkeypatch.setenv("PORTEV_MAX_WORKERS", "2")
+    monkeypatch.setenv("PORTEV_WORKER_IDLE_TTL_S", "45.5")
+    monkeypatch.setenv("PORTEV_WORKER_HEARTBEAT_TIMEOUT_S", "12.5")
 
     read = settings()
 
     assert read.proxy_key == "through-the-proxy"
     assert read.secure_cookies is True
     assert read.admin_code == "s3cret"
+    assert read.max_workers == 2
+    assert read.worker_idle_ttl_s == 45.5
+    assert read.worker_heartbeat_timeout_s == 12.5
 
 
 @pytest.mark.parametrize(
@@ -58,6 +64,12 @@ def test_the_proxy_the_cookie_and_the_administrator_code_are_read(
         ("PORTEV_SESSION_TTL_S", "0"),
         ("PORTEV_MAX_SESSIONS", "0"),
         ("PORTEV_SECURE_COOKIES", "maybe"),
+        ("PORTEV_MAX_WORKERS", "0"),
+        ("PORTEV_WORKER_IDLE_TTL_S", "0"),
+        ("PORTEV_WORKER_FIRST_REPLY_TIMEOUT_S", "-1"),
+        ("PORTEV_WORKER_HEARTBEAT_TIMEOUT_S", "0"),
+        ("PORTEV_DEFAULT_JOB_TIME_LIMIT_S", "-5"),
+        ("PORTEV_JOB_POLL_INTERVAL_S", "0"),
     ],
 )
 def test_a_value_that_makes_no_sense_is_refused(

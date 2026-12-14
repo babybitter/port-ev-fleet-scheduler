@@ -1,0 +1,29 @@
+{
+  "job_id": "J-2A9F0E3D5C7B",
+  "run_id": "RUN-7F3A",
+  "op": "run.inject",
+  "args": {
+    "disturbance": {
+      "event_id": "D-0017",
+      "event_type": "charger_outage",
+      "start_min": 95.0,
+      "duration_min": 30.0,
+      "target_id": "S003-C02",
+      "magnitude": 1,
+      "unit": "charger_count"
+    }
+  },
+  "status": "failed",
+  "attempts": 1,
+  "batches": 0,
+  "sim_time_min": 121.05,
+  "error": {
+    "code": "refused",
+    "message": "disturbance D-0017 takes effect at 95.0, and the run is at 121.05"
+  },
+  "can_retry": false,
+  "command_id": "CMD-0042",
+  "created_at": "2026-12-14T08:02:00Z",
+  "started_at": "2026-12-14T08:02:00Z",
+  "finished_at": "2026-12-14T08:02:00Z"
+}

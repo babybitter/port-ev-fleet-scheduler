@@ -8,6 +8,8 @@ dependencies = [
     "fastapi>=0.167",
     "portev-contracts",
     "portev-persistence",
+    # Only for the entry point of its child processes; the API computes nothing itself.
+    "portev-worker",
     "pydantic-settings>=2.16",
     "uvicorn[standard]>=0.56",
 ]

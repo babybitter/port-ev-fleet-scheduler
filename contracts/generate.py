@@ -182,6 +182,11 @@ def flatten(schema: dict[str, Any]) -> dict[str, Any]:
     a type error in Python under the type checker. Merged, it becomes a flat
     model in Python and a flat interface in TypeScript, and both narrow unions
     of them by `type`. The merged object accepts exactly the same instances.
+
+    A variant that has fields of its own besides the envelope's says so with
+    `unevaluatedProperties: false`: the envelope cannot say `additionalProperties:
+    false`, as that would refuse the fields of the variant. The rule is carried
+    over to the merged object in its place.
     """
     flattened = copy.deepcopy(schema)
     definitions = flattened.get("$defs", {})
@@ -203,6 +208,12 @@ def flatten(schema: dict[str, Any]) -> dict[str, Any]:
         ]
         if "additionalProperties" in envelope:
             definition["additionalProperties"] = envelope["additionalProperties"]
+        if definition.get("unevaluatedProperties") is False:
+            # The variant admits its own fields and the envelope's, and no others. In
+            # the schema this has to be said across the two parts, which only
+            # `unevaluatedProperties` can; merged, it is the plain rule again.
+            definition["additionalProperties"] = False
+            del definition["unevaluatedProperties"]
         del definition["allOf"]
     return flattened
 

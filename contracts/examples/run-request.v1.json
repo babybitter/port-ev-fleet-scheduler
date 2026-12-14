@@ -1,0 +1,6 @@
+{
+  "scenario_id": "S003",
+  "policy": "rolling_heuristic",
+  "config_version_id": null,
+  "seed": 20261212
+}

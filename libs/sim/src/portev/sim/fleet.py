@@ -391,6 +391,12 @@ RELEASED_ANYWAY = Step[TaskStatus].told_when(TaskStatus.ASSIGNED, TaskStatus.UNA
 
 WAITING = frozenset({TaskStatus.PENDING, TaskStatus.RELEASED})
 """A task that can be given: known, and given to no vehicle."""
+BEGUN_OR_DONE = frozenset(
+    {TaskStatus.STARTED, TaskStatus.COMPLETED, TaskStatus.COMPLETED_AFTER_SHIFT}
+)
+"""A task that has begun, on paper or in the shift."""
+DONE_WITH = frozenset({TaskStatus.COMPLETED, TaskStatus.COMPLETED_AFTER_SHIFT})
+"""A task that is over, in the shift or on paper."""
 
 TASK = Transitions[TaskStatus](
     "task",
@@ -429,6 +435,32 @@ class TaskRecord:
     def following(self, event: str, *only: Step[TaskStatus]) -> TaskStatus:
         """The status `event` leaves it in, looked up before anything is altered."""
         return TASK.left_in(self.status, event, self.name, *only)
+
+    # What came of a task is what was planned for it: a vehicle is held to the
+    # plan it was given, so the actual times are the planned ones, from the
+    # moment the task began.
+
+    @property
+    def actual_start_min(self) -> Minutes | None:
+        """When the task began; none until it has."""
+        return self.planned_start_min if self.status in BEGUN_OR_DONE else None
+
+    @property
+    def actual_finish_min(self) -> Minutes | None:
+        """When the task was finished; none until it has been."""
+        return self.planned_finish_min if self.status in DONE_WITH else None
+
+    @property
+    def tardiness_min(self) -> Minutes | None:
+        """How late the task is; none until it is finished."""
+        finished = self.actual_finish_min
+        return None if finished is None else self.task.tardiness_at(finished)
+
+    @property
+    def on_time(self) -> bool | None:
+        """Whether the task was on time; none until it is finished."""
+        finished = self.actual_finish_min
+        return None if finished is None else self.task.is_on_time_at(finished)
 
 
 # --- a charger -------------------------------------------------------------------------------

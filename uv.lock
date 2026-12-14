@@ -799,6 +799,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "portev-contracts" },
     { name = "portev-persistence" },
+    { name = "portev-worker" },
     { name = "pydantic-settings" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -808,6 +809,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.167" },
     { name = "portev-contracts", editable = "libs/contracts" },
     { name = "portev-persistence", editable = "libs/persistence" },
+    { name = "portev-worker", editable = "apps/worker" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.56" },
 ]
@@ -963,6 +965,7 @@ version = "0.1.0"
 source = { editable = "apps/worker" }
 dependencies = [
     { name = "portev-charging" },
+    { name = "portev-contracts" },
     { name = "portev-dispatch" },
     { name = "portev-sim" },
 ]
@@ -970,6 +973,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "portev-charging", editable = "libs/charging" },
+    { name = "portev-contracts", editable = "libs/contracts" },
     { name = "portev-dispatch", editable = "libs/dispatch" },
     { name = "portev-sim", editable = "libs/sim" },
 ]

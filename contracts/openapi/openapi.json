@@ -164,6 +164,474 @@
         }
       }
     },
+    "/api/v1/capabilities": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read simulation worker capabilities",
+        "description": "Returns the scheduling policies, state format, backpressure limit, tested scale limits, and worker code fingerprint reported by a worker.",
+        "operationId": "read_capabilities_api_v1_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Create a simulation run",
+        "description": "Validates the policy against worker capabilities, assembles the scenario, creates the run row, and queues its `run.start` job.",
+        "operationId": "create_run_api_v1_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/advance": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Advance a simulation run",
+        "description": "Queues a `run.advance` job to advance the run either to its next decision point or up to `to_min`, enforcing an optional `time_limit_s`.",
+        "operationId": "advance_run_api_v1_runs__run_id__advance_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/snapshot": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Snapshot a simulation run",
+        "description": "Queues a `run.snapshot` job to save the run's current engine state.",
+        "operationId": "snapshot_run_api_v1_runs__run_id__snapshot_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read a simulation run",
+        "description": "Returns run metadata, progress, latest job summary, and live worker status.",
+        "operationId": "read_run_api_v1_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read a simulation job",
+        "description": "Returns the status, progress, error, and retry eligibility of one job.",
+        "operationId": "read_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/portev__contracts__generated__job_v1__Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Retry a failed simulation job",
+        "description": "Re-queues a retryable failed job (`worker_died`, `timeout`, or `abandoned`) so a worker resumes from the run's latest saved snapshot.",
+        "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/commands": {
       "post": {
         "tags": [
@@ -303,6 +771,109 @@
   },
   "components": {
     "schemas": {
+      "Accepted": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "The run the job is for."
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Job Id",
+            "description": "The job that was queued. Read it with `GET /api/v1/jobs/{job_id}`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "job_id"
+        ],
+        "title": "Accepted",
+        "description": "What comes of a request that only queues work: the run it is about and the job that does it. The request itself computes nothing; read the job, or watch the run, for what comes of it."
+      },
+      "AdvanceRequest": {
+        "properties": {
+          "to_min": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Min",
+            "description": "Advance to this minute of the shift at most. Left out or null: to the next decision point and no further. A minute at or past the end of the shift runs the shift to its end."
+          },
+          "time_limit_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Limit S",
+            "description": "How long the worker may take over the job, counted from when it starts. It stops at the first decision point after that, and the job fails with the code `timeout`; what was kept before is kept. Left out or null: the limit of the API."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdvanceRequest",
+        "description": "How far a run is to be advanced. The worker stops at every decision point on the way, and what the run says there is kept before it goes on."
+      },
+      "Capabilities": {
+        "properties": {
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/Policy"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Policies",
+            "description": "The policies a run can be started under, by name, with the version of each."
+          },
+          "state_format": {
+            "type": "string",
+            "minLength": 1,
+            "title": "State Format",
+            "description": "Name under which a worker writes the state of a run and reads it back, for example `portev.sim-state.v1`."
+          },
+          "max_unacknowledged_batches": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Unacknowledged Batches",
+            "description": "How many batches a worker hands over without waiting for the API to say they are kept. At this many it stops advancing until some are."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "code_fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Code Fingerprint",
+            "description": "SHA-256 of the source the worker computes with: the domain kernel, the simulation kernel and the policies. It changes when any of them changes."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "policies",
+          "state_format",
+          "max_unacknowledged_batches",
+          "limits",
+          "code_fingerprint"
+        ],
+        "title": "Capabilities",
+        "description": "What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself."
+      },
       "Command": {
         "properties": {
           "command_id": {
@@ -556,6 +1127,98 @@
         "type": "object",
         "title": "HealthResponse"
       },
+      "JobError": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "refused",
+              "worker_died",
+              "timeout",
+              "abandoned",
+              "not_kept"
+            ],
+            "title": "Code",
+            "description": "`refused`: the worker would not do what was asked, and will not do it if asked again. `worker_died`: the worker process ended while the job ran. `timeout`: the job ran out of time. `abandoned`: the API was restarted while the job ran. `not_kept`: what the worker sent could not be kept."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Message",
+            "description": "What went wrong, in words."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "JobError",
+        "description": "Why a job failed."
+      },
+      "Limits": {
+        "properties": {
+          "vehicles": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Vehicles",
+            "description": "The most vehicles of a scenario the worker has been checked on."
+          },
+          "chargers": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Chargers",
+            "description": "The most chargers of a scenario the worker has been checked on."
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Tasks",
+            "description": "The most tasks of a scenario the worker has been checked on."
+          },
+          "shift_length_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Shift Length Min",
+            "description": "The longest shift, in minutes, the worker has been checked on."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vehicles",
+          "chargers",
+          "tasks",
+          "shift_length_min"
+        ],
+        "title": "Limits",
+        "description": "The scale the worker has been checked on. A larger scenario is not refused; it has only not been measured."
+      },
+      "Policy": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Name",
+            "description": "Name the policy is started by."
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Version",
+            "description": "Version of the policy, as the policy names it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "Policy",
+        "description": "A policy a run can be started under."
+      },
       "ReadinessResponse": {
         "properties": {
           "status": {
@@ -584,6 +1247,200 @@
           "checks"
         ],
         "title": "ReadinessResponse"
+      },
+      "Run": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "Identifier of the run."
+          },
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Scenario Id",
+            "description": "The scenario of the master data the run is on."
+          },
+          "load_regime": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "peak",
+              "stress"
+            ],
+            "title": "Load Regime",
+            "description": "How loaded the scenario is."
+          },
+          "policy": {
+            "type": "string",
+            "title": "Policy",
+            "description": "Name of the policy that decides what the vehicles are given."
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Policy Version",
+            "description": "Version of the policy, as the worker names it."
+          },
+          "config_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Version Id",
+            "description": "The configuration version the run is computed with; null for the defaults of the policy."
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed the run was started from."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "running",
+              "paused",
+              "finished",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "description": "`created`: queued to start, nothing said yet. `running`: it has begun and has not ended. `paused`: kept for later, and nothing drives it. `finished`, `failed`, `cancelled`: how it ended."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "cancelled",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "How the run ended, as its last event says; null while it has not."
+          },
+          "sim_time_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Sim Time Min",
+            "description": "The minute of the shift the run stands at."
+          },
+          "shift_length_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Shift Length Min",
+            "description": "Length of the shift, in minutes: the run ends at this minute."
+          },
+          "last_event_seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Last Event Seq",
+            "description": "Number of the last event of the run that was kept; 0 while the run has said nothing."
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running",
+            "description": "True while a job is driving the run; false while it waits to be advanced."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "description": "How many commands have been acknowledged for the run. A command names the revision its sender saw."
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/portev__contracts__generated__run_v1__Job"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job that drives the run, or the last one that did; null when there is none."
+          },
+          "worker": {
+            "$ref": "#/components/schemas/Worker"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "scenario_id",
+          "load_regime",
+          "policy",
+          "policy_version",
+          "config_version_id",
+          "seed",
+          "status",
+          "outcome",
+          "sim_time_min",
+          "shift_length_min",
+          "last_event_seq",
+          "running",
+          "revision",
+          "job",
+          "worker"
+        ],
+        "title": "Run",
+        "description": "A run as it stands: what it was started from, how far it has got, and whether a worker process holds it. What the run has said is read from its events."
+      },
+      "RunRequest": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Scenario Id",
+            "description": "The scenario of the master data the run is on."
+          },
+          "policy": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Policy",
+            "description": "Name of the policy that decides what the vehicles are given, as `GET /api/v1/capabilities` lists them, for example `rolling_heuristic`."
+          },
+          "config_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Version Id",
+            "description": "The configuration version the run is computed with, for example a set of objective weights. Null, or left out, for the defaults of the policy."
+          },
+          "seed": {
+            "type": "integer",
+            "maximum": 1.8446744073709552e+19,
+            "minimum": 0.0,
+            "title": "Seed",
+            "description": "Seed of the run. The same scenario, policy, configuration and seed give the same run, event for event."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "policy",
+          "seed"
+        ],
+        "title": "RunRequest",
+        "description": "What a client asks for when it asks for a run: a scenario of the master data, under a policy, from a seed. The API assembles the scenario and queues a job that starts the run; the same request gives the same run."
       },
       "Session": {
         "properties": {
@@ -637,6 +1494,242 @@
         "type": "object",
         "title": "SessionRequest",
         "description": "What opening a session is asked for. Without the administrator code the session is an operator's."
+      },
+      "Worker": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "starting",
+              "idle",
+              "busy"
+            ],
+            "title": "State",
+            "description": "`none`: no worker process holds the run; the next job starts one from the last snapshot. `starting`: one is being started. `idle`: one holds the run and does nothing. `busy`: one is at a job of the run."
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid",
+            "description": "Number of the worker process in the operating system; null when there is none."
+          },
+          "heartbeat_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat Ms",
+            "description": "How long ago the worker process was last heard from, in milliseconds; null when there is none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "pid",
+          "heartbeat_ms"
+        ],
+        "title": "Worker",
+        "description": "The worker process that holds the run in memory, as the API sees it."
+      },
+      "portev__contracts__generated__job_v1__Job": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Job Id",
+            "description": "Identifier of the job."
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "The run the job is for."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "run.start",
+              "run.advance",
+              "run.inject",
+              "run.cancel",
+              "run.snapshot"
+            ],
+            "title": "Op",
+            "description": "`run.start`: load the run and say its first decision point. `run.advance`: advance it as `args` says. `run.inject`: let a disturbance into it. `run.cancel`: end it at its next decision point. `run.snapshot`: keep the state it stands in."
+          },
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Args",
+            "description": "What the job was given; an empty object when nothing."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "description": "`queued`: waiting for a worker. `running`: a worker is at it. `completed`: it did what was asked. `failed`: it could not, and `error` says why. `cancelled`: the run was cancelled while it was at it."
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Attempts",
+            "description": "How many times the job was started. One more after each time it was taken up again with `POST /api/v1/jobs/{job_id}/retry`."
+          },
+          "batches": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Batches",
+            "description": "How many batches the job had kept while it ran: one for every decision point it came to."
+          },
+          "sim_time_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Sim Time Min",
+            "description": "Where the run stood, in minutes of the shift, when the job last had something kept, or when it started if nothing was."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the job failed; null when it did not."
+          },
+          "can_retry": {
+            "type": "boolean",
+            "title": "Can Retry",
+            "description": "Whether the job can be taken up again as it is: true when it failed for a reason of the worker and not of the request."
+          },
+          "command_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Id",
+            "description": "The command that asked for the job, when one did."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the job was queued."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When the job was last started; null while it is queued for the first time."
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "When the job came to its end; null while it is queued or running."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "run_id",
+          "op",
+          "args",
+          "status",
+          "attempts",
+          "batches",
+          "sim_time_min",
+          "error",
+          "can_retry",
+          "command_id",
+          "created_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "Job",
+        "description": "A job: one request to the simulation worker, kept until it has come to one of its ends. A request that needs the simulation is queued as a job and answered with 202; the job says what came of it."
+      },
+      "portev__contracts__generated__run_v1__Job": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Job Id",
+            "description": "Identifier of the job."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "run.start",
+              "run.advance",
+              "run.inject",
+              "run.cancel",
+              "run.snapshot"
+            ],
+            "title": "Op",
+            "description": "What the job asks for."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "description": "How the job stands."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "op",
+          "status"
+        ],
+        "title": "Job",
+        "description": "The job that drives the run, or the last one that did; null when there is none."
       }
     }
   }

@@ -1,0 +1,595 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/worker-reply.v1.json",
+  "title": "WorkerReply",
+  "description": "What a simulation worker answers the API, as one line of JSON. `kind` says which reply it is. A request is answered by any number of batches and then one that is final, or by one refusal; a heartbeat belongs to no request.",
+  "oneOf": [
+    { "$ref": "#/$defs/Batch" },
+    { "$ref": "#/$defs/Refused" },
+    { "$ref": "#/$defs/CapabilitiesReply" },
+    { "$ref": "#/$defs/Heartbeat" }
+  ],
+  "$defs": {
+    "ReplyEnvelope": {
+      "description": "Fields shared by every reply.",
+      "type": "object",
+      "required": ["kind", "request_id"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Which reply it is, as listed in the catalog of this contract."
+        },
+        "request_id": {
+          "type": ["string", "null"],
+          "description": "The request it answers; null for a heartbeat."
+        }
+      }
+    },
+    "EventEnvelope": {
+      "description": "An event as `sim-event.v1.json` writes it. The five fields are named here; the payload is the one of its type there, and is checked against that contract.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "t", "type", "entity", "payload"],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Position of the event in its run. Increases by one per event and never repeats, so consumers can drop duplicates and resume after a gap."
+        },
+        "t": { "type": "number", "minimum": 0, "description": "Simulation time in shift minutes." },
+        "type": { "type": "string", "description": "Event type, as listed in the catalog." },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the subject of the event: a run, task, vehicle, charger, disturbance, plan or data record."
+        },
+        "payload": { "type": "object", "description": "Fields specific to the event type." }
+      }
+    },
+    "ActionRecord": {
+      "description": "What a policy asked for at a decision point.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "task_id",
+        "vehicle_id",
+        "charger_id",
+        "charge_to_kwh",
+        "reason",
+        "rationale"
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["assign", "give_up"],
+          "description": "`assign`: a vehicle is given a task, charging first when a charger is named. `give_up`: the task is left without a vehicle."
+        },
+        "task_id": { "type": "string", "minLength": 1, "description": "The task it is about." },
+        "vehicle_id": {
+          "type": ["string", "null"],
+          "description": "The vehicle it is about; null when the task is left."
+        },
+        "charger_id": {
+          "type": ["string", "null"],
+          "description": "The charger the vehicle is to charge at first; null when it is to charge nowhere."
+        },
+        "charge_to_kwh": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "The level in the battery the vehicle is charged up to before it sets out; null for the level the policy leaves to the plan."
+        },
+        "reason": {
+          "type": ["string", "null"],
+          "description": "Why the task is left without a vehicle; null for an assignment."
+        },
+        "rationale": {
+          "type": "string",
+          "description": "Why the policy asks for it, in a sentence. Empty for a possibility the policy looked at and said nothing of."
+        }
+      }
+    },
+    "CandidateRecord": {
+      "description": "A possibility the policy looked at and did not take.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "outcome", "score"],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ActionRecord"
+        },
+        "outcome": {
+          "type": ["object", "null"],
+          "description": "What would have come of it, as the kernel worked it out, or why it could not; null when the policy did not ask."
+        },
+        "score": {
+          "type": ["number", "null"],
+          "description": "What the policy made of it; what the number means is the policy's to say."
+        }
+      }
+    },
+    "DecisionRecord": {
+      "description": "One thing a policy asked for at a decision point, and what came of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "decision",
+        "t",
+        "trigger",
+        "action",
+        "outcome",
+        "candidates",
+        "compute_ms"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of the decision in the run; the first is 1."
+        },
+        "decision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of the decision point it belongs to; the first is 1."
+        },
+        "t": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The minute of the shift it was asked at."
+        },
+        "trigger": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What made the decision point: `initial`, or the type of the event that did."
+        },
+        "action": {
+          "$ref": "#/$defs/ActionRecord"
+        },
+        "outcome": {
+          "type": ["object", "null"],
+          "description": "What the kernel answered: the plan as it was worked out, or why it was refused; null for an action that asks for no plan."
+        },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CandidateRecord" },
+          "description": "What the decision was made over, best first."
+        },
+        "compute_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the policy took over the call that asked for this, in milliseconds. Decisions asked for in one call share its time."
+        }
+      }
+    },
+    "VehicleStateRecord": {
+      "description": "A vehicle of the run as it stands after the batch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vehicle_id",
+        "node_id",
+        "activity",
+        "current_task_id",
+        "target_node",
+        "path",
+        "move_t0",
+        "move_t1",
+        "soc_pct",
+        "free_from_min",
+        "quality_status"
+      ],
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "node_id": {
+          "type": ["string", "null"],
+          "description": "Where it stands; the node it left while it is on a way."
+        },
+        "activity": {
+          "enum": [
+            "idle",
+            "moving_empty",
+            "moving_loaded",
+            "handling",
+            "queued",
+            "charging",
+            "unavailable",
+            "quarantined"
+          ],
+          "description": "What it is doing."
+        },
+        "current_task_id": {
+          "type": ["string", "null"],
+          "description": "The task it has been given and not finished; null when it has none."
+        },
+        "target_node": {
+          "type": ["string", "null"],
+          "description": "Where it is on its way to; null when it stands."
+        },
+        "path": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "The nodes it passes from where it stands to `target_node`, both among them; null when it stands."
+        },
+        "move_t0": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When it set out; null when it stands."
+        },
+        "move_t1": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When it arrives; null when it stands."
+        },
+        "soc_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Charge of its battery where it stands, in percent."
+        },
+        "free_from_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "From which minute of the shift it can be given something more."
+        },
+        "quality_status": {
+          "enum": ["valid", "missing_soc", "soc_outlier", "stale"],
+          "description": "What is known of the data of the vehicle."
+        }
+      }
+    },
+    "TaskStateRecord": {
+      "description": "A task of the run as it stands after the batch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "vehicle_id",
+        "status",
+        "plan_version",
+        "planned_start_min",
+        "planned_finish_min",
+        "actual_start_min",
+        "actual_finish_min",
+        "tardiness_min",
+        "on_time"
+      ],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": {
+          "type": ["string", "null"],
+          "description": "The vehicle that holds the task, or last held it; null when none ever did."
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "released",
+            "assigned",
+            "started",
+            "completed",
+            "completed_after_shift",
+            "unassigned_no_feasible_vehicle",
+            "cancelled"
+          ],
+          "description": "Where the task stands."
+        },
+        "plan_version": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Version of the plan the task was last given under; null when it was given to none."
+        },
+        "planned_start_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When the task was planned to begin; null while it is given to no vehicle."
+        },
+        "planned_finish_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When the task was planned to be finished; null while it is given to no vehicle."
+        },
+        "actual_start_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When the task began; null until it has."
+        },
+        "actual_finish_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "When the task was finished; null until it has been."
+        },
+        "tardiness_min": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "How late the task is; null until it is finished."
+        },
+        "on_time": {
+          "type": ["boolean", "null"],
+          "description": "Whether the task was on time; null until it is finished."
+        }
+      }
+    },
+    "ReservationRecord": {
+      "description": "A charger kept for a vehicle over a stretch of the shift, as it stands after the batch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reservation_id",
+        "vehicle_id",
+        "charger_id",
+        "start_min",
+        "end_min",
+        "status",
+        "energy_kwh",
+        "plan_version"
+      ],
+      "properties": {
+        "reservation_id": { "type": "string", "minLength": 1 },
+        "vehicle_id": { "type": "string", "minLength": 1 },
+        "charger_id": { "type": "string", "minLength": 1 },
+        "start_min": {
+          "type": "number",
+          "minimum": 0,
+          "description": "First minute of the stretch the charger is kept for."
+        },
+        "end_min": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "First minute after the stretch."
+        },
+        "status": {
+          "enum": ["active", "completed", "cancelled"],
+          "description": "`active`: still kept and the charge not over. `completed`: the vehicle was plugged in for it. `cancelled`: dropped before it was plugged in."
+        },
+        "energy_kwh": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Energy the stretch was kept to deliver."
+        },
+        "plan_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Version of the plan the reservation was made under."
+        }
+      }
+    },
+    "Batch": {
+      "description": "What the run said and how it stands at one stop: a decision point, a minute asked for, an injection or the end of the run. The API keeps it whole before it acknowledges it.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/ReplyEnvelope" },
+        {
+          "required": [
+            "run_id",
+            "final",
+            "stop",
+            "decision_point",
+            "sim_time_min",
+            "outcome",
+            "first_seq",
+            "last_seq",
+            "events",
+            "decisions",
+            "vehicles",
+            "tasks",
+            "reservations",
+            "state"
+          ],
+          "properties": {
+            "kind": { "const": "batch" },
+            "run_id": { "type": "string", "minLength": 1 },
+            "final": {
+              "type": "boolean",
+              "description": "True for the last batch of the request; it is kept together with the end of the job and is not acknowledged apart."
+            },
+            "stop": {
+              "enum": [
+                "decision_point",
+                "time_reached",
+                "shift_end",
+                "cancelled",
+                "timeout",
+                "injected"
+              ],
+              "description": "Why the run stands here: it came to a decision point, to the minute asked for, to the end of the shift, it was cancelled, the time limit ran out, or a disturbance was let in."
+            },
+            "decision_point": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "Number of the decision point the run stands at; null when it stands elsewhere."
+            },
+            "sim_time_min": {
+              "type": "number",
+              "minimum": 0,
+              "description": "The minute of the shift the run stands at."
+            },
+            "outcome": {
+              "type": ["string", "null"],
+              "enum": ["completed", "cancelled", "failed", null],
+              "description": "How the run ended, when it has; null while it goes on."
+            },
+            "first_seq": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "Number of the first event of the batch; null when it says none."
+            },
+            "last_seq": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "Number of the last event of the batch; null when it says none."
+            },
+            "events": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/EventEnvelope" },
+              "description": "Everything the run said since the batch before, in order and numbered."
+            },
+            "decisions": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/DecisionRecord" },
+              "description": "What the policy asked for at the decision points the batch came to, in order."
+            },
+            "vehicles": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/VehicleStateRecord" },
+              "description": "Every vehicle of the run as it stands after the batch."
+            },
+            "tasks": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/TaskStateRecord" },
+              "description": "Every task of the run as it stands after the batch."
+            },
+            "reservations": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/ReservationRecord" },
+              "description": "Every charger kept or kept in the past for a vehicle of the run, as it stands after the batch."
+            },
+            "state": {
+              "type": "object",
+              "description": "The whole state of the run as it stands, as the worker saves it: what the run is taken up from when its worker is lost. Its inside is the worker's own format, named by its `format`."
+            }
+          }
+        }
+      ]
+    },
+    "Refused": {
+      "description": "The worker cannot do what was asked, and will not do it if asked again the same way. Nothing of the run was handed over for the request.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/ReplyEnvelope" },
+        {
+          "required": ["run_id", "code", "message"],
+          "properties": {
+            "kind": { "const": "refused" },
+            "run_id": {
+              "type": ["string", "null"],
+              "description": "The run it is about; null when the request names none."
+            },
+            "code": {
+              "enum": [
+                "unknown_policy",
+                "not_loaded",
+                "run_ended",
+                "cannot_inject",
+                "no_reason",
+                "bad_request",
+                "failed"
+              ],
+              "description": "`unknown_policy`: no policy of that name. `not_loaded`: a run was asked of before one was taken in. `run_ended`: the run has ended. `cannot_inject`: the disturbance cannot be let into the run. `no_reason`: the policy asked for something without saying why. `bad_request`: the request cannot be read or done. `failed`: the run went wrong."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "description": "What is the matter, in words."
+            }
+          }
+        }
+      ]
+    },
+    "CapabilitiesReply": {
+      "description": "What the worker can do.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/ReplyEnvelope" },
+        {
+          "required": [
+            "policies",
+            "state_format",
+            "max_unacknowledged_batches",
+            "limits",
+            "code_fingerprint"
+          ],
+          "properties": {
+            "kind": { "const": "capabilities" },
+            "policies": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/Policy" },
+              "description": "The policies a run can be started under, with the version of each."
+            },
+            "state_format": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Name under which the worker writes the state of a run and reads it back."
+            },
+            "max_unacknowledged_batches": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How many batches the worker hands over without waiting for an acknowledgement."
+            },
+            "limits": {
+              "$ref": "#/$defs/Limits"
+            },
+            "code_fingerprint": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "SHA-256 of the source the worker computes with."
+            }
+          }
+        }
+      ]
+    },
+    "Heartbeat": {
+      "description": "The worker is alive. Sent while it is busy as well, from a thread of its own, so that a long computation is not mistaken for a lost process.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/ReplyEnvelope" },
+        {
+          "required": ["at_ms"],
+          "properties": {
+            "kind": { "const": "heartbeat" },
+            "at_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The clock of the worker when it beat, in milliseconds; it says only that beats go on."
+            }
+          }
+        }
+      ]
+    },
+    "Policy": {
+      "description": "A policy a run can be started under.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Name the policy is started by."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Version of the policy, as the policy names it."
+        }
+      }
+    },
+    "Limits": {
+      "description": "The scale the worker has been checked on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vehicles", "chargers", "tasks", "shift_length_min"],
+      "properties": {
+        "vehicles": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most vehicles of a scenario the worker has been checked on."
+        },
+        "chargers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most chargers of a scenario the worker has been checked on."
+        },
+        "tasks": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most tasks of a scenario the worker has been checked on."
+        },
+        "shift_length_min": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The longest shift, in minutes, the worker has been checked on."
+        }
+      }
+    }
+  }
+}

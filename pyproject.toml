@@ -137,6 +137,8 @@ source = ["apps", "libs"]
 omit = ["*/tests/*"]
 # A branch that only one side of was taken is not covered.
 branch = true
+concurrency = ["thread", "multiprocessing"]
+patch = ["subprocess"]
 
 [tool.coverage.report]
 fail_under = 95

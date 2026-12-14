@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/run-request.v1.json",
+  "title": "RunRequest",
+  "description": "What a client asks for when it asks for a run: a scenario of the master data, under a policy, from a seed. The API assembles the scenario and queues a job that starts the run; the same request gives the same run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scenario_id", "policy", "seed"],
+  "properties": {
+    "scenario_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scenario of the master data the run is on."
+    },
+    "policy": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Name of the policy that decides what the vehicles are given, as `GET /api/v1/capabilities` lists them, for example `rolling_heuristic`."
+    },
+    "config_version_id": {
+      "type": ["string", "null"],
+      "description": "The configuration version the run is computed with, for example a set of objective weights. Null, or left out, for the defaults of the policy."
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "description": "Seed of the run. The same scenario, policy, configuration and seed give the same run, event for event."
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "run_id": "RUN-7F3A",
+  "snapshot_seq": 1,
+  "sim_time_min": 0.4,
+  "last_event_seq": 4,
+  "state": {
+    "format": "portev.sim-state.v1",
+    "run_id": "RUN-7F3A",
+    "scenario_id": "S003",
+    "seed": 20261212,
+    "policy": "rolling_heuristic",
+    "config": null,
+    "kernel": {
+      "now": 0.4,
+      "next_seq": 5,
+      "decision_points": 1,
+      "decisions": 1,
+      "labels": 2,
+      "queue": {
+        "serial": 12,
+        "cancelled": [],
+        "entries": []
+      },
+      "seeds": {},
+      "finished": null
+    },
+    "world": {
+      "now": 0.4,
+      "decision": 1,
+      "bookings": 0,
+      "vehicles": [],
+      "tasks": [],
+      "chargers": [],
+      "disturbances": []
+    }
+  }
+}

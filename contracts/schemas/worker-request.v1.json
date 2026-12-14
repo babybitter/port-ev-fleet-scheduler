@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/worker-request.v1.json",
+  "title": "WorkerRequest",
+  "description": "What the API asks of a simulation worker, as one line of JSON. `op` says which request it is, and every reply to it names its `request_id`. The requests are the same whatever carries them: a pipe to a child process, its standard input and output, later HTTP or gRPC.",
+  "oneOf": [
+    { "$ref": "#/$defs/RunLoad" },
+    { "$ref": "#/$defs/RunAdvance" },
+    { "$ref": "#/$defs/RunInject" },
+    { "$ref": "#/$defs/RunCancel" },
+    { "$ref": "#/$defs/RunSnapshot" },
+    { "$ref": "#/$defs/BatchAck" },
+    { "$ref": "#/$defs/WorkerCapabilities" },
+    { "$ref": "#/$defs/WorkerShutdown" }
+  ],
+  "$defs": {
+    "RequestEnvelope": {
+      "description": "Fields shared by every request.",
+      "type": "object",
+      "required": ["request_id", "op"],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name the API gives the request. Every reply to it names it too, and a batch is acknowledged under it."
+        },
+        "op": {
+          "type": "string",
+          "description": "Which request it is, as listed in the catalog of this contract."
+        }
+      }
+    },
+    "RunLoad": {
+      "description": "Take a run into the worker: to start it from its scenario, or to take it up from a state the worker saved.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["run_id", "scenario", "policy", "config", "seed", "state"],
+          "properties": {
+            "op": { "const": "run.load" },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Identifier of the run."
+            },
+            "scenario": {
+              "type": "object",
+              "description": "The scenario the run is on, as `scenario.v1.json` writes it."
+            },
+            "policy": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "description": "Name of the policy that decides what the vehicles are given."
+            },
+            "config": {
+              "type": ["object", "null"],
+              "description": "The configuration of the run, as JSON writes it; null for the defaults of the policy."
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Seed of the run."
+            },
+            "state": {
+              "type": ["object", "null"],
+              "description": "A state the worker saved for this run, to take it up from where it was saved; null to start the run from its scenario."
+            }
+          }
+        }
+      ]
+    },
+    "RunAdvance": {
+      "description": "Advance the run, stopping at every decision point on the way and handing over what the run says at each.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["to_min", "time_limit_s"],
+          "properties": {
+            "op": { "const": "run.advance" },
+            "to_min": {
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "Advance to this minute of the shift at most; null for the next decision point and no further."
+            },
+            "time_limit_s": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "How long the worker may take, from when it reads this request. It stops at the first decision point after that; null for no limit."
+            }
+          }
+        }
+      ]
+    },
+    "RunInject": {
+      "description": "Let a disturbance into the run. It is said at once, and takes effect at its minute.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["disturbance"],
+          "properties": {
+            "op": { "const": "run.inject" },
+            "disturbance": {
+              "type": "object",
+              "description": "The disturbance, as the `Disturbance` of `scenario.v1.json` writes it."
+            }
+          }
+        }
+      ]
+    },
+    "RunCancel": {
+      "description": "End the run where it stands. Read while the run is being advanced, it ends it at the next decision point.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "op": { "const": "run.cancel" }
+          }
+        }
+      ]
+    },
+    "RunSnapshot": {
+      "description": "Hand over the state of the run as it stands.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "op": { "const": "run.snapshot" }
+          }
+        }
+      ]
+    },
+    "BatchAck": {
+      "description": "Say that a batch the worker handed over was kept. The worker counts the batches not yet acknowledged, and stops advancing at its limit until some are.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["through_seq"],
+          "properties": {
+            "op": { "const": "batch.ack" },
+            "through_seq": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Number of the last event of the batch that was kept."
+            }
+          }
+        }
+      ]
+    },
+    "WorkerCapabilities": {
+      "description": "Ask what the worker can do. It needs no run to answer.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "op": { "const": "worker.capabilities" }
+          }
+        }
+      ]
+    },
+    "WorkerShutdown": {
+      "description": "Tell the worker to end its process once it has answered this.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "op": { "const": "worker.shutdown" }
+          }
+        }
+      ]
+    }
+  }
+}

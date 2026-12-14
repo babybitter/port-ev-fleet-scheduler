@@ -26,6 +26,7 @@
 | [0020](0020-fcfs-baseline-policy.md)                                      | 固定基线策略：开局排定的计划与按名字登记的策略                 | 已采纳 |
 | [0021](0021-kpi-of-a-run.md)                                              | 一次运行的 KPI：从事件读出结果，按参考结果的口径算，写入两张表 | 已采纳 |
 | [0022](0022-rolling-heuristic.md)                                         | 滚动启发式：原型的候选、打分与前视窗，搬进内核                 | 已采纳 |
+| [0023](0023-worker-encapsulation-and-job-scheduler.md)                    | Worker 封装、进程池监管与异步作业调度                          | 已采纳 |
 
 约定：
 

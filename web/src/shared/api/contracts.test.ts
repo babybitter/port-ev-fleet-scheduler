@@ -186,7 +186,8 @@ describe("generated contract types", () => {
     expect(commandRequests.map((request) => request.command_id)).toEqual(["CMD-0041", "CMD-0042"]);
     // An action that needs nothing is sent without arguments.
     expect(at(commandRequests, 0).args).toBeUndefined();
-    expect(at(commandRequests, 1).args?.charger_id).toBe("S003-C02");
+    expect(at(commandRequests, 1).args?.target_id).toBe("S003-C02");
+    expect(at(commandRequests, 1).args?.event_type).toBe("charger_outage");
   });
 
   it("expose the routes of the API by their path, and no others", () => {
@@ -194,6 +195,13 @@ describe("generated contract types", () => {
       | "/api/health"
       | "/api/ready"
       | "/api/v1/session"
+      | "/api/v1/capabilities"
+      | "/api/v1/runs"
+      | "/api/v1/runs/{run_id}"
+      | "/api/v1/runs/{run_id}/advance"
+      | "/api/v1/runs/{run_id}/snapshot"
+      | "/api/v1/jobs/{job_id}"
+      | "/api/v1/jobs/{job_id}/retry"
       | "/api/v1/runs/{run_id}/commands"
       | "/api/v1/commands/{command_id}";
     // A route of the API that is not named here fails the type check, as does

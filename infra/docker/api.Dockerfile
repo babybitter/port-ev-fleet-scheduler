@@ -1,8 +1,8 @@
 # API image.
 #
-# Only the `portev-api` member and its dependencies are installed. Simulation,
-# optimisation and training packages belong to the worker image and are kept out of
-# the process that serves interactive requests.
+# Installs `portev-api` (including `portev-worker` as a subprocess package).
+# Simulation, dispatch and domain kernels are loaded only inside spawned worker
+# child processes and stay out of the HTTP server parent process.
 FROM ghcr.io/astral-sh/uv:0.11.7 AS uv
 
 FROM python:3.12-slim-bookworm AS build
