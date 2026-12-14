@@ -102,6 +102,7 @@ def test_every_policy_of_the_registry_is_named_with_its_version() -> None:
         "cpsat_rolling",
         "fcfs_baseline",
         "joint_rolling",
+        "rl_policy",
         "rolling_heuristic",
     ]
 

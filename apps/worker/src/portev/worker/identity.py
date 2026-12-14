@@ -14,8 +14,10 @@ import importlib
 from pathlib import Path
 from typing import Any
 
-# Register optional optimizer-backed rolling policies (joint_rolling, cpsat_rolling).
+# Register optional optimizer-backed rolling policies and lazy RL policy proxy
+# so PyTorch is never imported unless ``rl_policy`` is selected (Roadmap Rule 2).
 import portev.charging.policies as _charging_policies  # noqa: F401
+import portev.rl.lazy as _rl_lazy  # noqa: F401
 from portev.contracts import CapabilitiesReply
 from portev.contracts.generated.worker_reply_v1 import Limits, Policy
 from portev.dispatch import make, names

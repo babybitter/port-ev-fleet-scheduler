@@ -560,7 +560,7 @@ class MilpPulpChargingOptimizer:
             intervals = [float(a) for a, _ in slots] + [float(problem.horizon.end_min)]
 
         for seg_idx, (a, b) in enumerate(pairwise(intervals)):
-            if seg_idx % 20 == 0 and time.perf_counter() >= deadline_ts:
+            if seg_idx % 5 == 0 and time.perf_counter() >= deadline_ts:
                 return self._timeout_plan(
                     problem, cfg_hash, req_engine, (time.perf_counter() - started) * 1000.0
                 )

@@ -939,6 +939,7 @@ dependencies = [
     { name = "gymnasium" },
     { name = "numpy" },
     { name = "portev-dispatch" },
+    { name = "portev-eval" },
     { name = "portev-sim" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
@@ -949,6 +950,7 @@ requires-dist = [
     { name = "gymnasium", specifier = ">=1.4" },
     { name = "numpy", specifier = ">=2.5" },
     { name = "portev-dispatch", editable = "libs/dispatch" },
+    { name = "portev-eval", editable = "libs/eval" },
     { name = "portev-sim", editable = "libs/sim" },
     { name = "torch", specifier = ">=2.15", index = "https://download.pytorch.org/whl/cpu" },
 ]
@@ -969,11 +971,19 @@ name = "portev-train"
 version = "0.1.0"
 source = { editable = "apps/train" }
 dependencies = [
+    { name = "portev-eval" },
+    { name = "portev-persistence" },
     { name = "portev-rl" },
+    { name = "portev-sim" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "portev-rl", editable = "libs/rl" }]
+requires-dist = [
+    { name = "portev-eval", editable = "libs/eval" },
+    { name = "portev-persistence", editable = "libs/persistence" },
+    { name = "portev-rl", editable = "libs/rl" },
+    { name = "portev-sim", editable = "libs/sim" },
+]
 
 [[package]]
 name = "portev-worker"

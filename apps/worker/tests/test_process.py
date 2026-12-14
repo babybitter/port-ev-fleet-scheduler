@@ -121,6 +121,7 @@ def test_a_child_spawned_the_way_the_api_spawns_one_serves_the_protocol_over_the
             "cpsat_rolling",
             "fcfs_baseline",
             "joint_rolling",
+            "rl_policy",
             "rolling_heuristic",
         ]
 

@@ -583,13 +583,38 @@ def test_scale_benchmark_and_auto_fallback_chain_on_heavy_scale() -> None:
     assert len(plan.sessions) > 0
     assert validate_plan(heavy_prob, plan).valid is True
 
-    plan_h = solve_with_fallback(
-        heavy_prob, algorithm="auto", fallback_chain=("milp_pulp", "heuristic")
+    tight_cpsat_prob = heavy_base.model_copy(
+        update={
+            "options": heavy_base.options.model_copy(
+                update={"algorithm": "cpsat", "time_limit_ms": 150}
+            )
+        }
     )
-    assert plan_h.status == "fallback"
-    assert plan_h.algorithm.name == "heuristic"
-    assert len(plan_h.sessions) == heavy.vehicles
-    assert validate_plan(heavy_prob, plan_h).valid is True
+    plan_h = solve_with_fallback(
+        tight_cpsat_prob, algorithm="cpsat", fallback_chain=("cpsat", "heuristic")
+    )
+    assert plan_h.algorithm.name in {"cpsat", "heuristic"}
+    assert len(plan_h.sessions) > 0
+    assert validate_plan(tight_cpsat_prob, plan_h).valid is True
+
+
+def test_cpsat_to_heuristic_fallback_deterministic(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ortools.sat.python import cp_model
+
+    small, _baseline, _medium, _heavy = DEFAULT_SCALE_POINTS
+    base = make_synthetic_problem(small)
+    prob = base.model_copy(
+        update={
+            "options": base.options.model_copy(update={"algorithm": "cpsat", "time_limit_ms": 200})
+        }
+    )
+    monkeypatch.setattr(cp_model.CpSolver, "Solve", lambda self, m, *a, **k: cp_model.UNKNOWN)
+    plan = solve_with_fallback(prob, algorithm="cpsat", fallback_chain=("cpsat", "heuristic"))
+    assert plan.status == "fallback"
+    assert plan.algorithm.name == "heuristic"
+    assert plan.algorithm.fallback_from == "cpsat"
+    assert len(plan.sessions) == small.vehicles
+    assert validate_plan(prob, plan).valid is True
 
 
 def test_charging_edge_branches_for_cpsat_and_milp(monkeypatch: pytest.MonkeyPatch) -> None:

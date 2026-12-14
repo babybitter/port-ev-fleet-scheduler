@@ -197,8 +197,8 @@ def solve_with_fallback(
                 break
             if algo_name != "heuristic":
                 continue
-            # Keep deterministic fast heuristic viable when an upstream solver slightly overran.
-            stage_deadline = now + 0.1
+            # Keep deterministic fast heuristic viable when an upstream solver overran under load.
+            stage_deadline = now + 1.0
         else:
             tail = chain[idx + 1 :]
             if not tail:

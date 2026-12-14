@@ -10,8 +10,10 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
-# Register optimizer-backed rolling policies (joint_rolling, cpsat_rolling) for evaluation runs.
+# Register optimizer-backed rolling policies and lazy RL policy proxy
+# so PyTorch is only imported when ``rl_policy`` is actually evaluated.
 import portev.charging.policies as _charging_policies  # noqa: F401
+import portev.rl.lazy as _rl_lazy  # noqa: F401
 from portev.dispatch import Dispatcher, make
 from portev.eval.summary import evaluate
 from portev.sim import Action, DecisionContext, FleetWorld, Observation, SimEngine, SimScenario
