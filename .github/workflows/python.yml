@@ -62,6 +62,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: uv run python contracts/generate.py --check
 
+  kpi_gate:
+    name: KPI regression gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest apps/batch-eval/tests
+      - run: uv run python -m portev.batch_eval.gate --workers 2
+
   test:
     name: tests against PostgreSQL 17
     runs-on: ubuntu-latest
