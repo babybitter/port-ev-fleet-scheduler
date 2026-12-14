@@ -44,6 +44,9 @@ def test_the_proxy_the_cookie_and_the_administrator_code_are_read(
     monkeypatch.setenv("PORTEV_MAX_WORKERS", "2")
     monkeypatch.setenv("PORTEV_WORKER_IDLE_TTL_S", "45.5")
     monkeypatch.setenv("PORTEV_WORKER_HEARTBEAT_TIMEOUT_S", "12.5")
+    monkeypatch.setenv("PORTEV_WS_CLIENT_QUEUE_SIZE", "64")
+    monkeypatch.setenv("PORTEV_WS_POLL_INTERVAL_S", "0.5")
+    monkeypatch.setenv("PORTEV_WS_BATCH_LIMIT", "50")
 
     read = settings()
 
@@ -53,6 +56,9 @@ def test_the_proxy_the_cookie_and_the_administrator_code_are_read(
     assert read.max_workers == 2
     assert read.worker_idle_ttl_s == 45.5
     assert read.worker_heartbeat_timeout_s == 12.5
+    assert read.ws_client_queue_size == 64
+    assert read.ws_poll_interval_s == 0.5
+    assert read.ws_batch_limit == 50
 
 
 @pytest.mark.parametrize(
@@ -70,6 +76,9 @@ def test_the_proxy_the_cookie_and_the_administrator_code_are_read(
         ("PORTEV_WORKER_HEARTBEAT_TIMEOUT_S", "0"),
         ("PORTEV_DEFAULT_JOB_TIME_LIMIT_S", "-5"),
         ("PORTEV_JOB_POLL_INTERVAL_S", "0"),
+        ("PORTEV_WS_CLIENT_QUEUE_SIZE", "0"),
+        ("PORTEV_WS_POLL_INTERVAL_S", "0"),
+        ("PORTEV_WS_BATCH_LIMIT", "-1"),
     ],
 )
 def test_a_value_that_makes_no_sense_is_refused(

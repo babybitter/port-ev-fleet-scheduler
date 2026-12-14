@@ -13,7 +13,7 @@
 | `openapi/openapi.json`          | API 当前提供的 OpenAPI 文档快照                            |
 | `generate.py`                   | 生成脚本                                                   |
 
-现有的二十二份契约：
+现有的二十四份契约：
 
 | 契约             | 根模型            | 用途                                                                                     |
 | ---------------- | ----------------- | ---------------------------------------------------------------------------------------- |
@@ -39,8 +39,10 @@
 | heartbeat        | `Heartbeat`       | Worker 心跳消息（协议包络）                                                              |
 | worker-request   | `WorkerRequest`   | API 发往 Worker 的 JSON 行协议请求（`run.load` / `advance` / `inject` / `cancel` 等）    |
 | worker-reply     | `WorkerReply`     | Worker 发回 API 的 JSON 行协议应答（`batch` / `refused` / `capabilities` / `heartbeat`） |
+| ws-request       | `WsRequest`       | WebSocket 客户端请求（`ping` / `subscribe` / `unsubscribe`）                             |
+| ws-frame         | `WsFrame`         | WebSocket 服务端推送帧（`hello` / `pong` / `snapshot` / `events` / `stats` / `error`）   |
 
-WebSocket 帧契约将在后续事件链路任务里按同一机制补充。已接入命令处理器：`disturbance.inject`（`args` 为 `scenario.v1.json` 的 `Disturbance` 记录，校验预期版本号）和 `run.cancel`（`args` 为空，任意版本号生效）。
+WebSocket 与回放读端点（`GET /api/v1/runs/{run_id}/events`、`GET /api/v1/runs/{run_id}/snapshots`）均已纳入契约。已接入命令处理器：`disturbance.inject`（`args` 为 `scenario.v1.json` 的 `Disturbance` 记录，校验预期版本号）和 `run.cancel`（`args` 为空，任意版本号生效）。
 
 ## 修改一份契约
 
@@ -66,7 +68,7 @@ uv run python contracts/generate.py --check
 ```
 
 ```
-contracts: 51 generated files are up to date.
+contracts: 55 generated files are up to date.
 ```
 
 产物与契约不一致时，脚本以退出码 1 结束，并列出缺失、过期或多余的文件。持续集成在每次提交上运行这条检查；提交钩子在改动 `contracts/`、API 路由或生成器版本时也会运行它。

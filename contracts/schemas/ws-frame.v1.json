@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/ws-frame.v1.json",
+  "title": "WsFrame",
+  "description": "What the `/ws` endpoint pushes to a client on the `events-v1` protocol.",
+  "oneOf": [
+    { "$ref": "#/$defs/HelloFrame" },
+    { "$ref": "#/$defs/PongFrame" },
+    { "$ref": "#/$defs/SnapshotFrame" },
+    { "$ref": "#/$defs/EventsFrame" },
+    { "$ref": "#/$defs/StatsFrame" },
+    { "$ref": "#/$defs/WsErrorFrame" }
+  ],
+  "$defs": {
+    "FrameEnvelope": {
+      "description": "Fields shared by every server WebSocket frame.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Discriminator naming the WebSocket frame kind."
+        }
+      }
+    },
+    "EventEnvelope": {
+      "description": "An event as `sim-event.v1.json` writes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "t", "type", "entity", "payload"],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonically increasing event sequence number within its run."
+        },
+        "t": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Simulation time in shift minutes."
+        },
+        "type": {
+          "type": "string",
+          "description": "Event type, as listed in the catalog."
+        },
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the event subject."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Fields specific to the event type."
+        }
+      }
+    },
+    "HelloFrame": {
+      "description": "Initial greeting sent immediately after WebSocket accept.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": ["protocol"],
+          "properties": {
+            "type": { "const": "hello", "description": "Frame kind `hello`." },
+            "protocol": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Negotiated WebSocket protocol version, such as `events-v1`."
+            }
+          }
+        }
+      ]
+    },
+    "PongFrame": {
+      "description": "Answer to a client `ping` request.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "type": { "const": "pong", "description": "Frame kind `pong`." }
+          }
+        }
+      ]
+    },
+    "SnapshotFrame": {
+      "description": "Latest checkpoint state sent when a client subscribes from `after_seq: 0`.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": ["run_id", "snapshot_seq", "sim_time_min", "last_seq", "state"],
+          "properties": {
+            "type": { "const": "snapshot", "description": "Frame kind `snapshot`." },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Run identifier."
+            },
+            "snapshot_seq": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Sequence number of the snapshot."
+            },
+            "sim_time_min": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Simulation time in shift minutes at this snapshot."
+            },
+            "last_seq": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Last event sequence number incorporated in `state`."
+            },
+            "state": {
+              "type": "object",
+              "description": "Serialized simulation state at this snapshot."
+            }
+          }
+        }
+      ]
+    },
+    "EventsFrame": {
+      "description": "Ordered batch of simulation events for a subscribed run.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": ["run_id", "first_seq", "events"],
+          "properties": {
+            "type": { "const": "events", "description": "Frame kind `events`." },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Run identifier."
+            },
+            "first_seq": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Sequence number of the first event in `events`."
+            },
+            "events": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/EventEnvelope" },
+              "description": "Ordered simulation events."
+            }
+          }
+        }
+      ]
+    },
+    "StatsFrame": {
+      "description": "Run progress summary sent after subscribe catchup and whenever new events are pushed.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": [
+            "run_id",
+            "status",
+            "outcome",
+            "sim_time_min",
+            "last_seq",
+            "running",
+            "revision"
+          ],
+          "properties": {
+            "type": { "const": "stats", "description": "Frame kind `stats`." },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Run identifier."
+            },
+            "status": {
+              "enum": ["created", "running", "paused", "finished", "failed", "cancelled"],
+              "description": "Current status of the run."
+            },
+            "outcome": {
+              "type": ["string", "null"],
+              "enum": ["completed", "cancelled", "failed", null],
+              "description": "Terminal outcome of the run when ended; null otherwise."
+            },
+            "sim_time_min": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Current simulation clock in shift minutes."
+            },
+            "last_seq": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Highest event sequence number persisted for the run."
+            },
+            "running": {
+              "type": "boolean",
+              "description": "Whether a job is currently driving the run."
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Current command revision of the run."
+            }
+          }
+        }
+      ]
+    },
+    "WsErrorFrame": {
+      "description": "Error frame reported on an invalid request, missing run, or slow-client disconnect.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/FrameEnvelope" },
+        {
+          "required": ["code", "message"],
+          "properties": {
+            "type": { "const": "error", "description": "Frame kind `error`." },
+            "code": {
+              "enum": ["bad_request", "not_found", "slow_client"],
+              "description": "Stable WebSocket error code."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Human-readable description of the error."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

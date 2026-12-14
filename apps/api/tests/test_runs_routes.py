@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -9,7 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
+from portev.api.events import EventHub, Subscriber
 from portev.api.workers import (
     EOF,
     TIMEOUT,
@@ -177,6 +180,12 @@ def test_openapi_documents_run_job_and_capabilities_routes() -> None:
     assert paths["/api/v1/jobs/{job_id}"]["get"]["responses"]["200"]["content"]["application/json"][
         "schema"
     ] == {"$ref": "#/components/schemas/portev__contracts__generated__job_v1__Job"}
+    assert paths["/api/v1/runs/{run_id}/events"]["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"] == {"$ref": "#/components/schemas/EventPage"}
+    assert paths["/api/v1/runs/{run_id}/snapshots"]["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"] == {"$ref": "#/components/schemas/Snapshot"}
 
 
 @pytest.mark.parametrize(
@@ -451,3 +460,95 @@ def test_heartbeat_and_malformed_line_handling_in_reader_loop() -> None:
     h._read_loop()
     assert h._last_heard == 52.0
     assert h.next_reply(0.1) is EOF
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "/api/v1/runs/R1/events?after_seq=-1",
+        "/api/v1/runs/R1/events?limit=0",
+        "/api/v1/runs/R1/events?limit=2001",
+        "/api/v1/runs/R1/snapshots?at_min=-1",
+        "/api/v1/runs/R1/snapshots?snapshot_seq=0",
+        "/api/v1/runs/R1/snapshots?at_min=10&snapshot_seq=1",
+    ],
+)
+def test_replay_routes_validate_query_parameters_before_db(query: str) -> None:
+    response = request(make_app(), "GET", query)
+    assert response.status_code == 422
+    assert error_of(response)["code"] == "validation_error"
+
+
+def test_websocket_rejects_invalid_command_shape_without_dropping_session() -> None:
+    app = make_app()
+    with TestClient(app) as client, client.websocket_connect("/ws") as socket:
+        assert socket.receive_json() == {"type": "hello", "protocol": "events-v1"}
+        socket.send_json({"op": "bogus"})
+        err = socket.receive_json()
+        assert err["type"] == "error" and err["code"] == "bad_request"
+        socket.send_json({"op": "ping"})
+        assert socket.receive_json() == {"type": "pong"}
+
+
+def test_event_hub_subscriber_bounds_dedup_and_catching_up_buffer() -> None:
+    async def _run() -> None:
+        loop = asyncio.get_running_loop()
+        hub = EventHub(
+            engine=None,  # type: ignore[arg-type]
+            settings=settings(ws_client_queue_size=2, ws_batch_limit=2),
+        )
+        sub = Subscriber(queue_size=2, loop=loop)
+        hub._register(sub, "R1", after_seq=0)
+        assert hub.subscriber_count() == 1
+        assert hub.subscriber_count("R1") == 1
+
+        stats = {
+            "run_id": "R1",
+            "status": "running",
+            "outcome": None,
+            "sim_time_min": 5.0,
+            "last_seq": 3,
+            "running": True,
+            "revision": 0,
+        }
+        ev = {
+            "seq": 2,
+            "t": 1.0,
+            "type": "run.started",
+            "entity": "R1",
+            "payload": {"run_id": "R1"},
+        }
+        # While catching_up, live deliveries only record pending_live sequence.
+        hub._deliver_to_client(sub, "R1", [ev], stats)
+        assert sub.pending_live["R1"] == 3 and sub.queue.empty()
+
+        # Once catchup ends, only seq > sent_seq are queued and identical stats suppressed.
+        sub.catching_up.discard("R1")
+        sub.sent_seq["R1"] = 1
+        hub._deliver_to_client(sub, "R1", [{**ev, "seq": 1}, ev], stats)
+        # Enqueued 1 events frame + 1 stats frame (fills queue_size=2 cleanly).
+        assert sub.queue.qsize() == 2 and sub.sent_seq["R1"] == 2
+        # Identical stats with no fresh events sends nothing.
+        hub._deliver_to_client(sub, "R1", [ev], stats)
+        assert not sub.dropped
+
+        # Pushing one more events frame overflows bounded queue and drops subscriber.
+        hub._deliver_to_client(
+            sub,
+            "R1",
+            [{**ev, "seq": 3}],
+            {**stats, "last_seq": 4},
+        )
+        assert sub.dropped and sub.drop_event.is_set()
+        assert hub.subscriber_count("R1") == 0
+
+        # Unsubscribe and disconnect paths on fresh subscriber.
+        sub2 = Subscriber(queue_size=4, loop=loop)
+        hub._register(sub2, "R2", after_seq=0)
+        hub.unsubscribe(sub2, "R2")
+        assert hub.subscriber_count("R2") == 0
+        hub._register(sub2, "R3", after_seq=0)
+        hub.disconnect(sub2)
+        assert hub.subscriber_count() == 0
+
+    asyncio.run(_run())

@@ -55,6 +55,8 @@ UNIONS: dict[str, Callable[[object], BaseModel]] = {
     "config.v1.json": contracts.parse_config_version,
     "worker-request.v1.json": contracts.parse_worker_request,
     "worker-reply.v1.json": contracts.parse_worker_reply,
+    "ws-request.v1.json": contracts.parse_ws_request,
+    "ws-frame.v1.json": contracts.parse_ws_frame,
 }
 """The schemas whose root is a union told apart by a field: parsed by the hand-written union."""
 
@@ -232,6 +234,8 @@ def test_charging_problem_rejects_a_negative_state_of_charge() -> None:
     [
         ("worker-request.v1.json", contracts.WorkerRequest),
         ("worker-reply.v1.json", contracts.WorkerReply),
+        ("ws-request.v1.json", contracts.WsRequest),
+        ("ws-frame.v1.json", contracts.WsFrame),
     ],
 )
 def test_the_unions_of_the_worker_reach_every_variant_of_their_contract(

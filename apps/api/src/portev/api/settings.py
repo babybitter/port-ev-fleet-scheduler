@@ -74,6 +74,14 @@ class Settings(BaseSettings):
     job_poll_interval_s: float = Field(default=0.25, gt=0.0)
     """Maximum wait between scheduler cycles when no wake signal arrived."""
 
+    # --- event pipeline & websocket -------------------------------------------------------------
+    ws_client_queue_size: int = Field(default=2000, ge=1)
+    """Per-client bounded WebSocket queue size; slow clients exceeding this are dropped."""
+    ws_poll_interval_s: float = Field(default=1.0, gt=0.0)
+    """Fallback DB polling cadence for WebSocket subscribers between PostgreSQL NOTIFYs."""
+    ws_batch_limit: int = Field(default=200, ge=1)
+    """Maximum events placed into a single ``events`` WebSocket frame."""
+
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod
     def split_list(cls, value: Any) -> Any:

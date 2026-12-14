@@ -23,6 +23,8 @@ import type { SimEvent } from "./sim-event.v1";
 import type { Snapshot } from "./snapshot.v1";
 import type { WorkerReply } from "./worker-reply.v1";
 import type { WorkerRequest } from "./worker-request.v1";
+import type { WsFrame } from "./ws-frame.v1";
+import type { WsRequest } from "./ws-request.v1";
 
 /** contracts/examples/accepted.v1.json */
 export const acceptedExamples = {
@@ -1745,3 +1747,82 @@ export const workerRequestExamples = [
     "op": "worker.shutdown"
   }
 ] as const satisfies readonly WorkerRequest[];
+
+/** contracts/examples/ws-frame.v1.json */
+export const wsFrameExamples = [
+  {
+    "type": "hello",
+    "protocol": "events-v1"
+  },
+  {
+    "type": "pong"
+  },
+  {
+    "type": "snapshot",
+    "run_id": "RUN-7F3A",
+    "snapshot_seq": 1,
+    "sim_time_min": 0.0,
+    "last_seq": 4,
+    "state": {
+      "format": "portev.sim-state.v1",
+      "run_id": "RUN-7F3A",
+      "now_min": 0.0
+    }
+  },
+  {
+    "type": "events",
+    "run_id": "RUN-7F3A",
+    "first_seq": 5,
+    "events": [
+      {
+        "seq": 5,
+        "t": 0.45,
+        "type": "vehicle.departed",
+        "entity": "S003-V01",
+        "payload": {
+          "vehicle_id": "S003-V01",
+          "from_node": "N04",
+          "to_node": "N04",
+          "path": [
+            "N04"
+          ],
+          "purpose": "empty",
+          "depart_min": 0.45,
+          "arrive_min": 0.45,
+          "soc_pct": 82.4
+        }
+      }
+    ]
+  },
+  {
+    "type": "stats",
+    "run_id": "RUN-7F3A",
+    "status": "running",
+    "outcome": null,
+    "sim_time_min": 121.6,
+    "last_seq": 1842,
+    "running": true,
+    "revision": 3
+  },
+  {
+    "type": "error",
+    "code": "not_found",
+    "message": "There is no run 'R-NONE'."
+  }
+] as const satisfies readonly WsFrame[];
+
+/** contracts/examples/ws-request.v1.json */
+export const wsRequestExamples = [
+  {
+    "op": "ping"
+  },
+  {
+    "op": "subscribe",
+    "run_id": "RUN-7F3A",
+    "after_seq": 1840
+  },
+  {
+    "op": "unsubscribe",
+    "run_id": "RUN-7F3A"
+  }
+] as const satisfies readonly WsRequest[];

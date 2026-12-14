@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/babybitter/port-ev-fleet-scheduler/main/contracts/schemas/ws-request.v1.json",
+  "title": "WsRequest",
+  "description": "What a WebSocket client sends to `/ws` on the `events-v1` protocol.",
+  "oneOf": [
+    { "$ref": "#/$defs/PingRequest" },
+    { "$ref": "#/$defs/SubscribeRequest" },
+    { "$ref": "#/$defs/UnsubscribeRequest" }
+  ],
+  "$defs": {
+    "RequestEnvelope": {
+      "description": "Fields shared by every WebSocket client request.",
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op": {
+          "type": "string",
+          "description": "Operation requested by the client."
+        }
+      }
+    },
+    "PingRequest": {
+      "description": "Liveness check answered with a `pong` frame.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": [],
+          "properties": {
+            "op": { "const": "ping", "description": "Operation name `ping`." }
+          }
+        }
+      ]
+    },
+    "SubscribeRequest": {
+      "description": "Subscribe to a simulation run starting after `after_seq`. The server subscribes first, then sends catchup state and trailing events so none are lost.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["run_id"],
+          "properties": {
+            "op": { "const": "subscribe", "description": "Operation name `subscribe`." },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Identifier of the simulation run to follow."
+            },
+            "after_seq": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "Highest event sequence number the client has already applied; 0 starts from the run's latest snapshot."
+            }
+          }
+        }
+      ]
+    },
+    "UnsubscribeRequest": {
+      "description": "Stop receiving frames for a simulation run on this WebSocket.",
+      "unevaluatedProperties": false,
+      "allOf": [
+        { "$ref": "#/$defs/RequestEnvelope" },
+        {
+          "required": ["run_id"],
+          "properties": {
+            "op": { "const": "unsubscribe", "description": "Operation name `unsubscribe`." },
+            "run_id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Identifier of the simulation run to stop following."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

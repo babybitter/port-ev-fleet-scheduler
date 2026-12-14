@@ -1,0 +1,14 @@
+[
+  {
+    "op": "ping"
+  },
+  {
+    "op": "subscribe",
+    "run_id": "RUN-7F3A",
+    "after_seq": 1840
+  },
+  {
+    "op": "unsubscribe",
+    "run_id": "RUN-7F3A"
+  }
+]

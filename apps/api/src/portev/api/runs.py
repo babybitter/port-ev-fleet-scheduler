@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Request, status
+from fastapi import APIRouter, Body, Depends, Query, Request, status
 from sqlalchemy import select
 
 from portev.api.errors import ApiError, error_responses
@@ -19,10 +19,13 @@ from portev.contracts import (
     AdvanceRequest,
     Capabilities,
     ErrorDetail,
+    EventPage,
     Job,
     Run,
     RunRequest,
+    Snapshot,
 )
+from portev.persistence import events as persistence_events
 from portev.persistence import jobs, runs
 from portev.persistence.commands import ENDED_RUN_STATUSES
 from portev.persistence.jobs import NotRetryable
@@ -257,6 +260,78 @@ def read_run(run_id: str, request: Request) -> Run:
             "worker": request.app.state.worker_pool.worker_info(run_id),
         }
     )
+
+
+@runs_router.get(
+    "/runs/{run_id}/events",
+    response_model=EventPage,
+    responses=error_responses(404, 422),
+    summary="Read simulation events for a run",
+    description=(
+        "Returns ordered events with `seq > after_seq`, up to `limit`, "
+        "used for reconnect gap-fill and deterministic replay."
+    ),
+)
+def read_run_events(
+    run_id: str,
+    request: Request,
+    after_seq: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=2000)] = 500,
+) -> EventPage:
+    with request.app.state.engine.connect() as conn:
+        run = runs.row_of(conn, run_id)
+        if run is None:
+            raise ApiError(404, "not_found", f"There is no run {run_id!r}.")
+        items = persistence_events.events_after(conn, run_id, after_seq, limit=limit)
+    return EventPage.model_validate(
+        {
+            "run_id": run_id,
+            "after_seq": after_seq,
+            "last_seq": run["last_event_seq"],
+            "events": items,
+        }
+    )
+
+
+@runs_router.get(
+    "/runs/{run_id}/snapshots",
+    response_model=Snapshot,
+    responses=error_responses(404, 422),
+    summary="Read a simulation snapshot for replay",
+    description=(
+        "Returns a saved snapshot of `run_id`: by exact `snapshot_seq`, the "
+        "latest snapshot not after `at_min`, or the run's latest snapshot when "
+        "neither query parameter is specified."
+    ),
+)
+def read_run_snapshot(
+    run_id: str,
+    request: Request,
+    at_min: Annotated[float | None, Query(ge=0.0)] = None,
+    snapshot_seq: Annotated[int | None, Query(ge=1)] = None,
+) -> Snapshot:
+    if at_min is not None and snapshot_seq is not None:
+        raise ApiError(
+            422,
+            "validation_error",
+            "Specify at most one of at_min and snapshot_seq.",
+            details=[
+                ErrorDetail(
+                    field="snapshot_seq",
+                    message="at_min and snapshot_seq cannot be combined.",
+                )
+            ],
+        )
+    with request.app.state.engine.connect() as conn:
+        run = runs.row_of(conn, run_id)
+        if run is None:
+            raise ApiError(404, "not_found", f"There is no run {run_id!r}.")
+        snap = persistence_events.snapshot_at(
+            conn, run_id, at_min=at_min, snapshot_seq=snapshot_seq
+        )
+    if snap is None:
+        raise ApiError(404, "not_found", f"There is no matching snapshot for run {run_id!r}.")
+    return Snapshot.model_validate(snap)
 
 
 @runs_router.get(

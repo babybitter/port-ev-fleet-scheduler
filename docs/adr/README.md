@@ -27,6 +27,7 @@
 | [0021](0021-kpi-of-a-run.md)                                              | 一次运行的 KPI：从事件读出结果，按参考结果的口径算，写入两张表 | 已采纳 |
 | [0022](0022-rolling-heuristic.md)                                         | 滚动启发式：原型的候选、打分与前视窗，搬进内核                 | 已采纳 |
 | [0023](0023-worker-encapsulation-and-job-scheduler.md)                    | Worker 封装、进程池监管与异步作业调度                          | 已采纳 |
+| [0024](0024-event-pipeline-and-websocket-hub.md)                          | 实时事件链路、WebSocket Hub 与回放端点                         | 已采纳 |
 
 约定：
 

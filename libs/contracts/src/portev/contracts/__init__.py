@@ -144,6 +144,22 @@ from portev.contracts.generated.worker_request_v1 import (
     WorkerCapabilities,
     WorkerShutdown,
 )
+from portev.contracts.generated.ws_frame_v1 import (
+    EventEnvelope as WsEventEnvelope,
+)
+from portev.contracts.generated.ws_frame_v1 import (
+    EventsFrame,
+    HelloFrame,
+    PongFrame,
+    SnapshotFrame,
+    StatsFrame,
+    WsErrorFrame,
+)
+from portev.contracts.generated.ws_request_v1 import (
+    PingRequest,
+    SubscribeRequest,
+    UnsubscribeRequest,
+)
 
 # The root of a schema whose variants differ by one field is a union told apart
 # by that field. Pydantic then reads the field and validates against exactly one
@@ -213,10 +229,29 @@ WorkerReply = Annotated[
 Parse with :func:`parse_worker_reply`.
 """
 
+WsRequest = Annotated[
+    PingRequest | SubscribeRequest | UnsubscribeRequest, Field(discriminator="op")
+]
+"""What a WebSocket client sends to ``/ws``, told apart by ``op``.
+
+Parse with :func:`parse_ws_request`.
+"""
+
+WsFrame = Annotated[
+    HelloFrame | PongFrame | SnapshotFrame | EventsFrame | StatsFrame | WsErrorFrame,
+    Field(discriminator="type"),
+]
+"""What the API sends to a WebSocket client, told apart by ``type``.
+
+Parse with :func:`parse_ws_frame`.
+"""
+
 _EVENTS: TypeAdapter[SimEvent] = TypeAdapter(SimEvent)
 _CONFIG_VERSIONS: TypeAdapter[ConfigVersion] = TypeAdapter(ConfigVersion)
 _WORKER_REQUESTS: TypeAdapter[WorkerRequest] = TypeAdapter(WorkerRequest)
 _WORKER_REPLIES: TypeAdapter[WorkerReply] = TypeAdapter(WorkerReply)
+_WS_REQUESTS: TypeAdapter[WsRequest] = TypeAdapter(WsRequest)
+_WS_FRAMES: TypeAdapter[WsFrame] = TypeAdapter(WsFrame)
 
 
 def parse_event(data: object) -> SimEvent:
@@ -237,6 +272,16 @@ def parse_worker_request(data: object) -> WorkerRequest:
 def parse_worker_reply(data: object) -> WorkerReply:
     """Validate one reply as a simulation worker sends it to the API."""
     return _WORKER_REPLIES.validate_python(data)
+
+
+def parse_ws_request(data: object) -> WsRequest:
+    """Validate one WebSocket message sent by a client."""
+    return _WS_REQUESTS.validate_python(data)
+
+
+def parse_ws_frame(data: object) -> WsFrame:
+    """Validate one WebSocket frame sent by the server."""
+    return _WS_FRAMES.validate_python(data)
 
 
 def the_events(envelopes: Iterable[EventEnvelope]) -> list[SimEvent]:
@@ -300,7 +345,9 @@ __all__ = [
     "EventEnvelope",
     "EventPage",
     "EventTypeInfo",
+    "EventsFrame",
     "Heartbeat",
+    "HelloFrame",
     "Job",
     "JobError",
     "KpiSummary",
@@ -310,6 +357,7 @@ __all__ = [
     "ObjectiveWeightsConfig",
     "ObjectiveWeightsPayload",
     "PagedEvent",
+    "PingRequest",
     "PlanApprovedEvent",
     "PlanDecidedPayload",
     "PlanProposedEvent",
@@ -317,6 +365,7 @@ __all__ = [
     "PlanRejectedEvent",
     "PlanSupersededEvent",
     "Policy",
+    "PongFrame",
     "QualityDeduplicatedEvent",
     "QualityPayload",
     "QualityQuarantinedEvent",
@@ -341,6 +390,7 @@ __all__ = [
     "SessionRequest",
     "SimEvent",
     "Snapshot",
+    "SnapshotFrame",
     "SocCriticalEvent",
     "SocCriticalPayload",
     "SocInvalidEvent",
@@ -350,6 +400,8 @@ __all__ = [
     "SolverConfig",
     "SolverPayload",
     "Station",
+    "StatsFrame",
+    "SubscribeRequest",
     "TariffPeriod",
     "Task",
     "TaskAssignedEvent",
@@ -364,6 +416,7 @@ __all__ = [
     "TaskUnassignedEvent",
     "TaskUnassignedPayload",
     "TravelLeg",
+    "UnsubscribeRequest",
     "Vehicle",
     "VehicleArrivedEvent",
     "VehicleArrivedPayload",
@@ -378,10 +431,16 @@ __all__ = [
     "WorkerReply",
     "WorkerRequest",
     "WorkerShutdown",
+    "WsErrorFrame",
+    "WsEventEnvelope",
+    "WsFrame",
+    "WsRequest",
     "parse_config_version",
     "parse_event",
     "parse_worker_reply",
     "parse_worker_request",
+    "parse_ws_frame",
+    "parse_ws_request",
     "the_capabilities",
     "the_events",
 ]

@@ -496,6 +496,169 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/events": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read simulation events for a run",
+        "description": "Returns ordered events with `seq > after_seq`, up to `limit`, used for reconnect gap-fill and deterministic replay.",
+        "operationId": "read_run_events_api_v1_runs__run_id__events_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "after_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "After Seq"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000,
+              "minimum": 1,
+              "default": 500,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/snapshots": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Read a simulation snapshot for replay",
+        "description": "Returns a saved snapshot of `run_id`: by exact `snapshot_seq`, the latest snapshot not after `at_min`, or the run's latest snapshot when neither query parameter is specified.",
+        "operationId": "read_run_snapshot_api_v1_runs__run_id__snapshots_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "at_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At Min"
+            }
+          },
+          {
+            "name": "snapshot_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot Seq"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -1115,6 +1278,90 @@
         "title": "ErrorResponse",
         "description": "The body of every error the API answers with, whatever the status code. `code` is stable and is what a client acts on; `message` is for a person and is safe to show."
       },
+      "EventEnvelope": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Seq",
+            "description": "Position of the event in its run. Increases by one per event and never repeats, so consumers can drop duplicates and resume after a gap."
+          },
+          "t": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "T",
+            "description": "Simulation time in shift minutes."
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Event type, as listed in the catalog."
+          },
+          "entity": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Entity",
+            "description": "Identifier of the subject of the event: a run, task, vehicle, charger, disturbance, plan or data record."
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload",
+            "description": "Fields specific to the event type."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seq",
+          "t",
+          "type",
+          "entity",
+          "payload"
+        ],
+        "title": "EventEnvelope",
+        "description": "An event as `sim-event.v1.json` writes it. The five fields are named here; the payload is the one of its type there."
+      },
+      "EventPage": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "The run the events belong to."
+          },
+          "after_seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "After Seq",
+            "description": "The number the page was asked to start after: the page holds the events numbered greater than this, in order."
+          },
+          "last_seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Last Seq",
+            "description": "Number of the last event of the run that was kept when the page was read; 0 while the run has said nothing."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventEnvelope"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events of the page, in order. Fewer than asked for when the run has said no more; empty when nothing comes after `after_seq`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "after_seq",
+          "last_seq",
+          "events"
+        ],
+        "title": "EventPage",
+        "description": "One page of the events of a run, read back from what was kept: the way a client fills a gap after a lost connection, or replays a run from a snapshot. Events are numbered and never change, so asking again for the same place gives the same page."
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -1494,6 +1741,51 @@
         "type": "object",
         "title": "SessionRequest",
         "description": "What opening a session is asked for. Without the administrator code the session is an operator's."
+      },
+      "Snapshot": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "The run the state belongs to."
+          },
+          "snapshot_seq": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Snapshot Seq",
+            "description": "Number of the snapshot in its run: the first stop of the run is 1, and the numbers rise by one at every stop."
+          },
+          "sim_time_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Sim Time Min",
+            "description": "The minute of the shift the run stood at."
+          },
+          "last_event_seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Last Event Seq",
+            "description": "Number of the last event of the run the state includes; 0 when the run had said nothing."
+          },
+          "state": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "State",
+            "description": "The state as the simulation worker saved it. Its inside is the worker's own format, named by its `format`, and it is read back only by a worker."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "snapshot_seq",
+          "sim_time_min",
+          "last_event_seq",
+          "state"
+        ],
+        "title": "Snapshot",
+        "description": "The state of a run as it stood at one of its stops, and the last event that state includes. To replay from here, take the state and apply to it the events numbered greater than `last_event_seq`; to take the run up again, hand the state to a worker."
       },
       "Worker": {
         "properties": {

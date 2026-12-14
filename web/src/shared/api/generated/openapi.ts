@@ -171,6 +171,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read simulation events for a run
+         * @description Returns ordered events with `seq > after_seq`, up to `limit`, used for reconnect gap-fill and deterministic replay.
+         */
+        get: operations["read_run_events_api_v1_runs__run_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a simulation snapshot for replay
+         * @description Returns a saved snapshot of `run_id`: by exact `snapshot_seq`, the latest snapshot not after `at_min`, or the run's latest snapshot when neither query parameter is specified.
+         */
+        get: operations["read_run_snapshot_api_v1_runs__run_id__snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -452,6 +492,65 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /**
+         * EventEnvelope
+         * @description An event as `sim-event.v1.json` writes it. The five fields are named here; the payload is the one of its type there.
+         */
+        EventEnvelope: {
+            /**
+             * Seq
+             * @description Position of the event in its run. Increases by one per event and never repeats, so consumers can drop duplicates and resume after a gap.
+             */
+            seq: number;
+            /**
+             * T
+             * @description Simulation time in shift minutes.
+             */
+            t: number;
+            /**
+             * Type
+             * @description Event type, as listed in the catalog.
+             */
+            type: string;
+            /**
+             * Entity
+             * @description Identifier of the subject of the event: a run, task, vehicle, charger, disturbance, plan or data record.
+             */
+            entity: string;
+            /**
+             * Payload
+             * @description Fields specific to the event type.
+             */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * EventPage
+         * @description One page of the events of a run, read back from what was kept: the way a client fills a gap after a lost connection, or replays a run from a snapshot. Events are numbered and never change, so asking again for the same place gives the same page.
+         */
+        EventPage: {
+            /**
+             * Run Id
+             * @description The run the events belong to.
+             */
+            run_id: string;
+            /**
+             * After Seq
+             * @description The number the page was asked to start after: the page holds the events numbered greater than this, in order.
+             */
+            after_seq: number;
+            /**
+             * Last Seq
+             * @description Number of the last event of the run that was kept when the page was read; 0 while the run has said nothing.
+             */
+            last_seq: number;
+            /**
+             * Events
+             * @description The events of the page, in order. Fewer than asked for when the run has said no more; empty when nothing comes after `after_seq`.
+             */
+            events: components["schemas"]["EventEnvelope"][];
+        };
         /** HealthResponse */
         HealthResponse: {
             /**
@@ -671,6 +770,39 @@ export interface components {
              * @description The scenario administrator code, when the session is to be a scenario administrator's.
              */
             admin_code?: string | null;
+        };
+        /**
+         * Snapshot
+         * @description The state of a run as it stood at one of its stops, and the last event that state includes. To replay from here, take the state and apply to it the events numbered greater than `last_event_seq`; to take the run up again, hand the state to a worker.
+         */
+        Snapshot: {
+            /**
+             * Run Id
+             * @description The run the state belongs to.
+             */
+            run_id: string;
+            /**
+             * Snapshot Seq
+             * @description Number of the snapshot in its run: the first stop of the run is 1, and the numbers rise by one at every stop.
+             */
+            snapshot_seq: number;
+            /**
+             * Sim Time Min
+             * @description The minute of the shift the run stood at.
+             */
+            sim_time_min: number;
+            /**
+             * Last Event Seq
+             * @description Number of the last event of the run the state includes; 0 when the run had said nothing.
+             */
+            last_event_seq: number;
+            /**
+             * State
+             * @description The state as the simulation worker saved it. Its inside is the worker's own format, named by its `format`, and it is read back only by a worker.
+             */
+            state: {
+                [key: string]: unknown;
+            };
         };
         /**
          * Worker
@@ -1194,6 +1326,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_events_api_v1_runs__run_id__events_get: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_snapshot_api_v1_runs__run_id__snapshots_get: {
+        parameters: {
+            query?: {
+                at_min?: number | null;
+                snapshot_seq?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
                 };
             };
             /** @description Not Found */
