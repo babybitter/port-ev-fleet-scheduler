@@ -9,6 +9,7 @@ changes when any of them changes, and nothing else in the repository moves it.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 from pathlib import Path
@@ -17,12 +18,20 @@ from typing import Any
 # Register optional optimizer-backed rolling policies and lazy RL policy proxy
 # so PyTorch is never imported unless ``rl_policy`` is selected (Roadmap Rule 2).
 import portev.charging.policies as _charging_policies  # noqa: F401
-import portev.rl.lazy as _rl_lazy  # noqa: F401
 from portev.contracts import CapabilitiesReply
 from portev.contracts.generated.worker_reply_v1 import Limits, Policy
 from portev.dispatch import make, names
 from portev.sim import STATE_FORMAT
 from portev.worker import protocol
+
+
+def _register_optional_policies() -> None:
+    """Register optional RL lazy proxy when ``portev-rl`` is installed in the environment."""
+    with contextlib.suppress(ModuleNotFoundError):
+        import portev.rl.lazy as _rl_lazy  # noqa: F401
+
+
+_register_optional_policies()
 
 MAX_UNACKNOWLEDGED = 8
 """How many batches the worker hands over before it waits for the API to keep some.

@@ -69,6 +69,12 @@ def test_websocket_greets_the_client_and_answers_ping(client: TestClient) -> Non
         assert socket.receive_json() == {"type": "pong"}
 
 
+def test_websocket_negotiates_events_v1_subprotocol(client: TestClient) -> None:
+    with client.websocket_connect("/ws", subprotocols=["events-v1"]) as socket:
+        assert socket.accepted_subprotocol == "events-v1"
+        assert socket.receive_json() == {"type": "hello", "protocol": "events-v1"}
+
+
 def test_websocket_closes_with_1008_on_a_non_json_frame(client: TestClient) -> None:
     with client.websocket_connect("/ws") as socket, pytest.raises(WebSocketDisconnect) as raised:
         socket.receive_json()

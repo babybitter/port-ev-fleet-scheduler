@@ -126,3 +126,12 @@ def test_the_worker_is_checked_on_the_scale_of_the_data_set() -> None:
     assert identity.CHECKED_ON.chargers == 3
     assert identity.CHECKED_ON.tasks == 40
     assert identity.CHECKED_ON.shift_length_min == 480.0
+
+
+def test_optional_rl_registration_tolerates_missing_portev_rl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "portev.rl", None)
+    monkeypatch.setitem(sys.modules, "portev.rl.lazy", None)
+
+    identity._register_optional_policies()

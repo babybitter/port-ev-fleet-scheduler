@@ -11,9 +11,12 @@ import createOpenApiClient, { type Middleware } from "openapi-fetch";
 import type { Command } from "./generated/command.v1";
 import type { CommandRequest } from "./generated/command-request.v1";
 import type { ErrorDetail } from "./generated/error.v1";
+import type { EventPage } from "./generated/event-page.v1";
 import type { paths } from "./generated/openapi";
+import type { Run } from "./generated/run.v1";
 import type { Session } from "./generated/session.v1";
 import type { SessionRequest } from "./generated/session-request.v1";
+import type { Snapshot } from "./generated/snapshot.v1";
 
 // The two failures that are no answer of the API, next to the codes of the
 // contract.
@@ -168,6 +171,45 @@ export async function readCommand(commandId: string): Promise<Command> {
   return answered(
     await api.GET("/api/v1/commands/{command_id}", {
       params: { path: { command_id: commandId } },
+    }),
+  );
+}
+
+/** Read current metadata, progress, and live worker status of a run. */
+export async function readRun(runId: string): Promise<Run> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}", {
+      params: { path: { run_id: runId } },
+    }),
+  );
+}
+
+/** Read ordered events for a run after `afterSeq`, used for catchup and replay. */
+export async function readRunEvents(runId: string, afterSeq = 0, limit = 500): Promise<EventPage> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/events", {
+      params: {
+        path: { run_id: runId },
+        query: { after_seq: afterSeq, limit },
+      },
+    }),
+  );
+}
+
+/** Read a saved snapshot of a run: by `snapshotSeq`, `atMin`, or the latest snapshot. */
+export async function readRunSnapshot(
+  runId: string,
+  options: { atMin?: number; snapshotSeq?: number } = {},
+): Promise<Snapshot> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/snapshots", {
+      params: {
+        path: { run_id: runId },
+        query: {
+          ...(options.atMin !== undefined ? { at_min: options.atMin } : {}),
+          ...(options.snapshotSeq !== undefined ? { snapshot_seq: options.snapshotSeq } : {}),
+        },
+      },
     }),
   );
 }

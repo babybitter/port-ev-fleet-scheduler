@@ -62,7 +62,8 @@ async def _recv_loop(websocket: WebSocket, hub: EventHub, sub: Subscriber) -> No
 
 @ws_router.websocket("/ws")
 async def event_stream(websocket: WebSocket) -> None:
-    await websocket.accept()
+    subprotocols = websocket.scope.get("subprotocols", ())
+    await websocket.accept(subprotocol=PROTOCOL if PROTOCOL in subprotocols else None)
     await websocket.send_json(HelloFrame(type="hello", protocol=PROTOCOL).model_dump(mode="json"))
 
     settings: Settings = websocket.app.state.settings

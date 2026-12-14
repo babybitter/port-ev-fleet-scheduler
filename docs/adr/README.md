@@ -35,6 +35,7 @@
 | [0029](0029-charging-plugins-and-rest-api.md)                             | 充电优化插件架构、MILP 求解适配与充电 REST 接口                | 已采纳 |
 | [0030](0030-cpsat-charging-joint-and-cpsat-rolling.md)                    | CP-SAT 充电插件、回退链时间预算与联合滚动/CP-SAT 调度策略      | 已采纳 |
 | [0031](0031-rl-gymnasium-env-mappo-and-inference-policy.md)               | 强化学习环境封装、MAPPO 训练与安全推理策略接入                 | 已采纳 |
+| [0032](0032-world-store-and-websocket-event-sync.md)                      | 世界状态存储、纯函数事件归并器与 WebSocket 实时同步            | 已采纳 |
 
 约定：
 
