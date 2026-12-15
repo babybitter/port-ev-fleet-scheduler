@@ -14,3 +14,5 @@
 *.log
 .hypothesis
 .pyright_cache
+reports
+var/rl_models

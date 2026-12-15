@@ -46,3 +46,6 @@ desktop.ini
 
 # Local trained RL checkpoints and curves
 var/rl_models/
+
+# Generated acceptance, benchmark, and offline release artifacts
+reports/
