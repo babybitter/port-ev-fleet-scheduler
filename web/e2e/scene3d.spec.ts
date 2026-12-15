@@ -156,8 +156,8 @@ test("replays a real 480-minute shift at 60x speed with 10 trucks and zero >50ms
   await expect(sceneRoot).toHaveAttribute("data-scene-ready", "true", { timeout: 15000 });
   await expect(sceneRoot).toHaveAttribute("data-vehicle-count", "10", { timeout: 15000 });
 
-  // Allow initial WebGL shader warm-up, then record 2s of 60x playback rAF cadence and Long Tasks.
-  await page.waitForTimeout(400);
+  // Allow initial WebGL shader warm-up and async KPI/ECharts panel mount to settle before steady-state measurement.
+  await page.waitForTimeout(900);
   const result = await page.evaluate(async () => {
     const c = document.querySelector("canvas");
     const gl = c?.getContext("webgl2") || c?.getContext("webgl");

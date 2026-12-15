@@ -14,7 +14,7 @@ const PAGES = [
 
 /** The link of the page that is shown, marked for whoever cannot see the highlight of the menu. */
 function marked(page: Page): Locator {
-  return page.locator('a[aria-current="page"]');
+  return page.locator('.shell-sider a[aria-current="page"]');
 }
 
 /** The page opens a session with the API when it is first shown, and says of what kind. */

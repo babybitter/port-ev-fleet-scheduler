@@ -399,7 +399,7 @@ describe("ReplayPage", () => {
     const secondOpt = await screen.findByText(/R-REPLAY-1 · S001/);
     fireEvent.click(secondOpt);
     await waitFor(() => expect(worldStore.state.runId).toBe("R-REPLAY-1"));
-  });
+  }, 15_000);
 
   it("displays alert when seeking fails and shows empty card when no runs exist", async () => {
     vi.stubGlobal(

@@ -891,6 +891,378 @@
         }
       }
     },
+    "/api/v1/scenarios": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "List scenarios",
+        "description": "Returns catalog metadata and entity counts for all imported scenarios.",
+        "operationId": "list_scenarios_api_v1_scenarios_get",
+        "parameters": [
+          {
+            "name": "load_regime",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "normal",
+                    "peak",
+                    "stress"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Load Regime"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScenarioSummary"
+                  },
+                  "title": "Response List Scenarios Api V1 Scenarios Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scenarios/{scenario_id}": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Read scenario details",
+        "description": "Returns the full scenario graph, travel matrix, fleet, tasks, chargers, disturbances, and quality cases.",
+        "operationId": "read_scenario_api_v1_scenarios__scenario_id__get",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "config_version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Config Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/kpi": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Read run KPIs and event traceability references",
+        "description": "Returns KPI summary, task breakdown, baseline comparison when available, and event references linking KPI metrics back to simulation events.",
+        "operationId": "read_run_kpi_api_v1_runs__run_id__kpi_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunKpiResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/decisions": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "List dispatch decisions for a run",
+        "description": "Returns paginated dispatch decisions with rationale, candidates, and inputs hash.",
+        "operationId": "read_run_decisions_api_v1_runs__run_id__decisions_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "trigger",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trigger"
+            }
+          },
+          {
+            "name": "vehicle_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vehicle Id"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "asc",
+              "title": "Order"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchDecisionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/state": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Read committed runtime state of a run",
+        "description": "Returns current vehicle states, task states, charge reservations, charge sessions, and SOC log.",
+        "operationId": "read_run_state_api_v1_runs__run_id__state_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/commands": {
       "post": {
         "tags": [
@@ -1422,7 +1794,113 @@
         "title": "Capabilities",
         "description": "What the simulation workers can do: which policies they hold, under which version, and the scale they have been checked on. The API computes nothing itself, so this is what a worker says of itself."
       },
-      "Charger": {
+      "ChargeReservationItem": {
+        "properties": {
+          "reservation_id": {
+            "type": "string",
+            "title": "Reservation Id"
+          },
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "charger_id": {
+            "type": "string",
+            "title": "Charger Id"
+          },
+          "start_min": {
+            "type": "number",
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "title": "End Min"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reservation_id",
+          "vehicle_id",
+          "charger_id",
+          "start_min",
+          "end_min",
+          "status",
+          "energy_kwh",
+          "plan_version"
+        ],
+        "title": "ChargeReservationItem"
+      },
+      "ChargeSessionItem": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "charger_id": {
+            "type": "string",
+            "title": "Charger Id"
+          },
+          "arrive_min": {
+            "type": "number",
+            "title": "Arrive Min"
+          },
+          "start_min": {
+            "type": "number",
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "title": "End Min"
+          },
+          "wait_min": {
+            "type": "number",
+            "title": "Wait Min"
+          },
+          "energy_kwh": {
+            "type": "number",
+            "title": "Energy Kwh"
+          },
+          "soc_before_pct": {
+            "type": "number",
+            "title": "Soc Before Pct"
+          },
+          "soc_after_pct": {
+            "type": "number",
+            "title": "Soc After Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "vehicle_id",
+          "charger_id",
+          "arrive_min",
+          "start_min",
+          "end_min",
+          "wait_min",
+          "energy_kwh",
+          "soc_before_pct",
+          "soc_after_pct"
+        ],
+        "title": "ChargeSessionItem"
+      },
+      "Charger-Input": {
         "properties": {
           "charger_id": {
             "type": "string",
@@ -1505,6 +1983,51 @@
           "node_id",
           "power_kw",
           "status"
+        ],
+        "title": "Charger"
+      },
+      "Charger-Output": {
+        "properties": {
+          "charger_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Charger Id"
+          },
+          "station_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Station Id"
+          },
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Node Id"
+          },
+          "power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Power Kw"
+          },
+          "available_from_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Available From Min"
+          },
+          "available_to_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Available To Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "charger_id",
+          "station_id",
+          "node_id",
+          "power_kw",
+          "available_from_min",
+          "available_to_min"
         ],
         "title": "Charger"
       },
@@ -1848,20 +2371,20 @@
           },
           "vehicles": {
             "items": {
-              "$ref": "#/components/schemas/Vehicle"
+              "$ref": "#/components/schemas/Vehicle-Input"
             },
             "type": "array",
             "title": "Vehicles"
           },
           "chargers": {
             "items": {
-              "$ref": "#/components/schemas/Charger"
+              "$ref": "#/components/schemas/Charger-Input"
             },
             "type": "array",
             "title": "Chargers"
           },
           "station": {
-            "$ref": "#/components/schemas/Station"
+            "$ref": "#/components/schemas/Station-Input"
           },
           "tariff": {
             "items": {
@@ -2085,6 +2608,357 @@
         ],
         "title": "CommandRequest",
         "description": "What a client asks of a run. A page changes nothing by itself: it sends a command and reads what came of it."
+      },
+      "DataQualityCase": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Case Id"
+          },
+          "fault_type": {
+            "type": "string",
+            "enum": [
+              "duplicate_task",
+              "missing_soc",
+              "soc_outlier",
+              "stale_charger_status"
+            ],
+            "title": "Fault Type"
+          },
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "task",
+              "vehicle",
+              "charger"
+            ],
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Entity Id"
+          },
+          "field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Name"
+          },
+          "injected_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Injected Value",
+            "description": "The faulty value as planted; null when the value is missing."
+          },
+          "expected_handling": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Expected Handling"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case_id",
+          "fault_type",
+          "entity_type",
+          "entity_id",
+          "field_name",
+          "injected_value",
+          "expected_handling",
+          "severity"
+        ],
+        "title": "DataQualityCase"
+      },
+      "DispatchDecisionItem": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "decision_seq": {
+            "type": "integer",
+            "title": "Decision Seq"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "action_type": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "charger_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charger Id"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "objective_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective Value"
+          },
+          "compute_ms": {
+            "type": "number",
+            "title": "Compute Ms"
+          },
+          "inputs_hash": {
+            "type": "string",
+            "title": "Inputs Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "decision_seq",
+          "plan_id",
+          "sim_time_min",
+          "trigger",
+          "action_type",
+          "task_id",
+          "vehicle_id",
+          "charger_id",
+          "rationale",
+          "candidates",
+          "objective_value",
+          "compute_ms",
+          "inputs_hash"
+        ],
+        "title": "DispatchDecisionItem"
+      },
+      "DispatchDecisionPage": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DispatchDecisionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "total",
+          "offset",
+          "limit",
+          "items"
+        ],
+        "title": "DispatchDecisionPage"
+      },
+      "Disturbance": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Event Id"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "charger_outage",
+              "travel_time_surge",
+              "urgent_task_surge",
+              "vehicle_delay"
+            ],
+            "title": "Event Type"
+          },
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "duration_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Duration Min"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Identifier of the affected charger, task or vehicle; empty when the disturbance has no single target."
+          },
+          "magnitude": {
+            "type": "number",
+            "title": "Magnitude",
+            "description": "Size of the disturbance, in the unit named by `unit`."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "charger_count",
+              "travel_time_multiplier",
+              "additional_tasks",
+              "vehicle_unavailable"
+            ],
+            "title": "Unit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_type",
+          "start_min",
+          "duration_min",
+          "target_id",
+          "magnitude",
+          "unit"
+        ],
+        "title": "Disturbance"
+      },
+      "Edge": {
+        "properties": {
+          "edge_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Edge Id"
+          },
+          "from_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "From Node"
+          },
+          "to_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "To Node"
+          },
+          "distance_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Distance Km"
+          },
+          "travel_min_empty": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Travel Min Empty"
+          },
+          "traffic_factor": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Traffic Factor"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "bidirectional",
+              "oneway"
+            ],
+            "title": "Direction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "edge_id",
+          "from_node",
+          "to_node",
+          "distance_km",
+          "travel_min_empty",
+          "traffic_factor",
+          "direction"
+        ],
+        "title": "Edge"
       },
       "ErrorBody": {
         "properties": {
@@ -2333,6 +3207,396 @@
         "title": "JobError",
         "description": "Why a job failed."
       },
+      "KpiEventRef": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "t": {
+            "type": "number",
+            "title": "T"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "entity": {
+            "type": "string",
+            "title": "Entity"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "t",
+          "type",
+          "entity",
+          "detail"
+        ],
+        "title": "KpiEventRef"
+      },
+      "KpiSummary": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Scenario Id"
+          },
+          "load_regime": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "peak",
+              "stress"
+            ],
+            "title": "Load Regime"
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "fcfs_baseline",
+              "rolling_heuristic",
+              "joint_rolling",
+              "cpsat_rolling",
+              "rl_policy"
+            ],
+            "title": "Policy",
+            "description": "Policy that produced the result. The fixed baseline of the dataset is `fcfs_baseline`."
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "task_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Task Count"
+          },
+          "completed_tasks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completed Tasks",
+            "description": "Tasks completed within the shift."
+          },
+          "completion_rate_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Completion Rate Pct",
+            "description": "completed_tasks divided by task_count."
+          },
+          "on_time_tasks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "On Time Tasks"
+          },
+          "on_time_completion_rate_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "On Time Completion Rate Pct",
+            "description": "on_time_tasks divided by task_count."
+          },
+          "mean_tardiness_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Mean Tardiness Min",
+            "description": "Mean over all tasks of max(0, finish - deadline). An unassigned task counts as finishing at the end of the shift; an on-time task counts as 0."
+          },
+          "p90_tardiness_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "P90 Tardiness Min",
+            "description": "90th percentile of the tardiness of the tasks of the scenario."
+          },
+          "charging_sessions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Charging Sessions"
+          },
+          "mean_charge_wait_min_per_session": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Mean Charge Wait Min Per Session",
+            "description": "total_charge_queue_min divided by charging_sessions; 0 when there is no session."
+          },
+          "total_charge_queue_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Charge Queue Min"
+          },
+          "total_energy_used_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Energy Used Kwh",
+            "description": "Energy used for driving and handling."
+          },
+          "energy_per_completed_task_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Per Completed Task Kwh",
+            "description": "Energy of the tasks completed within the shift, divided by completed_tasks."
+          },
+          "total_charge_delivered_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total Charge Delivered Kwh"
+          },
+          "reserve_violations": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Reserve Violations",
+            "description": "Times the SOC after finishing a task is below the reserve. A hard constraint: must be 0."
+          },
+          "unassigned_tasks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unassigned Tasks",
+            "description": "Tasks for which no feasible vehicle exists."
+          },
+          "energy_cost": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Cost",
+            "description": "Energy charged in each tariff period, times the price of that period, summed."
+          },
+          "peak_charge_power_kw": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Peak Charge Power Kw",
+            "description": "Peak of the charging power of the station during the shift."
+          },
+          "vehicle_utilization_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Vehicle Utilization Pct",
+            "description": "Time vehicles spend working, divided by the time they are available."
+          },
+          "replan_latency_ms": {
+            "$ref": "#/components/schemas/ReplanLatency"
+          },
+          "quality_handling_rate_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Quality Handling Rate Pct",
+            "description": "Planted data quality cases handled as expected, divided by the cases planted."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "scenario_id",
+          "load_regime",
+          "policy",
+          "seed",
+          "task_count",
+          "completed_tasks",
+          "completion_rate_pct",
+          "on_time_tasks",
+          "on_time_completion_rate_pct",
+          "mean_tardiness_min",
+          "p90_tardiness_min",
+          "charging_sessions",
+          "mean_charge_wait_min_per_session",
+          "total_charge_queue_min",
+          "total_energy_used_kwh",
+          "energy_per_completed_task_kwh",
+          "total_charge_delivered_kwh",
+          "reserve_violations",
+          "unassigned_tasks",
+          "energy_cost",
+          "peak_charge_power_kw",
+          "vehicle_utilization_pct",
+          "replan_latency_ms",
+          "quality_handling_rate_pct"
+        ],
+        "title": "KpiSummary",
+        "description": "KPIs of one run on one scenario. Every metric is computed per scenario. The fields that also exist in baseline_summary.csv keep its column names, so that old results can be compared directly; only `mean_tardiness_min` is stored there under the name `mean_tardiness_min_all_completed`. Rates and percentages are in the range 0 to 100."
+      },
+      "KpiTaskResult": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Scenario Id"
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "completed_after_shift",
+              "unassigned_no_feasible_vehicle"
+            ],
+            "title": "Status"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id",
+            "description": "Vehicle that did the task; null when the task is unassigned."
+          },
+          "release_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Release Min"
+          },
+          "deadline_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Deadline Min"
+          },
+          "task_start_min": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Start Min"
+          },
+          "task_finish_min": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Finish Min"
+          },
+          "tardiness_min": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tardiness Min",
+            "description": "max(0, task_finish_min - deadline_min); null when the task is unassigned."
+          },
+          "on_time": {
+            "type": "boolean",
+            "title": "On Time",
+            "description": "task_finish_min is not later than deadline_min."
+          },
+          "charger_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charger Id",
+            "description": "Charger the vehicle used while doing the task; null when it did not charge."
+          },
+          "charge_wait_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Charge Wait Min"
+          },
+          "charge_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Charge Kwh"
+          },
+          "soc_before_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soc Before Pct",
+            "description": "SOC when the task was dispatched."
+          },
+          "soc_after_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soc After Pct",
+            "description": "SOC after the task was completed."
+          },
+          "energy_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Kwh",
+            "description": "Energy used for driving and handling while doing the task."
+          },
+          "empty_distance_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Empty Distance Km"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "task_id",
+          "status",
+          "vehicle_id",
+          "release_min",
+          "deadline_min",
+          "task_start_min",
+          "task_finish_min",
+          "tardiness_min",
+          "on_time",
+          "charger_id",
+          "charge_wait_min",
+          "charge_kwh",
+          "soc_before_pct",
+          "soc_after_pct",
+          "energy_kwh",
+          "empty_distance_km"
+        ],
+        "title": "KpiTaskResult",
+        "description": "Result of one task in one run. The fields are the columns of baseline_task_results.csv, so that old results can be compared task by task. Empty cells of the CSV are null here."
+      },
       "Limits": {
         "properties": {
           "vehicles": {
@@ -2432,6 +3696,54 @@
           "reserve_violations"
         ],
         "title": "Metrics"
+      },
+      "Node": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Node Id"
+          },
+          "grid_row": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Grid Row"
+          },
+          "grid_col": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Grid Col"
+          },
+          "x_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "X Km"
+          },
+          "y_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Y Km"
+          },
+          "zone_type": {
+            "type": "string",
+            "enum": [
+              "yard",
+              "transfer"
+            ],
+            "title": "Zone Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node_id",
+          "grid_row",
+          "grid_col",
+          "x_km",
+          "y_km",
+          "zone_type"
+        ],
+        "title": "Node"
       },
       "Options": {
         "properties": {
@@ -2622,6 +3934,55 @@
         ],
         "title": "Rejection"
       },
+      "ReplanLatency": {
+        "properties": {
+          "p50": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "p50",
+          "p95",
+          "max"
+        ],
+        "title": "ReplanLatency",
+        "description": "Wall-clock time from the event that triggers replanning to the moment the new plan can be viewed. The 95th percentile must not exceed 2000 ms. Each value is null when the run did not replan."
+      },
       "Run": {
         "properties": {
           "run_id": {
@@ -2772,6 +4133,77 @@
         "title": "Run",
         "description": "A run as it stands: what it was started from, how far it has got, and whether a worker process holds it. What the run has said is read from its events."
       },
+      "RunKpiResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "database",
+              "live_events"
+            ],
+            "title": "Source"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/KpiSummary"
+          },
+          "task_results": {
+            "items": {
+              "$ref": "#/components/schemas/KpiTaskResult"
+            },
+            "type": "array",
+            "title": "Task Results"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpiSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_refs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/KpiEventRef"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Event Refs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "scenario_id",
+          "status",
+          "sim_time_min",
+          "source",
+          "summary",
+          "task_results",
+          "baseline",
+          "event_refs"
+        ],
+        "title": "RunKpiResponse"
+      },
       "RunRequest": {
         "properties": {
           "scenario_id": {
@@ -2815,6 +4247,304 @@
         ],
         "title": "RunRequest",
         "description": "What a client asks for when it asks for a run: a scenario of the master data, under a policy, from a seed. The API assembles the scenario and queues a job that starts the run; the same request gives the same run."
+      },
+      "RunStateResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "last_event_seq": {
+            "type": "integer",
+            "title": "Last Event Seq"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/VehicleStateItem"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskStateItem"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "reservations": {
+            "items": {
+              "$ref": "#/components/schemas/ChargeReservationItem"
+            },
+            "type": "array",
+            "title": "Reservations"
+          },
+          "charge_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ChargeSessionItem"
+            },
+            "type": "array",
+            "title": "Charge Sessions"
+          },
+          "soc_log": {
+            "items": {
+              "$ref": "#/components/schemas/VehicleSocLogItem"
+            },
+            "type": "array",
+            "title": "Soc Log"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "scenario_id",
+          "status",
+          "sim_time_min",
+          "last_event_seq",
+          "revision",
+          "vehicles",
+          "tasks",
+          "reservations",
+          "charge_sessions",
+          "soc_log"
+        ],
+        "title": "RunStateResponse"
+      },
+      "Scenario": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Scenario Id"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "description": "Seed of the scenario, shared by every policy compared on it."
+          },
+          "load_regime": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "peak",
+              "stress"
+            ],
+            "title": "Load Regime"
+          },
+          "shift_length_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Shift Length Min"
+          },
+          "release_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Profile"
+          },
+          "generation_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Generation Version",
+            "description": "Version of the generator that produced the scenario."
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "travel_matrix": {
+            "items": {
+              "$ref": "#/components/schemas/TravelLeg"
+            },
+            "type": "array",
+            "title": "Travel Matrix",
+            "description": "Shortest path between every pair of nodes, empty and loaded."
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "vehicles": {
+            "items": {
+              "$ref": "#/components/schemas/Vehicle-Output"
+            },
+            "type": "array",
+            "title": "Vehicles"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/Station-Output"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "chargers": {
+            "items": {
+              "$ref": "#/components/schemas/Charger-Output"
+            },
+            "type": "array",
+            "title": "Chargers"
+          },
+          "tariff": {
+            "items": {
+              "$ref": "#/components/schemas/TariffPeriod"
+            },
+            "type": "array",
+            "title": "Tariff",
+            "description": "Tariff periods; together they cover the whole shift without overlap."
+          },
+          "disturbances": {
+            "items": {
+              "$ref": "#/components/schemas/Disturbance"
+            },
+            "type": "array",
+            "title": "Disturbances",
+            "description": "Disturbances scheduled in advance; the run applies each at start_min."
+          },
+          "quality_cases": {
+            "items": {
+              "$ref": "#/components/schemas/DataQualityCase"
+            },
+            "type": "array",
+            "title": "Quality Cases",
+            "description": "Faulty values planted in the scenario; the run checks that each is handled as expected."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "seed",
+          "load_regime",
+          "shift_length_min",
+          "generation_version",
+          "nodes",
+          "edges",
+          "travel_matrix",
+          "tasks",
+          "vehicles",
+          "stations",
+          "chargers",
+          "tariff",
+          "disturbances",
+          "quality_cases"
+        ],
+        "title": "Scenario",
+        "description": "Complete input of one simulation run. The API assembles it from master data and from the world configuration (stations, chargers, tariff) that the run references, then hands it to the simulation worker. Field names follow the columns of the dataset CSV files. Times are shift minutes as floats and SOC is a percentage."
+      },
+      "ScenarioSummary": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "load_regime": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "peak",
+              "stress"
+            ],
+            "title": "Load Regime"
+          },
+          "shift_length_min": {
+            "type": "number",
+            "title": "Shift Length Min"
+          },
+          "release_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Profile"
+          },
+          "generation_version": {
+            "type": "string",
+            "title": "Generation Version"
+          },
+          "task_count": {
+            "type": "integer",
+            "title": "Task Count"
+          },
+          "vehicle_count": {
+            "type": "integer",
+            "title": "Vehicle Count"
+          },
+          "charger_count": {
+            "type": "integer",
+            "title": "Charger Count"
+          },
+          "station_count": {
+            "type": "integer",
+            "title": "Station Count"
+          },
+          "disturbance_count": {
+            "type": "integer",
+            "title": "Disturbance Count"
+          },
+          "quality_case_count": {
+            "type": "integer",
+            "title": "Quality Case Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id",
+          "seed",
+          "load_regime",
+          "shift_length_min",
+          "release_profile",
+          "generation_version",
+          "task_count",
+          "vehicle_count",
+          "charger_count",
+          "station_count",
+          "disturbance_count",
+          "quality_case_count"
+        ],
+        "title": "ScenarioSummary"
       },
       "Session": {
         "properties": {
@@ -2986,7 +4716,7 @@
         "type": "object",
         "title": "Solver"
       },
-      "Station": {
+      "Station-Input": {
         "properties": {
           "station_id": {
             "type": "string",
@@ -3021,7 +4751,318 @@
         ],
         "title": "Station"
       },
-      "Vehicle": {
+      "Station-Output": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Station Id"
+          },
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Node Id"
+          },
+          "max_power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Power Kw",
+            "description": "Upper limit of the sum of the power drawn by the chargers of the station."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "station_id",
+          "node_id",
+          "max_power_kw"
+        ],
+        "title": "Station"
+      },
+      "TariffPeriod": {
+        "properties": {
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Min"
+          },
+          "price_per_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Price Per Kwh"
+          },
+          "period_type": {
+            "type": "string",
+            "enum": [
+              "valley",
+              "flat",
+              "peak",
+              "sharp"
+            ],
+            "title": "Period Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_min",
+          "end_min",
+          "price_per_kwh",
+          "period_type"
+        ],
+        "title": "TariffPeriod"
+      },
+      "Task": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "release_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Release Min"
+          },
+          "deadline_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Deadline Min"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "description": "1 is the highest priority."
+          },
+          "origin_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Origin Node"
+          },
+          "destination_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Destination Node"
+          },
+          "load_class": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "heavy"
+            ],
+            "title": "Load Class"
+          },
+          "loaded_distance_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Loaded Distance Km"
+          },
+          "loaded_travel_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Loaded Travel Min"
+          },
+          "handling_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Handling Min"
+          },
+          "loaded_kwh_per_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Loaded Kwh Per Km"
+          },
+          "handling_energy_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Handling Energy Kwh"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "release_min",
+          "deadline_min",
+          "priority",
+          "origin_node",
+          "destination_node",
+          "load_class",
+          "loaded_distance_km",
+          "loaded_travel_min",
+          "handling_min",
+          "loaded_kwh_per_km",
+          "handling_energy_kwh"
+        ],
+        "title": "Task"
+      },
+      "TaskStateItem": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "plan_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Version"
+          },
+          "planned_start_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Start Min"
+          },
+          "planned_finish_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Finish Min"
+          },
+          "actual_start_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Start Min"
+          },
+          "actual_finish_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finish Min"
+          },
+          "tardiness_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tardiness Min"
+          },
+          "on_time": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "vehicle_id",
+          "status",
+          "plan_version",
+          "planned_start_min",
+          "planned_finish_min",
+          "actual_start_min",
+          "actual_finish_min",
+          "tardiness_min",
+          "on_time"
+        ],
+        "title": "TaskStateItem"
+      },
+      "TravelLeg": {
+        "properties": {
+          "from_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "From Node"
+          },
+          "to_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "To Node"
+          },
+          "empty_distance_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Empty Distance Km"
+          },
+          "empty_travel_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Empty Travel Min"
+          },
+          "loaded_distance_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Loaded Distance Km"
+          },
+          "loaded_travel_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Loaded Travel Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_node",
+          "to_node",
+          "empty_distance_km",
+          "empty_travel_min",
+          "loaded_distance_km",
+          "loaded_travel_min"
+        ],
+        "title": "TravelLeg"
+      },
+      "Vehicle-Input": {
         "properties": {
           "vehicle_id": {
             "type": "string",
@@ -3136,6 +5177,214 @@
           "quality_status"
         ],
         "title": "Vehicle"
+      },
+      "Vehicle-Output": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Vehicle Id"
+          },
+          "initial_node": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Initial Node"
+          },
+          "initial_soc_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Initial Soc Pct"
+          },
+          "battery_capacity_kwh": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Battery Capacity Kwh"
+          },
+          "reserve_soc_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Reserve Soc Pct",
+            "description": "SOC a vehicle must never drop below while working."
+          },
+          "charge_threshold_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Charge Threshold Pct",
+            "description": "SOC at or below which a vehicle needs to charge."
+          },
+          "charge_target_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Charge Target Pct",
+            "description": "SOC charged up to when there is no reason to charge further."
+          },
+          "empty_kwh_per_km": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Empty Kwh Per Km"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "initial_node",
+          "initial_soc_pct",
+          "battery_capacity_kwh",
+          "reserve_soc_pct",
+          "charge_threshold_pct",
+          "charge_target_pct",
+          "empty_kwh_per_km"
+        ],
+        "title": "Vehicle"
+      },
+      "VehicleSocLogItem": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "soc_pct": {
+            "type": "number",
+            "title": "Soc Pct"
+          },
+          "energy_delta_kwh": {
+            "type": "number",
+            "title": "Energy Delta Kwh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "seq",
+          "sim_time_min",
+          "soc_pct",
+          "energy_delta_kwh"
+        ],
+        "title": "VehicleSocLogItem"
+      },
+      "VehicleStateItem": {
+        "properties": {
+          "vehicle_id": {
+            "type": "string",
+            "title": "Vehicle Id"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "activity": {
+            "type": "string",
+            "title": "Activity"
+          },
+          "current_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Task Id"
+          },
+          "target_node": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Node"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "move_t0": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move T0"
+          },
+          "move_t1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move T1"
+          },
+          "soc_pct": {
+            "type": "number",
+            "title": "Soc Pct"
+          },
+          "free_from_min": {
+            "type": "number",
+            "title": "Free From Min"
+          },
+          "quality_status": {
+            "type": "string",
+            "title": "Quality Status"
+          },
+          "updated_seq": {
+            "type": "integer",
+            "title": "Updated Seq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_id",
+          "node_id",
+          "activity",
+          "current_task_id",
+          "target_node",
+          "path",
+          "move_t0",
+          "move_t1",
+          "soc_pct",
+          "free_from_min",
+          "quality_status",
+          "updated_seq"
+        ],
+        "title": "VehicleStateItem"
       },
       "Weights": {
         "properties": {

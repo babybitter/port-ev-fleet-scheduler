@@ -39,6 +39,11 @@ export function EChartPanel({ option, height = 240, style, testId }: EChartPanel
     if (!el) {
       return;
     }
+    const probe = typeof document !== "undefined" ? document.createElement("canvas") : null;
+    if (!probe || !probe.getContext?.("2d")) {
+      // Skip ZRender rAF setup in headless jsdom environments without 2D canvas support.
+      return;
+    }
 
     let instance: echarts.ECharts | null = null;
     try {

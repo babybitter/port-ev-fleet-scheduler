@@ -30,6 +30,11 @@ ROUTES = {
     "/api/v1/charging/jobs/{job_id}",
     "/api/v1/charging/algorithms",
     "/api/v1/charging/validate",
+    "/api/v1/scenarios",
+    "/api/v1/scenarios/{scenario_id}",
+    "/api/v1/runs/{run_id}/kpi",
+    "/api/v1/runs/{run_id}/decisions",
+    "/api/v1/runs/{run_id}/state",
 }
 
 

@@ -17,6 +17,9 @@ import { EChartPanel } from "./EChartPanel";
 
 describe("EChartPanel", () => {
   it("initializes ECharts, updates options, handles resize, and disposes cleanly", () => {
+    const ctxSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue({} as unknown as RenderingContext);
     initMock.mockReturnValue({
       setOption: setOptionMock,
       resize: resizeMock,
@@ -57,6 +60,7 @@ describe("EChartPanel", () => {
     const { unmount: unmountErr } = render(<EChartPanel testId="err-chart" option={{}} />);
     expect(screen.getByTestId("err-chart")).toBeDefined();
     unmountErr();
+    ctxSpy.mockRestore();
 
     globalThis.ResizeObserver = origResizeObserver;
   });

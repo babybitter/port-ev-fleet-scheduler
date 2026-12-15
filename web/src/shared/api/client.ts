@@ -8,15 +8,31 @@
 
 import createOpenApiClient, { type Middleware } from "openapi-fetch";
 
+import type { Accepted } from "./generated/accepted.v1";
+import type { AdvanceRequest } from "./generated/advance-request.v1";
 import type { Command } from "./generated/command.v1";
 import type { CommandRequest } from "./generated/command-request.v1";
 import type { ErrorDetail } from "./generated/error.v1";
 import type { EventPage } from "./generated/event-page.v1";
-import type { paths } from "./generated/openapi";
+import type { Job } from "./generated/job.v1";
+import type { KpiSummary } from "./generated/kpi-summary.v1";
+import type { KpiTaskResult } from "./generated/kpi-task-result.v1";
+import type { components, paths } from "./generated/openapi";
 import type { Run } from "./generated/run.v1";
+import type { RunRequest } from "./generated/run-request.v1";
+import type { Scenario } from "./generated/scenario.v1";
 import type { Session } from "./generated/session.v1";
 import type { SessionRequest } from "./generated/session-request.v1";
 import type { Snapshot } from "./generated/snapshot.v1";
+
+export type Capabilities = components["schemas"]["Capabilities"];
+export type ScenarioSummary = components["schemas"]["ScenarioSummary"];
+export type KpiEventRef = components["schemas"]["KpiEventRef"];
+export type RunKpiResponse = components["schemas"]["RunKpiResponse"];
+export type DispatchDecisionItem = components["schemas"]["DispatchDecisionItem"];
+export type DispatchDecisionPage = components["schemas"]["DispatchDecisionPage"];
+export type RunStateResponse = components["schemas"]["RunStateResponse"];
+export type { Accepted, AdvanceRequest, Job, KpiSummary, KpiTaskResult, Run, RunRequest, Scenario };
 
 // The two failures that are no answer of the API, next to the codes of the
 // contract.
@@ -228,6 +244,128 @@ export async function readRunSnapshot(
           ...(options.snapshotSeq !== undefined ? { snapshot_seq: options.snapshotSeq } : {}),
         },
       },
+    }),
+  );
+}
+
+/** Read simulation worker capabilities (supported policies, limits, and code fingerprint). */
+export async function readCapabilities(): Promise<Capabilities> {
+  return answered(await api.GET("/api/v1/capabilities"));
+}
+
+/** Create a new simulation run and queue its `run.start` job. */
+export async function createRun(body: RunRequest): Promise<Accepted> {
+  return answered(await api.POST("/api/v1/runs", { body }));
+}
+
+/** Queue a `run.advance` job to step or advance to target shift time. */
+export async function advanceRun(runId: string, body: AdvanceRequest = {}): Promise<Accepted> {
+  return answered(
+    await api.POST("/api/v1/runs/{run_id}/advance", {
+      params: { path: { run_id: runId } },
+      body,
+    }),
+  );
+}
+
+/** Queue a `run.snapshot` job to save current simulation engine state. */
+export async function snapshotRun(runId: string): Promise<Accepted> {
+  return answered(
+    await api.POST("/api/v1/runs/{run_id}/snapshot", {
+      params: { path: { run_id: runId } },
+    }),
+  );
+}
+
+/** Read status and progress of an asynchronous simulation job. */
+export async function readJob(jobId: string): Promise<Job> {
+  return answered(
+    await api.GET("/api/v1/jobs/{job_id}", {
+      params: { path: { job_id: jobId } },
+    }),
+  );
+}
+
+/** Re-queue a failed retryable simulation job from the run's latest snapshot. */
+export async function retryJob(jobId: string): Promise<Accepted> {
+  return answered(
+    await api.POST("/api/v1/jobs/{job_id}/retry", {
+      params: { path: { job_id: jobId } },
+    }),
+  );
+}
+
+/** List all imported scenarios, optionally filtered by load regime. */
+export async function listScenarios(
+  loadRegime?: "normal" | "peak" | "stress",
+): Promise<ScenarioSummary[]> {
+  return answered(
+    await api.GET("/api/v1/scenarios", {
+      params: {
+        query: loadRegime ? { load_regime: loadRegime } : {},
+      },
+    }),
+  );
+}
+
+/** Read full scenario graph, travel matrix, fleet, tasks, chargers, and disturbances. */
+export async function readScenario(
+  scenarioId: string,
+  configVersionId?: string,
+): Promise<Scenario> {
+  return answered(
+    await api.GET("/api/v1/scenarios/{scenario_id}", {
+      params: {
+        path: { scenario_id: scenarioId },
+        query: configVersionId ? { config_version_id: configVersionId } : {},
+      },
+    }),
+  );
+}
+
+/** Read run KPI summary, task breakdown, baseline comparison, and clickable event refs. */
+export async function readRunKpi(runId: string): Promise<RunKpiResponse> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/kpi", {
+      params: { path: { run_id: runId } },
+    }),
+  );
+}
+
+/** Read paginated dispatch decisions with rationale and candidate comparisons. */
+export async function readRunDecisions(
+  runId: string,
+  options: {
+    offset?: number;
+    limit?: number;
+    trigger?: string;
+    vehicleId?: string;
+    taskId?: string;
+    order?: "asc" | "desc";
+  } = {},
+): Promise<DispatchDecisionPage> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/decisions", {
+      params: {
+        path: { run_id: runId },
+        query: {
+          ...(options.offset !== undefined ? { offset: options.offset } : {}),
+          ...(options.limit !== undefined ? { limit: options.limit } : {}),
+          ...(options.trigger !== undefined ? { trigger: options.trigger } : {}),
+          ...(options.vehicleId !== undefined ? { vehicle_id: options.vehicleId } : {}),
+          ...(options.taskId !== undefined ? { task_id: options.taskId } : {}),
+          ...(options.order !== undefined ? { order: options.order } : {}),
+        },
+      },
+    }),
+  );
+}
+
+/** Read committed runtime state read models for a run. */
+export async function readRunState(runId: string): Promise<RunStateResponse> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/state", {
+      params: { path: { run_id: runId } },
     }),
   );
 }

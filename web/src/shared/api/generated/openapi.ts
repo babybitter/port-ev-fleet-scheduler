@@ -255,6 +255,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List scenarios
+         * @description Returns catalog metadata and entity counts for all imported scenarios.
+         */
+        get: operations["list_scenarios_api_v1_scenarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scenarios/{scenario_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read scenario details
+         * @description Returns the full scenario graph, travel matrix, fleet, tasks, chargers, disturbances, and quality cases.
+         */
+        get: operations["read_scenario_api_v1_scenarios__scenario_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/kpi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read run KPIs and event traceability references
+         * @description Returns KPI summary, task breakdown, baseline comparison when available, and event references linking KPI metrics back to simulation events.
+         */
+        get: operations["read_run_kpi_api_v1_runs__run_id__kpi_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List dispatch decisions for a run
+         * @description Returns paginated dispatch decisions with rationale, candidates, and inputs hash.
+         */
+        get: operations["read_run_decisions_api_v1_runs__run_id__decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read committed runtime state of a run
+         * @description Returns current vehicle states, task states, charge reservations, charge sessions, and SOC log.
+         */
+        get: operations["read_run_state_api_v1_runs__run_id__state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/commands": {
         parameters: {
             query?: never;
@@ -458,8 +558,50 @@ export interface components {
              */
             code_fingerprint: string;
         };
+        /** ChargeReservationItem */
+        ChargeReservationItem: {
+            /** Reservation Id */
+            reservation_id: string;
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Charger Id */
+            charger_id: string;
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Status */
+            status: string;
+            /** Energy Kwh */
+            energy_kwh: number;
+            /** Plan Version */
+            plan_version: number;
+        };
+        /** ChargeSessionItem */
+        ChargeSessionItem: {
+            /** Session Id */
+            session_id: string;
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Charger Id */
+            charger_id: string;
+            /** Arrive Min */
+            arrive_min: number;
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Wait Min */
+            wait_min: number;
+            /** Energy Kwh */
+            energy_kwh: number;
+            /** Soc Before Pct */
+            soc_before_pct: number;
+            /** Soc After Pct */
+            soc_after_pct: number;
+        };
         /** Charger */
-        Charger: {
+        "Charger-Input": {
             /** Charger Id */
             charger_id: string;
             /** Node Id */
@@ -479,6 +621,21 @@ export interface components {
             outages?: components["schemas"]["Window"][] | null;
             /** Bookings */
             bookings?: components["schemas"]["Booking"][] | null;
+        };
+        /** Charger */
+        "Charger-Output": {
+            /** Charger Id */
+            charger_id: string;
+            /** Station Id */
+            station_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Power Kw */
+            power_kw: number;
+            /** Available From Min */
+            available_from_min: number;
+            /** Available To Min */
+            available_to_min: number;
         };
         /**
          * ChargingAccepted
@@ -609,10 +766,10 @@ export interface components {
             run_id?: string | null;
             horizon: components["schemas"]["Horizon"];
             /** Vehicles */
-            vehicles: components["schemas"]["Vehicle"][];
+            vehicles: components["schemas"]["Vehicle-Input"][];
             /** Chargers */
-            chargers: components["schemas"]["Charger"][];
-            station: components["schemas"]["Station"];
+            chargers: components["schemas"]["Charger-Input"][];
+            station: components["schemas"]["Station-Input"];
             /** Tariff */
             tariff: components["schemas"]["Period"][];
             options: components["schemas"]["Options"];
@@ -731,6 +888,132 @@ export interface components {
             args?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** DataQualityCase */
+        DataQualityCase: {
+            /** Case Id */
+            case_id: string;
+            /**
+             * Fault Type
+             * @enum {string}
+             */
+            fault_type: "duplicate_task" | "missing_soc" | "soc_outlier" | "stale_charger_status";
+            /**
+             * Entity Type
+             * @enum {string}
+             */
+            entity_type: "task" | "vehicle" | "charger";
+            /** Entity Id */
+            entity_id: string;
+            /** Field Name */
+            field_name: string | null;
+            /**
+             * Injected Value
+             * @description The faulty value as planted; null when the value is missing.
+             */
+            injected_value: string | null;
+            /** Expected Handling */
+            expected_handling: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "low" | "medium" | "high";
+        };
+        /** DispatchDecisionItem */
+        DispatchDecisionItem: {
+            /** Run Id */
+            run_id: string;
+            /** Decision Seq */
+            decision_seq: number;
+            /** Plan Id */
+            plan_id: string | null;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /** Trigger */
+            trigger: string;
+            /** Action Type */
+            action_type: string;
+            /** Task Id */
+            task_id: string | null;
+            /** Vehicle Id */
+            vehicle_id: string | null;
+            /** Charger Id */
+            charger_id: string | null;
+            /** Rationale */
+            rationale: string;
+            /** Candidates */
+            candidates: {
+                [key: string]: unknown;
+            }[];
+            /** Objective Value */
+            objective_value: number | null;
+            /** Compute Ms */
+            compute_ms: number;
+            /** Inputs Hash */
+            inputs_hash: string;
+        };
+        /** DispatchDecisionPage */
+        DispatchDecisionPage: {
+            /** Run Id */
+            run_id: string;
+            /** Total */
+            total: number;
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Items */
+            items: components["schemas"]["DispatchDecisionItem"][];
+        };
+        /** Disturbance */
+        Disturbance: {
+            /** Event Id */
+            event_id: string;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "charger_outage" | "travel_time_surge" | "urgent_task_surge" | "vehicle_delay";
+            /** Start Min */
+            start_min: number;
+            /** Duration Min */
+            duration_min: number;
+            /**
+             * Target Id
+             * @description Identifier of the affected charger, task or vehicle; empty when the disturbance has no single target.
+             */
+            target_id: string;
+            /**
+             * Magnitude
+             * @description Size of the disturbance, in the unit named by `unit`.
+             */
+            magnitude: number;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "charger_count" | "travel_time_multiplier" | "additional_tasks" | "vehicle_unavailable";
+        };
+        /** Edge */
+        Edge: {
+            /** Edge Id */
+            edge_id: string;
+            /** From Node */
+            from_node: string;
+            /** To Node */
+            to_node: string;
+            /** Distance Km */
+            distance_km: number;
+            /** Travel Min Empty */
+            travel_min_empty: number;
+            /** Traffic Factor */
+            traffic_factor: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "bidirectional" | "oneway";
         };
         /** ErrorBody */
         ErrorBody: {
@@ -870,6 +1153,187 @@ export interface components {
              */
             message: string;
         };
+        /** KpiEventRef */
+        KpiEventRef: {
+            /** Seq */
+            seq: number;
+            /** T */
+            t: number;
+            /** Type */
+            type: string;
+            /** Entity */
+            entity: string;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * KpiSummary
+         * @description KPIs of one run on one scenario. Every metric is computed per scenario. The fields that also exist in baseline_summary.csv keep its column names, so that old results can be compared directly; only `mean_tardiness_min` is stored there under the name `mean_tardiness_min_all_completed`. Rates and percentages are in the range 0 to 100.
+         */
+        KpiSummary: {
+            /** Run Id */
+            run_id: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Load Regime
+             * @enum {string}
+             */
+            load_regime: "normal" | "peak" | "stress";
+            /**
+             * Policy
+             * @description Policy that produced the result. The fixed baseline of the dataset is `fcfs_baseline`.
+             * @enum {string}
+             */
+            policy: "fcfs_baseline" | "rolling_heuristic" | "joint_rolling" | "cpsat_rolling" | "rl_policy";
+            /** Seed */
+            seed: number;
+            /** Task Count */
+            task_count: number;
+            /**
+             * Completed Tasks
+             * @description Tasks completed within the shift.
+             */
+            completed_tasks: number;
+            /**
+             * Completion Rate Pct
+             * @description completed_tasks divided by task_count.
+             */
+            completion_rate_pct: number;
+            /** On Time Tasks */
+            on_time_tasks: number;
+            /**
+             * On Time Completion Rate Pct
+             * @description on_time_tasks divided by task_count.
+             */
+            on_time_completion_rate_pct: number;
+            /**
+             * Mean Tardiness Min
+             * @description Mean over all tasks of max(0, finish - deadline). An unassigned task counts as finishing at the end of the shift; an on-time task counts as 0.
+             */
+            mean_tardiness_min: number;
+            /**
+             * P90 Tardiness Min
+             * @description 90th percentile of the tardiness of the tasks of the scenario.
+             */
+            p90_tardiness_min: number;
+            /** Charging Sessions */
+            charging_sessions: number;
+            /**
+             * Mean Charge Wait Min Per Session
+             * @description total_charge_queue_min divided by charging_sessions; 0 when there is no session.
+             */
+            mean_charge_wait_min_per_session: number;
+            /** Total Charge Queue Min */
+            total_charge_queue_min: number;
+            /**
+             * Total Energy Used Kwh
+             * @description Energy used for driving and handling.
+             */
+            total_energy_used_kwh: number;
+            /**
+             * Energy Per Completed Task Kwh
+             * @description Energy of the tasks completed within the shift, divided by completed_tasks.
+             */
+            energy_per_completed_task_kwh: number;
+            /** Total Charge Delivered Kwh */
+            total_charge_delivered_kwh: number;
+            /**
+             * Reserve Violations
+             * @description Times the SOC after finishing a task is below the reserve. A hard constraint: must be 0.
+             */
+            reserve_violations: number;
+            /**
+             * Unassigned Tasks
+             * @description Tasks for which no feasible vehicle exists.
+             */
+            unassigned_tasks: number;
+            /**
+             * Energy Cost
+             * @description Energy charged in each tariff period, times the price of that period, summed.
+             */
+            energy_cost: number;
+            /**
+             * Peak Charge Power Kw
+             * @description Peak of the charging power of the station during the shift.
+             */
+            peak_charge_power_kw: number;
+            /**
+             * Vehicle Utilization Pct
+             * @description Time vehicles spend working, divided by the time they are available.
+             */
+            vehicle_utilization_pct: number;
+            replan_latency_ms: components["schemas"]["ReplanLatency"];
+            /**
+             * Quality Handling Rate Pct
+             * @description Planted data quality cases handled as expected, divided by the cases planted.
+             */
+            quality_handling_rate_pct: number;
+        };
+        /**
+         * KpiTaskResult
+         * @description Result of one task in one run. The fields are the columns of baseline_task_results.csv, so that old results can be compared task by task. Empty cells of the CSV are null here.
+         */
+        KpiTaskResult: {
+            /** Scenario Id */
+            scenario_id: string;
+            /** Task Id */
+            task_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "completed_after_shift" | "unassigned_no_feasible_vehicle";
+            /**
+             * Vehicle Id
+             * @description Vehicle that did the task; null when the task is unassigned.
+             */
+            vehicle_id: string | null;
+            /** Release Min */
+            release_min: number;
+            /** Deadline Min */
+            deadline_min: number;
+            /** Task Start Min */
+            task_start_min: number | null;
+            /** Task Finish Min */
+            task_finish_min: number | null;
+            /**
+             * Tardiness Min
+             * @description max(0, task_finish_min - deadline_min); null when the task is unassigned.
+             */
+            tardiness_min: number | null;
+            /**
+             * On Time
+             * @description task_finish_min is not later than deadline_min.
+             */
+            on_time: boolean;
+            /**
+             * Charger Id
+             * @description Charger the vehicle used while doing the task; null when it did not charge.
+             */
+            charger_id: string | null;
+            /** Charge Wait Min */
+            charge_wait_min: number;
+            /** Charge Kwh */
+            charge_kwh: number;
+            /**
+             * Soc Before Pct
+             * @description SOC when the task was dispatched.
+             */
+            soc_before_pct: number | null;
+            /**
+             * Soc After Pct
+             * @description SOC after the task was completed.
+             */
+            soc_after_pct: number | null;
+            /**
+             * Energy Kwh
+             * @description Energy used for driving and handling while doing the task.
+             */
+            energy_kwh: number;
+            /** Empty Distance Km */
+            empty_distance_km: number;
+        };
         /**
          * Limits
          * @description The scale the worker has been checked on. A larger scenario is not refused; it has only not been measured.
@@ -917,6 +1381,24 @@ export interface components {
             total_wait_min: number;
             /** Reserve Violations */
             reserve_violations: number;
+        };
+        /** Node */
+        Node: {
+            /** Node Id */
+            node_id: string;
+            /** Grid Row */
+            grid_row: number;
+            /** Grid Col */
+            grid_col: number;
+            /** X Km */
+            x_km: number;
+            /** Y Km */
+            y_km: number;
+            /**
+             * Zone Type
+             * @enum {string}
+             */
+            zone_type: "yard" | "transfer";
         };
         /** Options */
         Options: {
@@ -988,6 +1470,18 @@ export interface components {
              * @enum {string}
              */
             reason: "no_capacity" | "energy_infeasible" | "quality_invalid" | "horizon_exceeded" | "timeout";
+        };
+        /**
+         * ReplanLatency
+         * @description Wall-clock time from the event that triggers replanning to the moment the new plan can be viewed. The 95th percentile must not exceed 2000 ms. Each value is null when the run did not replan.
+         */
+        ReplanLatency: {
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+            /** Max */
+            max: number | null;
         };
         /**
          * Run
@@ -1070,6 +1564,30 @@ export interface components {
             job: components["schemas"]["portev__contracts__generated__run_v1__Job"] | null;
             worker: components["schemas"]["Worker"];
         };
+        /** RunKpiResponse */
+        RunKpiResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Status */
+            status: string;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "database" | "live_events";
+            summary: components["schemas"]["KpiSummary"];
+            /** Task Results */
+            task_results: components["schemas"]["KpiTaskResult"][];
+            baseline: components["schemas"]["KpiSummary"] | null;
+            /** Event Refs */
+            event_refs: {
+                [key: string]: components["schemas"]["KpiEventRef"][];
+            };
+        };
         /**
          * RunRequest
          * @description What a client asks for when it asks for a run: a scenario of the master data, under a policy, from a seed. The API assembles the scenario and queues a job that starts the run; the same request gives the same run.
@@ -1095,6 +1613,120 @@ export interface components {
              * @description Seed of the run. The same scenario, policy, configuration and seed give the same run, event for event.
              */
             seed: number;
+        };
+        /** RunStateResponse */
+        RunStateResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Scenario Id */
+            scenario_id: string;
+            /** Status */
+            status: string;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /** Last Event Seq */
+            last_event_seq: number;
+            /** Revision */
+            revision: number;
+            /** Vehicles */
+            vehicles: components["schemas"]["VehicleStateItem"][];
+            /** Tasks */
+            tasks: components["schemas"]["TaskStateItem"][];
+            /** Reservations */
+            reservations: components["schemas"]["ChargeReservationItem"][];
+            /** Charge Sessions */
+            charge_sessions: components["schemas"]["ChargeSessionItem"][];
+            /** Soc Log */
+            soc_log: components["schemas"]["VehicleSocLogItem"][];
+        };
+        /**
+         * Scenario
+         * @description Complete input of one simulation run. The API assembles it from master data and from the world configuration (stations, chargers, tariff) that the run references, then hands it to the simulation worker. Field names follow the columns of the dataset CSV files. Times are shift minutes as floats and SOC is a percentage.
+         */
+        Scenario: {
+            /** Scenario Id */
+            scenario_id: string;
+            /**
+             * Seed
+             * @description Seed of the scenario, shared by every policy compared on it.
+             */
+            seed: number;
+            /**
+             * Load Regime
+             * @enum {string}
+             */
+            load_regime: "normal" | "peak" | "stress";
+            /** Shift Length Min */
+            shift_length_min: number;
+            /** Release Profile */
+            release_profile?: string | null;
+            /**
+             * Generation Version
+             * @description Version of the generator that produced the scenario.
+             */
+            generation_version: string;
+            /** Nodes */
+            nodes: components["schemas"]["Node"][];
+            /** Edges */
+            edges: components["schemas"]["Edge"][];
+            /**
+             * Travel Matrix
+             * @description Shortest path between every pair of nodes, empty and loaded.
+             */
+            travel_matrix: components["schemas"]["TravelLeg"][];
+            /** Tasks */
+            tasks: components["schemas"]["Task"][];
+            /** Vehicles */
+            vehicles: components["schemas"]["Vehicle-Output"][];
+            /** Stations */
+            stations: components["schemas"]["Station-Output"][];
+            /** Chargers */
+            chargers: components["schemas"]["Charger-Output"][];
+            /**
+             * Tariff
+             * @description Tariff periods; together they cover the whole shift without overlap.
+             */
+            tariff: components["schemas"]["TariffPeriod"][];
+            /**
+             * Disturbances
+             * @description Disturbances scheduled in advance; the run applies each at start_min.
+             */
+            disturbances: components["schemas"]["Disturbance"][];
+            /**
+             * Quality Cases
+             * @description Faulty values planted in the scenario; the run checks that each is handled as expected.
+             */
+            quality_cases: components["schemas"]["DataQualityCase"][];
+        };
+        /** ScenarioSummary */
+        ScenarioSummary: {
+            /** Scenario Id */
+            scenario_id: string;
+            /** Seed */
+            seed: number;
+            /**
+             * Load Regime
+             * @enum {string}
+             */
+            load_regime: "normal" | "peak" | "stress";
+            /** Shift Length Min */
+            shift_length_min: number;
+            /** Release Profile */
+            release_profile: string | null;
+            /** Generation Version */
+            generation_version: string;
+            /** Task Count */
+            task_count: number;
+            /** Vehicle Count */
+            vehicle_count: number;
+            /** Charger Count */
+            charger_count: number;
+            /** Station Count */
+            station_count: number;
+            /** Disturbance Count */
+            disturbance_count: number;
+            /** Quality Case Count */
+            quality_case_count: number;
         };
         /**
          * Session
@@ -1178,7 +1810,7 @@ export interface components {
             wall_time_ms?: number | null;
         };
         /** Station */
-        Station: {
+        "Station-Input": {
             /** Station Id */
             station_id: string;
             /** Max Power Kw */
@@ -1189,8 +1821,105 @@ export interface components {
              */
             base_load_kw?: number[] | null;
         };
+        /** Station */
+        "Station-Output": {
+            /** Station Id */
+            station_id: string;
+            /** Node Id */
+            node_id: string;
+            /**
+             * Max Power Kw
+             * @description Upper limit of the sum of the power drawn by the chargers of the station.
+             */
+            max_power_kw: number;
+        };
+        /** TariffPeriod */
+        TariffPeriod: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Price Per Kwh */
+            price_per_kwh: number;
+            /**
+             * Period Type
+             * @enum {string}
+             */
+            period_type: "valley" | "flat" | "peak" | "sharp";
+        };
+        /** Task */
+        Task: {
+            /** Task Id */
+            task_id: string;
+            /** Release Min */
+            release_min: number;
+            /** Deadline Min */
+            deadline_min: number;
+            /**
+             * Priority
+             * @description 1 is the highest priority.
+             */
+            priority: number;
+            /** Origin Node */
+            origin_node: string;
+            /** Destination Node */
+            destination_node: string;
+            /**
+             * Load Class
+             * @enum {string}
+             */
+            load_class: "standard" | "heavy";
+            /** Loaded Distance Km */
+            loaded_distance_km: number;
+            /** Loaded Travel Min */
+            loaded_travel_min: number;
+            /** Handling Min */
+            handling_min: number;
+            /** Loaded Kwh Per Km */
+            loaded_kwh_per_km: number;
+            /** Handling Energy Kwh */
+            handling_energy_kwh: number;
+        };
+        /** TaskStateItem */
+        TaskStateItem: {
+            /** Task Id */
+            task_id: string;
+            /** Vehicle Id */
+            vehicle_id: string | null;
+            /** Status */
+            status: string;
+            /** Plan Version */
+            plan_version: number | null;
+            /** Planned Start Min */
+            planned_start_min: number | null;
+            /** Planned Finish Min */
+            planned_finish_min: number | null;
+            /** Actual Start Min */
+            actual_start_min: number | null;
+            /** Actual Finish Min */
+            actual_finish_min: number | null;
+            /** Tardiness Min */
+            tardiness_min: number | null;
+            /** On Time */
+            on_time: boolean | null;
+        };
+        /** TravelLeg */
+        TravelLeg: {
+            /** From Node */
+            from_node: string;
+            /** To Node */
+            to_node: string;
+            /** Empty Distance Km */
+            empty_distance_km: number;
+            /** Empty Travel Min */
+            empty_travel_min: number;
+            /** Loaded Distance Km */
+            loaded_distance_km: number;
+            /** Loaded Travel Min */
+            loaded_travel_min: number;
+        };
         /** Vehicle */
-        Vehicle: {
+        "Vehicle-Input": {
             /** Vehicle Id */
             vehicle_id: string;
             /** Node Id */
@@ -1220,6 +1949,74 @@ export interface components {
              * @enum {string}
              */
             quality_status: "valid" | "missing_soc" | "soc_outlier" | "stale";
+        };
+        /** Vehicle */
+        "Vehicle-Output": {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Initial Node */
+            initial_node: string;
+            /** Initial Soc Pct */
+            initial_soc_pct: number;
+            /** Battery Capacity Kwh */
+            battery_capacity_kwh: number;
+            /**
+             * Reserve Soc Pct
+             * @description SOC a vehicle must never drop below while working.
+             */
+            reserve_soc_pct: number;
+            /**
+             * Charge Threshold Pct
+             * @description SOC at or below which a vehicle needs to charge.
+             */
+            charge_threshold_pct: number;
+            /**
+             * Charge Target Pct
+             * @description SOC charged up to when there is no reason to charge further.
+             */
+            charge_target_pct: number;
+            /** Empty Kwh Per Km */
+            empty_kwh_per_km: number;
+        };
+        /** VehicleSocLogItem */
+        VehicleSocLogItem: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Seq */
+            seq: number;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /** Soc Pct */
+            soc_pct: number;
+            /** Energy Delta Kwh */
+            energy_delta_kwh: number;
+        };
+        /** VehicleStateItem */
+        VehicleStateItem: {
+            /** Vehicle Id */
+            vehicle_id: string;
+            /** Node Id */
+            node_id: string | null;
+            /** Activity */
+            activity: string;
+            /** Current Task Id */
+            current_task_id: string | null;
+            /** Target Node */
+            target_node: string | null;
+            /** Path */
+            path: unknown[] | null;
+            /** Move T0 */
+            move_t0: number | null;
+            /** Move T1 */
+            move_t1: number | null;
+            /** Soc Pct */
+            soc_pct: number;
+            /** Free From Min */
+            free_from_min: number;
+            /** Quality Status */
+            quality_status: string;
+            /** Updated Seq */
+            updated_seq: number;
         };
         /** Weights */
         Weights: {
@@ -1994,6 +2791,206 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_scenarios_api_v1_scenarios_get: {
+        parameters: {
+            query?: {
+                load_regime?: ("normal" | "peak" | "stress") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioSummary"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_scenario_api_v1_scenarios__scenario_id__get: {
+        parameters: {
+            query?: {
+                config_version_id?: string | null;
+            };
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_kpi_api_v1_runs__run_id__kpi_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunKpiResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_decisions_api_v1_runs__run_id__decisions_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                trigger?: string | null;
+                vehicle_id?: string | null;
+                task_id?: string | null;
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchDecisionPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_state_api_v1_runs__run_id__state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStateResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

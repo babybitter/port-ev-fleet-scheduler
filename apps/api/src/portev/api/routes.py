@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from portev.api.charging import charging_router
 from portev.api.commands import commands_router
+from portev.api.read_models import read_models_router
 from portev.api.runs import runs_router
 from portev.api.session import session_router
 
@@ -18,5 +19,6 @@ API_PREFIX = "/api/v1"
 api_router = APIRouter(prefix=API_PREFIX)
 api_router.include_router(session_router)
 api_router.include_router(runs_router)
+api_router.include_router(read_models_router)
 api_router.include_router(commands_router)
 api_router.include_router(charging_router)

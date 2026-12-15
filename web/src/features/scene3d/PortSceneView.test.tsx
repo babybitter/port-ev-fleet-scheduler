@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
+import { Providers } from "@/app/providers";
+import { worldStore } from "@/features/world";
 import { ConsolePage } from "@/pages/console/ConsolePage";
 
 import type { PortSceneCanvasProps } from "./PortSceneCanvas";
@@ -50,7 +53,13 @@ describe("PortSceneView & ConsolePage", () => {
     shouldThrowCanvas = false;
     setSceneView({ quality: 2 });
 
-    render(<ConsolePage />);
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ConsolePage />
+        </MemoryRouter>
+      </Providers>,
+    );
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("调度台");
 
     await waitFor(() =>
@@ -96,14 +105,36 @@ describe("PortSceneView & ConsolePage", () => {
           headers: { "Content-Type": "application/json" },
         });
       }
-      return new Response(JSON.stringify({ run_id: "R-TEST-QUERY", events: [], last_seq: 0 }), {
+      if (url.includes("/events")) {
+        return new Response(JSON.stringify({ run_id: "R-TEST-QUERY", events: [], last_seq: 0 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("[]", {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     });
 
-    const { unmount } = render(<ConsolePage />);
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    const { unmount } = render(
+      <Providers>
+        <MemoryRouter>
+          <ConsolePage />
+        </MemoryRouter>
+      </Providers>,
+    );
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.some((call) => {
+          const arg = call[0];
+          const url = typeof arg === "string" ? arg : arg instanceof Request ? arg.url : "";
+          return url.includes("/events");
+        }),
+      ).toBe(true),
+    );
+    expect(worldStore.state.runId).toBe("R-TEST-QUERY");
+    expect(worldStore.clock.speed).toBe(60);
     unmount();
     fetchSpy.mockRestore();
     window.history.replaceState({}, "", origSearch || "/");

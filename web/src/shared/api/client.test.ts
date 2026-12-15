@@ -3,17 +3,28 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "v
 import { json, OPERATOR, refused, stubApi } from "@/test/api";
 
 import {
+  advanceRun,
   ApiError,
+  createRun,
   endSession,
   forgetSession,
   listRuns,
+  listScenarios,
   NOT_OF_THE_CONTRACT,
   openSession,
+  readCapabilities,
   readCommand,
+  readJob,
   readRun,
+  readRunDecisions,
   readRunEvents,
+  readRunKpi,
   readRunSnapshot,
+  readRunState,
+  readScenario,
+  retryJob,
   sendCommand,
+  snapshotRun,
   UNREACHABLE,
 } from "./client";
 import type { Command } from "./generated/command.v1";
@@ -245,6 +256,77 @@ describe("the client of the API", () => {
       "/api/v1/runs/RUN-1/events?after_seq=10&limit=200",
       "/api/v1/runs/RUN-1/snapshots?at_min=12",
       "/api/v1/runs/RUN-1/snapshots",
+    ]);
+  });
+
+  it("calls capabilities, scenario, run control, kpi, decisions, and state read-model endpoints", async () => {
+    await openSession();
+    calls = stubApi((request) => {
+      const p = new URL(request.url).pathname;
+      if (p === "/api/v1/capabilities") return json({ policies: [] });
+      if (p === "/api/v1/scenarios") return json([{ scenario_id: "S001" }]);
+      if (p === "/api/v1/scenarios/S001") return json({ scenario_id: "S001" });
+      if (
+        p === "/api/v1/runs" ||
+        p.endsWith("/advance") ||
+        p.endsWith("/snapshot") ||
+        p.endsWith("/retry")
+      ) {
+        return json({ run_id: "R1", job_id: "J1" });
+      }
+      if (p === "/api/v1/jobs/J1") return json({ job_id: "J1", status: "completed" });
+      if (p.endsWith("/kpi")) return json({ run_id: "R1", summary: {} });
+      if (p.endsWith("/decisions"))
+        return json({ run_id: "R1", total: 0, offset: 0, limit: 20, items: [] });
+      return json({
+        run_id: "R1",
+        vehicles: [],
+        tasks: [],
+        reservations: [],
+        charge_sessions: [],
+        soc_log: [],
+      });
+    });
+
+    await readCapabilities();
+    await listScenarios("stress");
+    await listScenarios();
+    await readScenario("S001", "CFG-1");
+    await readScenario("S001");
+    await createRun({ scenario_id: "S001", policy: "rolling_heuristic", seed: 42 });
+    await advanceRun("R1", { to_min: 120 });
+    await advanceRun("R1");
+    await snapshotRun("R1");
+    await readJob("J1");
+    await retryJob("J1");
+    await readRunKpi("R1");
+    await readRunDecisions("R1", {
+      offset: 0,
+      limit: 20,
+      trigger: "task.released",
+      vehicleId: "V01",
+      taskId: "T001",
+      order: "desc",
+    });
+    await readRunDecisions("R1");
+    await readRunState("R1");
+
+    expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
+      "/api/v1/capabilities",
+      "/api/v1/scenarios?load_regime=stress",
+      "/api/v1/scenarios",
+      "/api/v1/scenarios/S001?config_version_id=CFG-1",
+      "/api/v1/scenarios/S001",
+      "/api/v1/runs",
+      "/api/v1/runs/R1/advance",
+      "/api/v1/runs/R1/advance",
+      "/api/v1/runs/R1/snapshot",
+      "/api/v1/jobs/J1",
+      "/api/v1/jobs/J1/retry",
+      "/api/v1/runs/R1/kpi",
+      "/api/v1/runs/R1/decisions?offset=0&limit=20&trigger=task.released&vehicle_id=V01&task_id=T001&order=desc",
+      "/api/v1/runs/R1/decisions",
+      "/api/v1/runs/R1/state",
     ]);
   });
 });

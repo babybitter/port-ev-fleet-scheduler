@@ -1,0 +1,172 @@
+// Ported and adapted from port-logic (优秀开源项目/port-logic/frontend/src/KpiStrip.tsx), Apache-2.0.
+// Clickable KPI cards linking each operational metric to underlying simulation event sequences.
+
+import { Button, Card, Col, Empty, Row, Space, Table, Tag, Typography } from "antd";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+
+import type { KpiEventRef, RunKpiResponse } from "@/shared/api/client";
+
+import { buildKpiCards } from "./kpiTrace";
+
+export interface KpiStripProps {
+  kpi: RunKpiResponse | null;
+  loading?: boolean;
+  onJumpToEvent?: (seq: number, tMin: number) => void;
+}
+
+export function KpiStrip({ kpi, loading = false, onJumpToEvent }: KpiStripProps) {
+  const navigate = useNavigate();
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  const cards = useMemo(() => (kpi ? buildKpiCards(kpi) : []), [kpi]);
+  const activeCard = useMemo(
+    () => cards.find((c) => c.key === selectedKey) ?? null,
+    [cards, selectedKey],
+  );
+
+  if (!kpi) {
+    return (
+      <Card size="small" loading={loading} data-testid="kpi-strip-empty">
+        <Typography.Text type="secondary">
+          请选择或创建仿真运行后查看实时 KPI 与事件溯源指标。
+        </Typography.Text>
+      </Card>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="kpi-strip">
+      <Row gutter={[10, 10]}>
+        {cards.map((card) => {
+          const isSelected = selectedKey === card.key;
+          return (
+            <Col key={card.key} xs={12} sm={8} lg={4}>
+              <Card
+                size="small"
+                hoverable
+                data-testid={`kpi-card-${card.key}`}
+                onClick={() => setSelectedKey(isSelected ? null : card.key)}
+                style={{
+                  borderColor: isSelected ? card.statusColor : undefined,
+                  borderWidth: isSelected ? 2 : 1,
+                  height: "100%",
+                  cursor: "pointer",
+                }}
+                styles={{ body: { padding: "10px 12px" } }}
+              >
+                <div
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
+                >
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {card.label}
+                  </Typography.Text>
+                  <Tag style={{ margin: 0, fontSize: 10 }}>{card.refs.length} 事件</Tag>
+                </div>
+                <div
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 700,
+                    color: card.statusColor,
+                    margin: "4px 0 2px",
+                  }}
+                >
+                  {card.valueText}
+                </div>
+                <Typography.Text style={{ fontSize: 11, display: "block" }}>
+                  {card.subtitle}
+                </Typography.Text>
+                {card.baselineDelta && (
+                  <Typography.Text type="secondary" style={{ fontSize: 11, display: "block" }}>
+                    对比基线：{card.baselineDelta}
+                  </Typography.Text>
+                )}
+              </Card>
+            </Col>
+          );
+        })}
+      </Row>
+
+      {activeCard && (
+        <Card
+          size="small"
+          data-testid="kpi-trace-panel"
+          title={
+            <Space>
+              <Typography.Text strong>
+                KPI 溯源：{activeCard.label}（关联 {activeCard.refs.length} 条事件）
+              </Typography.Text>
+              <Tag color={kpi.source === "database" ? "blue" : "cyan"}>
+                {kpi.source === "database" ? "落库结算" : "实时事件核算"}
+              </Tag>
+            </Space>
+          }
+          extra={
+            <Space size={6}>
+              <Button
+                size="small"
+                type="link"
+                onClick={() => void navigate(`/replay?run_id=${encodeURIComponent(kpi.run_id)}`)}
+              >
+                去回放台深入查看
+              </Button>
+              <Button size="small" onClick={() => setSelectedKey(null)}>
+                收起溯源
+              </Button>
+            </Space>
+          }
+        >
+          {activeCard.refs.length === 0 ? (
+            <Empty
+              description="当前时刻该指标暂无触发事件记录"
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          ) : (
+            <Table<KpiEventRef>
+              rowKey={(r) => `${r.seq}-${r.type}`}
+              size="small"
+              pagination={{ pageSize: 6, showSizeChanger: false }}
+              dataSource={[...activeCard.refs]}
+              columns={[
+                {
+                  title: "事件序号",
+                  dataIndex: "seq",
+                  width: 84,
+                  render: (seq: number) => <Typography.Text code>#{seq}</Typography.Text>,
+                },
+                {
+                  title: "时刻",
+                  dataIndex: "t",
+                  width: 90,
+                  render: (t: number, row) => (
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => {
+                        if (onJumpToEvent) {
+                          onJumpToEvent(row.seq, t);
+                        } else {
+                          void navigate(`/replay?run_id=${encodeURIComponent(kpi.run_id)}`);
+                        }
+                      }}
+                    >
+                      {t.toFixed(1)}m
+                    </Button>
+                  ),
+                },
+                {
+                  title: "事件类型",
+                  dataIndex: "type",
+                  width: 155,
+                  render: (type: string) => <Tag>{type}</Tag>,
+                },
+                { title: "主体", dataIndex: "entity", width: 84 },
+                { title: "明细", dataIndex: "detail" },
+              ]}
+            />
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}

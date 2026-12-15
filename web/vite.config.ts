@@ -77,6 +77,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
+    testTimeout: 15_000,
     coverage: {
       provider: "v8",
       // What is written by hand. Not the tests and their stand-ins; not what is

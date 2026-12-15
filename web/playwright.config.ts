@@ -26,6 +26,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // What failed has to fail again on a rerun before it is looked at.
   retries: 0,
+  workers: process.env.CI ? 1 : 1,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
