@@ -46,6 +46,7 @@
 | [0040](0040-evaluation-lab-leased-jobs-and-phase3-signoff.md)             | 评估实验室、异步租约批量评估接口与第三阶段整体验收             | 已采纳 |
 | [0041](0041-linux-ci-pipe-connection-cross-platform-fix.md)               | 远端 Linux CI 闭环与跨平台管道类型修复                         | 已采纳 |
 | [0042](0042-full-target-kpi-acceptance-report.md)                         | 全目标 KPI 验收运行器与自动化报告生成                          | 已采纳 |
+| [0043](0043-performance-concurrency-and-stability-verification.md)        | 性能、满载并发非阻塞与长时稳定性验证方案                       | 已采纳 |
 
 约定：
 

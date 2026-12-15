@@ -15,10 +15,20 @@ if TYPE_CHECKING:
         run_full_kpi_acceptance,
     )
     from portev.batch_eval.gate import GateResult, KpiThresholds, check_kpi_gate, run_kpi_gate
+    from portev.batch_eval.performance import (
+        analyze_memory_trend,
+        linear_slope_mb_per_min,
+        measure_replan_latency_suite,
+        process_rss_mb,
+        run_api_memory_soak,
+        verify_crash_recovery_and_marathon,
+        verify_nonblocking_under_cpu_saturation,
+    )
 
 
 def __getattr__(name: str) -> object:
-    # Lazily expose gate/acceptance helpers so ``python -m portev.batch_eval.<mod>`` does not warn.
+    # Lazily expose gate/acceptance/performance helpers so that
+    # ``python -m portev.batch_eval.<mod>`` does not warn.
     if name in {"GateResult", "KpiThresholds", "check_kpi_gate", "run_kpi_gate"}:
         from portev.batch_eval import gate
 
@@ -32,6 +42,18 @@ def __getattr__(name: str) -> object:
         from portev.batch_eval import acceptance
 
         return getattr(acceptance, name)
+    if name in {
+        "analyze_memory_trend",
+        "linear_slope_mb_per_min",
+        "measure_replan_latency_suite",
+        "process_rss_mb",
+        "run_api_memory_soak",
+        "verify_crash_recovery_and_marathon",
+        "verify_nonblocking_under_cpu_saturation",
+    }:
+        from portev.batch_eval import performance
+
+        return getattr(performance, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -43,14 +65,21 @@ __all__ = [
     "TargetVerdict",
     "TrialOutcome",
     "TrialSpec",
+    "analyze_memory_trend",
     "build_fingerprint",
     "build_report",
     "check_kpi_gate",
     "evaluate_480_quality_cases",
     "evaluate_acceptance_targets",
     "execute_trials",
+    "linear_slope_mb_per_min",
+    "measure_replan_latency_suite",
+    "process_rss_mb",
+    "run_api_memory_soak",
     "run_batch_evaluation",
     "run_full_kpi_acceptance",
     "run_kpi_gate",
+    "verify_crash_recovery_and_marathon",
+    "verify_nonblocking_under_cpu_saturation",
     "write_reports",
 ]

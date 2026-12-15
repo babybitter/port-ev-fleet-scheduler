@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：第四阶段整体验收推进中（已完成 Linux CI 闭环与全目标 KPI 验收报告）。** 第一至三阶段全部功能已交付；全目标 KPI 验收运行器已在 30 标准场景 × 5 策略、120 单扰动、30 复合扰动与 480 数据质量用例上完成实测，7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过），真人 90 秒可用性测试（KPI-08）留待现场评审。
+> **项目状态：第四阶段整体验收推进中（已完成 Linux CI 闭环、全目标 KPI 验收与性能/并发/稳定性验证）。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过）；120 单扰动重排 P95 实测 5.61 ms（各策略均远低于 2 秒上限），8 进程满载批量评估并发下 HTTP 读接口 P95 45.53 ms、WebSocket 实时推流 0 错误，Worker 强杀快照恢复 345/345 事件一致，API 2 分钟内存压测尾段斜率 -0.014 MiB/min 无泄漏。
 
 ## 功能特性
 
@@ -308,36 +308,37 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 
 常用命令：
 
-| 命令                                                                                          | 作用                                                                                                                    |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `uv run pytest`                                                                               | 运行测试                                                                                                                |
-| `uv run python -m portev.batch_eval --out reports`                                            | 批量评估多场景×多策略×多种子并生成 JSON/CSV/Markdown 报告（加 `--db` 启用租约作业）                                     |
-| `uv run python -m portev.batch_eval.gate`                                                     | 在 30 个场景上校验零余量违规、原型 KPI 对齐与重排时延 P95 门槛（用于 CI 卡点）                                          |
-| `uv run python -m portev.batch_eval.acceptance --out reports/acceptance --workers 4 --strict` | 一键执行全目标 KPI 验收（30 场景×5 策略、120 单扰动、复合扰动、480 数据质量、10 种子 RL 重复性）并输出 JSON/CSV/MD 报告 |
-| `uv run python -m portev.train --out var/rl_models`                                           | 在指定场景上训练 MAPPO 策略、输出权重与学习曲线，并可选用 `--register-db` 登记到 `rl_model` 表                          |
-| `uv run pytest libs/domain libs/sim`                                                          | 只运行领域内核与仿真内核的测试，不需要数据库                                                                            |
-| `pnpm test:all`                                                                               | 一条命令跑完全部测试：先按当前代码构建并启动容器栈，再依次运行 Python 测试、前端单元测试与端到端测试，各带覆盖率门槛    |
-| `uv run pytest --cov`                                                                         | Python 测试，带覆盖率门槛（门槛只在容器栈运行时才到得了）                                                               |
-| `uv run ruff check .`                                                                         | Python 静态检查                                                                                                         |
-| `uv run ruff format .`                                                                        | Python 格式化                                                                                                           |
-| `uv run pyright`                                                                              | Python 类型检查                                                                                                         |
-| `uv run python contracts/generate.py`                                                         | 从契约重新生成代码                                                                                                      |
-| `uv run python contracts/generate.py --check`                                                 | 检查生成的代码与契约一致                                                                                                |
-| `uv run python -m portev.persistence upgrade`                                                 | 迁移开发数据库到最新版本                                                                                                |
-| `uv run python -m portev.persistence current`                                                 | 打印数据库所在的版本                                                                                                    |
-| `uv run python -m portev.persistence import`                                                  | 校验数据集并写入数据库                                                                                                  |
-| `uv run python -m portev.persistence verify`                                                  | 把库里的数据与数据集逐字段比较                                                                                          |
-| `uv run python -m portev.persistence downgrade base`                                          | 撤销全部迁移，删除全部表                                                                                                |
-| `pnpm dev`                                                                                    | 前端开发服务器                                                                                                          |
-| `pnpm lint`、`pnpm typecheck`、`pnpm test`                                                    | ESLint、类型检查、单元测试                                                                                              |
-| `pnpm test:coverage`                                                                          | 前端单元测试，带覆盖率门槛                                                                                              |
-| `pnpm test:e2e`                                                                               | 前端端到端测试，对着运行中的容器栈；需要 Playwright 的浏览器                                                            |
-| `pnpm build`                                                                                  | 前端生产构建                                                                                                            |
-| `pnpm format`、`pnpm format:check`                                                            | Prettier 格式化与检查                                                                                                   |
-| `pnpm stack:up`                                                                               | 构建镜像并启动容器栈                                                                                                    |
-| `pnpm stack:smoke`                                                                            | 容器栈端到端自检                                                                                                        |
-| `pnpm stack:logs`                                                                             | 跟随容器栈日志                                                                                                          |
-| `pnpm stack:down`                                                                             | 停止并移除容器                                                                                                          |
+| 命令                                                                                         | 作用                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `uv run pytest`                                                                              | 运行测试                                                                                                                                 |
+| `uv run python -m portev.batch_eval --out reports`                                           | 批量评估多场景×多策略×多种子并生成 JSON/CSV/Markdown 报告（加 `--db` 启用租约作业）                                                      |
+| `uv run python -m portev.batch_eval.gate`                                                    | 在 30 个场景上校验零余量违规、原型 KPI 对齐与重排时延 P95 门槛（用于 CI 卡点）                                                           |
+| `uv run python -m portev.batch_eval.acceptance --out reports/acceptance --workers 4 --strict | 一键执行全目标 KPI 验收（30 场景×5 策略、120 单扰动、复合扰动、480 数据质量、10 种子 RL 重复性）并输出 JSON/CSV/MD 报告                  |
+| `uv run python -m portev.batch_eval.performance --mode all --out reports/performance`        | 执行 120 单扰动重排时延、满载并发非阻塞、Worker 强杀恢复与可配置时长 API 内存稳定性压测（前端 3D 内存压测用 `node web/e2e/soak-3d.mjs`） |
+| `uv run python -m portev.train --out var/rl_models`                                          | 在指定场景上训练 MAPPO 策略、输出权重与学习曲线，并可选用 `--register-db` 登记到 `rl_model` 表                                           |
+| `uv run pytest libs/domain libs/sim`                                                         | 只运行领域内核与仿真内核的测试，不需要数据库                                                                                             |
+| `pnpm test:all`                                                                              | 一条命令跑完全部测试：先按当前代码构建并启动容器栈，再依次运行 Python 测试、前端单元测试与端到端测试，各带覆盖率门槛                     |
+| `uv run pytest --cov`                                                                        | Python 测试，带覆盖率门槛（门槛只在容器栈运行时才到得了）                                                                                |
+| `uv run ruff check .`                                                                        | Python 静态检查                                                                                                                          |
+| `uv run ruff format .`                                                                       | Python 格式化                                                                                                                            |
+| `uv run pyright`                                                                             | Python 类型检查                                                                                                                          |
+| `uv run python contracts/generate.py`                                                        | 从契约重新生成代码                                                                                                                       |
+| `uv run python contracts/generate.py --check`                                                | 检查生成的代码与契约一致                                                                                                                 |
+| `uv run python -m portev.persistence upgrade`                                                | 迁移开发数据库到最新版本                                                                                                                 |
+| `uv run python -m portev.persistence current`                                                | 打印数据库所在的版本                                                                                                                     |
+| `uv run python -m portev.persistence import`                                                 | 校验数据集并写入数据库                                                                                                                   |
+| `uv run python -m portev.persistence verify`                                                 | 把库里的数据与数据集逐字段比较                                                                                                           |
+| `uv run python -m portev.persistence downgrade base`                                         | 撤销全部迁移，删除全部表                                                                                                                 |
+| `pnpm dev`                                                                                   | 前端开发服务器                                                                                                                           |
+| `pnpm lint`、`pnpm typecheck`、`pnpm test`                                                   | ESLint、类型检查、单元测试                                                                                                               |
+| `pnpm test:coverage`                                                                         | 前端单元测试，带覆盖率门槛                                                                                                               |
+| `pnpm test:e2e`                                                                              | 前端端到端测试，对着运行中的容器栈；需要 Playwright 的浏览器                                                                             |
+| `pnpm build`                                                                                 | 前端生产构建                                                                                                                             |
+| `pnpm format`、`pnpm format:check`                                                           | Prettier 格式化与检查                                                                                                                    |
+| `pnpm stack:up`                                                                              | 构建镜像并启动容器栈                                                                                                                     |
+| `pnpm stack:smoke`                                                                           | 容器栈端到端自检                                                                                                                         |
+| `pnpm stack:logs`                                                                            | 跟随容器栈日志                                                                                                                           |
+| `pnpm stack:down`                                                                            | 停止并移除容器                                                                                                                           |
 
 ## 项目结构
 
