@@ -18,11 +18,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from multiprocessing import get_context
-from multiprocessing.connection import PipeConnection
 from multiprocessing.process import BaseProcess
 from multiprocessing.synchronize import Event
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import BaseModel
 
@@ -46,11 +45,20 @@ FIRST_ANSWER = 120.0
 WHAT_CAN_YOU_DO = WorkerCapabilities(request_id="Q1", op="worker.capabilities")
 
 
+class _PipeEnd(Protocol):
+    """Cross-platform subset of ``Connection`` / ``PipeConnection`` returned by ``ctx.Pipe()``."""
+
+    def poll(self, timeout: float = 0.0) -> bool: ...
+    def recv(self) -> Any: ...
+    def send(self, obj: Any) -> None: ...
+    def close(self) -> None: ...
+
+
 @dataclass
 class Child:
     """A worker child process as the API starts one, with the end of the API's pipe."""
 
-    mine: PipeConnection[Any, Any]
+    mine: _PipeEnd
     process: BaseProcess
 
     def send(self, request: BaseModel) -> None:
