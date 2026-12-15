@@ -47,6 +47,7 @@
 | [0041](0041-linux-ci-pipe-connection-cross-platform-fix.md)               | 远端 Linux CI 闭环与跨平台管道类型修复                         | 已采纳 |
 | [0042](0042-full-target-kpi-acceptance-report.md)                         | 全目标 KPI 验收运行器与自动化报告生成                          | 已采纳 |
 | [0043](0043-performance-concurrency-and-stability-verification.md)        | 性能、满载并发非阻塞与长时稳定性验证方案                       | 已采纳 |
+| [0044](0044-production-compose-offline-bundle-and-backup-restore.md)      | 生产部署档、离线交付包与 PostgreSQL 备份恢复方案               | 已采纳 |
 
 约定：
 

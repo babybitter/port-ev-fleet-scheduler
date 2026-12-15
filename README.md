@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：第四阶段整体验收推进中（已完成 Linux CI 闭环、全目标 KPI 验收与性能/并发/稳定性验证）。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过）；120 单扰动重排 P95 实测 5.61 ms（各策略均远低于 2 秒上限），8 进程满载批量评估并发下 HTTP 读接口 P95 45.53 ms、WebSocket 实时推流 0 错误，Worker 强杀快照恢复 345/345 事件一致，API 2 分钟内存压测尾段斜率 -0.014 MiB/min 无泄漏。
+> **项目状态：第四阶段整体验收推进中（已完成 Linux CI 闭环、全目标 KPI 验收、性能/并发/稳定性验证与生产离线部署/备份恢复）。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过）；重排 P95 5.61 ms、满载并发 HTTP 读 P95 45.53 ms、API 2 分钟内存压测尾段斜率 -0.014 MiB/min；加固生产栈 `smoke.sh` 16/16 通过、离线包 SHA-256 校验与加载通过、备份恢复 8,640 行逐字段无损核对通过。
 
 ## 功能特性
 
@@ -339,6 +339,10 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `pnpm stack:smoke`                                                                           | 容器栈端到端自检                                                                                                                         |
 | `pnpm stack:logs`                                                                            | 跟随容器栈日志                                                                                                                           |
 | `pnpm stack:down`                                                                            | 停止并移除容器                                                                                                                           |
+| `bash infra/scripts/prod-up.sh`                                                              | 以生产加固档（只读根文件系统、非 root、资源与日志限额、命名卷）启动容器栈并幂等迁移                                                      |
+| `bash infra/scripts/backup-db.sh [file.dump]`                                                | 对命名卷中的 PostgreSQL 执行自定义格式二进制备份并生成 `.sha256` 校验和                                                                  |
+| `bash infra/scripts/restore-db.sh <file.dump> [db]`                                          | 校验 `.sha256` 后恢复到目标库（默认开发库，可指定独立恢复库）                                                                            |
+| `bash infra/scripts/offline-pack.sh [dist/offline-bundle]`                                   | 导出 4 份容器镜像、预构建前端与 Compose/脚本的离线交付包与 SHA-256 清单（配合 `offline-verify.sh` / `offline-load.sh` 校验加载）         |
 
 ## 项目结构
 
