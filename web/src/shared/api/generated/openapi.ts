@@ -483,6 +483,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent batch evaluation jobs
+         * @description Returns recent leased evaluation jobs newest-first with live trial progress.
+         */
+        get: operations["list_evaluations_api_v1_evaluations_get"];
+        put?: never;
+        /**
+         * Launch an asynchronous leased batch evaluation job
+         * @description Persists a new `evaluation_job` and its `evaluation_trial` rows, executes trials asynchronously in the background using the same engine as `python -m portev.batch_eval`, and returns 202 with the job handle.
+         */
+        post: operations["create_evaluation_api_v1_evaluations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/{eval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read batch evaluation job progress, group metrics, paired deltas, and fingerprints
+         * @description Returns live progress, lease status, trials, and full report once completed.
+         */
+        get: operations["read_evaluation_api_v1_evaluations__eval_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/{eval_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a completed batch evaluation report (JSON, CSV, trials CSV, or Markdown)
+         * @description Downloads the evaluation report in JSON, CSV, trials CSV, or Markdown format.
+         */
+        get: operations["export_evaluation_api_v1_evaluations__eval_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/commands": {
         parameters: {
             query?: never;
@@ -1332,6 +1396,108 @@ export interface components {
          */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /**
+         * EvaluationAccepted
+         * @description 202 response returned immediately after persisting and queueing an evaluation job.
+         */
+        EvaluationAccepted: {
+            /** Job Id */
+            job_id: string;
+            /** Suite */
+            suite: string;
+            /**
+             * Status
+             * @default queued
+             * @constant
+             */
+            status: "queued";
+            /** Total Trials */
+            total_trials: number;
+        };
+        /**
+         * EvaluationCreateRequest
+         * @description Request body to enqueue an asynchronous leased batch evaluation job.
+         */
+        EvaluationCreateRequest: {
+            /**
+             * Suite
+             * @default web-eval
+             */
+            suite: string;
+            /** Scenario Ids */
+            scenario_ids: string[];
+            /** Policies */
+            policies: string[];
+            /** Baseline */
+            baseline?: string | null;
+            /** Seeds */
+            seeds?: number[];
+            /**
+             * Workers
+             * @default 2
+             */
+            workers: number;
+        };
+        /**
+         * EvaluationDetailResponse
+         * @description Full evaluation job detail including trials, group metrics, paired deltas & fingerprints.
+         */
+        EvaluationDetailResponse: {
+            /** Job Id */
+            job_id: string;
+            /** Suite */
+            suite: string;
+            /** Status */
+            status: string;
+            /** Seeds */
+            seeds: number[];
+            /** Policies */
+            policies: string[];
+            /** Scenario Ids */
+            scenario_ids: string[];
+            /** Lease Until */
+            lease_until: string | null;
+            progress: components["schemas"]["EvaluationProgress"];
+            /** Report */
+            report?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * EvaluationJobSummary
+         * @description Summary row for ``GET /api/v1/evaluations``.
+         */
+        EvaluationJobSummary: {
+            /** Job Id */
+            job_id: string;
+            /** Suite */
+            suite: string;
+            /** Status */
+            status: string;
+            /** Seeds */
+            seeds: number[];
+            /** Policies */
+            policies: string[];
+            /** Scenario Ids */
+            scenario_ids: string[];
+            /** Lease Until */
+            lease_until: string | null;
+            progress: components["schemas"]["EvaluationProgress"];
+        };
+        /**
+         * EvaluationProgress
+         * @description Live progress counters computed from persisted ``evaluation_trial`` rows.
+         */
+        EvaluationProgress: {
+            /** Total Trials */
+            total_trials: number;
+            /** Completed Trials */
+            completed_trials: number;
+            /** Pending Trials */
+            pending_trials: number;
+            /** Progress Pct */
+            progress_pct: number;
         };
         /**
          * EventEnvelope
@@ -3896,6 +4062,188 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_evaluations_api_v1_evaluations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationJobSummary"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_evaluation_api_v1_evaluations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationAccepted"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_evaluation_api_v1_evaluations__eval_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationDetailResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    export_evaluation_api_v1_evaluations__eval_id__export_get: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv" | "trials_csv" | "markdown";
+            };
+            header?: never;
+            path: {
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

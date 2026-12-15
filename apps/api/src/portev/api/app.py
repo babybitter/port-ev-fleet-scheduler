@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 
 from portev.api.charging import ChargingJobStore
 from portev.api.errors import install_error_handlers
+from portev.api.evaluations import EvaluationJobStore
 from portev.api.events import EventHub
 from portev.api.health import ReadinessCheck, health_router
 from portev.api.routes import api_router
@@ -74,6 +75,7 @@ def create_app(
     job_loop = JobLoop(engine, settings, worker_pool)
     event_hub = EventHub(engine, settings)
     charging_jobs = ChargingJobStore(max_workers=settings.charging_async_workers)
+    evaluation_jobs = EvaluationJobStore(max_workers=settings.eval_async_workers)
     active_handlers = default_command_handlers() if handlers is None else handlers
     channel = CommandChannel(active_handlers)
     command_loop = CommandLoop(engine, channel, on_delivered=job_loop.wake)
@@ -92,6 +94,7 @@ def create_app(
             yield
         finally:
             charging_jobs.shutdown()
+            evaluation_jobs.shutdown()
             command_loop.stop()
             job_loop.stop()
             event_hub.stop()
@@ -120,6 +123,7 @@ def create_app(
     app.state.charging_algorithm = settings.charging_algorithm
     app.state.charging_config = {}
     app.state.charging_jobs = charging_jobs
+    app.state.evaluation_jobs = evaluation_jobs
     # Read when a session is first opened, not here: making an application has no
     # side effect on the machine.
     app.state.admin_code = AdminCode(settings.admin_code, settings.state_dir / ADMIN_CODE_FILE)

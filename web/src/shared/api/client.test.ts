@@ -6,13 +6,16 @@ import {
   advanceRun,
   ApiError,
   createConfig,
+  createEvaluation,
   createRun,
   decideRunPlan,
   endSession,
+  evaluationExportUrl,
   forgetSession,
   importChargersCsv,
   listChargingAlgorithms,
   listConfigs,
+  listEvaluations,
   listRuns,
   listScenarios,
   NOT_OF_THE_CONTRACT,
@@ -23,6 +26,7 @@ import {
   readChargingJob,
   readCommand,
   readConfig,
+  readEvaluation,
   readJob,
   readRun,
   readRunAudit,
@@ -455,6 +459,49 @@ describe("the client of the API", () => {
       "/api/v1/charging/optimize?async_mode=true",
       "/api/v1/charging/jobs/CHG-1",
       "/api/v1/charging/validate",
+    ]);
+  });
+
+  it("calls evaluation list, create, read, and export URL helpers", async () => {
+    calls = stubApi((request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/v1/evaluations" && request.method === "POST") {
+        return json({ job_id: "EV-1", suite: "s1", status: "queued", total_trials: 2 }, 202);
+      }
+      if (url.pathname === "/api/v1/evaluations/EV-1") {
+        return json({
+          job_id: "EV-1",
+          suite: "s1",
+          status: "completed",
+          seeds: [42],
+          policies: ["fcfs_baseline"],
+          scenario_ids: ["S001"],
+          lease_until: null,
+          progress: { total_trials: 1, completed_trials: 1, pending_trials: 0, progress_pct: 100 },
+          report: null,
+        });
+      }
+      return json([]);
+    });
+
+    const list = await listEvaluations(20);
+    const created = await createEvaluation({
+      suite: "s1",
+      scenario_ids: ["S001"],
+      policies: ["fcfs_baseline"],
+      workers: 2,
+    });
+    const detail = await readEvaluation("EV-1");
+    const url = evaluationExportUrl("EV-1", "markdown");
+
+    expect(list).toEqual([]);
+    expect(created.job_id).toBe("EV-1");
+    expect(detail.status).toBe("completed");
+    expect(url).toBe("/api/v1/evaluations/EV-1/export?format=markdown");
+    expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
+      "/api/v1/evaluations?limit=20",
+      "/api/v1/evaluations",
+      "/api/v1/evaluations/EV-1",
     ]);
   });
 });

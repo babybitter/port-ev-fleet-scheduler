@@ -220,7 +220,10 @@ describe("generated contract types", () => {
       | "/api/v1/runs/{run_id}/audit"
       | "/api/v1/configs"
       | "/api/v1/configs/{config_version_id}"
-      | "/api/v1/configs/import-csv";
+      | "/api/v1/configs/import-csv"
+      | "/api/v1/evaluations"
+      | "/api/v1/evaluations/{eval_id}"
+      | "/api/v1/evaluations/{eval_id}/export";
     // A route of the API that is not named here fails the type check, as does
     // a name that is no route: the list and the document have to agree exactly.
     const noRouteLeft: [Exclude<keyof paths, named>] extends [never] ? true : never = true;

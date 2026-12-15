@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     """Time limit threshold (ms) above which `POST /charging/optimize` returns 202 async job."""
     charging_async_workers: int = Field(default=2, ge=1)
     """Thread pool worker count for asynchronous `POST /charging/optimize` jobs."""
+    eval_async_workers: int = Field(default=2, ge=1)
+    """Thread pool worker count for asynchronous `POST /evaluations` batch jobs."""
 
     @field_validator("allowed_hosts", "allowed_origins", mode="before")
     @classmethod

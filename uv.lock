@@ -797,6 +797,7 @@ version = "0.1.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
+    { name = "portev-batch-eval" },
     { name = "portev-charging" },
     { name = "portev-contracts" },
     { name = "portev-persistence" },
@@ -808,6 +809,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.167" },
+    { name = "portev-batch-eval", editable = "apps/batch-eval" },
     { name = "portev-charging", editable = "libs/charging" },
     { name = "portev-contracts", editable = "libs/contracts" },
     { name = "portev-persistence", editable = "libs/persistence" },

@@ -131,7 +131,7 @@ class WorkerHandle:
     @property
     def is_warm(self) -> bool:
         """True only while this worker has answered capabilities only and holds no run."""
-        return self._warm
+        return bool(getattr(self, "_warm", False))
 
     def mark_busy(self) -> None:
         self._busy = True
@@ -305,7 +305,6 @@ class WorkerPool:
             while self._warm:
                 candidate = self._warm.pop()
                 if candidate.alive and not candidate.is_stalled(self._clock()):
-                    candidate.bind_to_run()
                     handle = candidate
                     break
                 candidate.kill()
@@ -327,7 +326,9 @@ class WorkerPool:
                 evicted = self._by_run.pop(victim_id)
 
             if handle is None:
-                handle = self._spawn(warm=True)
+                handle = self._spawn()
+            if handle.is_warm:
+                handle.bind_to_run()
             handle.mark_busy()
             self._by_run[run_id] = handle
 
@@ -411,7 +412,7 @@ class WorkerPool:
                     borrowed = candidate
                     break
             if borrowed is None:
-                borrowed = self._spawn(warm=True)
+                borrowed = self._spawn()
                 borrowed.mark_busy()
                 if self._total_unlocked() < self._settings.max_workers:
                     self._warm.append(borrowed)

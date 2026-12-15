@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Connection, insert, null, select, text, update
+from sqlalchemy import Connection, delete, insert, null, select, text, update
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from portev.persistence.evaluation import JOB_STATUSES, EvaluationJob, EvaluationTrial
@@ -222,6 +222,45 @@ def finish_job(connection: Connection, job_id: str, *, status: str = "completed"
         .where(EvaluationJob.job_id == job_id)
         .values(status=status, lease_until=None)
     )
+
+
+def list_jobs(connection: Connection, *, limit: int = 50) -> list[dict[str, Any]]:
+    """List recent evaluation jobs newest-first."""
+    rows = (
+        connection.execute(select(EvaluationJob).order_by(EvaluationJob.job_id.desc()).limit(limit))
+        .mappings()
+        .all()
+    )
+    return [dict(row) for row in rows]
+
+
+def replace_pending_trials(
+    connection: Connection,
+    job_id: str,
+    *,
+    seeds: Sequence[int],
+    trials: Sequence[TrialKey],
+) -> None:
+    """Replace queued placeholder trials with resolved scenario-seed trials before execution."""
+    connection.execute(
+        update(EvaluationJob)
+        .where(EvaluationJob.job_id == job_id, EvaluationJob.status == "queued")
+        .values(seeds=[int(s) for s in seeds])
+    )
+    connection.execute(delete(EvaluationTrial).where(EvaluationTrial.job_id == job_id))
+    rows = [
+        {
+            "job_id": job_id,
+            "scenario_id": item.scenario_id,
+            "policy_id": item.policy_id,
+            "seed": int(item.seed),
+            "metrics": null(),
+            "artifacts_path": None,
+        }
+        for item in dict.fromkeys(trials)
+    ]
+    if rows:
+        connection.execute(insert(EvaluationTrial), rows)
 
 
 def get_job(connection: Connection, job_id: str) -> dict[str, Any] | None:

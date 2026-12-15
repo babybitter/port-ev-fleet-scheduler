@@ -57,6 +57,11 @@ export type ChargingAccepted = components["schemas"]["ChargingAccepted"];
 export type ChargingJob = components["schemas"]["ChargingJob"];
 export type ChargingValidateRequest = components["schemas"]["ChargingValidateRequest"];
 export type ChargingValidateResponse = components["schemas"]["ChargingValidateResponse"];
+export type EvaluationCreateRequest = components["schemas"]["EvaluationCreateRequest"];
+export type EvaluationAccepted = components["schemas"]["EvaluationAccepted"];
+export type EvaluationProgress = components["schemas"]["EvaluationProgress"];
+export type EvaluationJobSummary = components["schemas"]["EvaluationJobSummary"];
+export type EvaluationDetailResponse = components["schemas"]["EvaluationDetailResponse"];
 export type { ChargingProblem } from "./generated/charging-problem.v1";
 export type {
   Accepted,
@@ -531,4 +536,35 @@ export async function validateChargingPlan(
       body: { problem, plan },
     }),
   );
+}
+
+/** List recent leased batch evaluation jobs newest-first. */
+export async function listEvaluations(limit = 30): Promise<EvaluationJobSummary[]> {
+  return answered(
+    await api.GET("/api/v1/evaluations", {
+      params: { query: { limit } },
+    }),
+  );
+}
+
+/** Enqueue an asynchronous leased batch evaluation job (202 Accepted). */
+export async function createEvaluation(body: EvaluationCreateRequest): Promise<EvaluationAccepted> {
+  return answered(await api.POST("/api/v1/evaluations", { body }));
+}
+
+/** Read live progress, lease status, group metrics, paired deltas, and fingerprints of one job. */
+export async function readEvaluation(evalId: string): Promise<EvaluationDetailResponse> {
+  return answered(
+    await api.GET("/api/v1/evaluations/{eval_id}", {
+      params: { path: { eval_id: evalId } },
+    }),
+  );
+}
+
+/** Build the direct download URL for exporting an evaluation report in JSON/CSV/Markdown. */
+export function evaluationExportUrl(
+  evalId: string,
+  format: "json" | "csv" | "trials_csv" | "markdown",
+): string {
+  return `/api/v1/evaluations/${encodeURIComponent(evalId)}/export?format=${format}`;
 }

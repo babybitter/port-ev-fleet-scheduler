@@ -63,7 +63,7 @@ describe("the shell", () => {
     await screen.findByText("操作员会话");
 
     fireEvent.click(screen.getByRole("link", { name: "评估实验室" }));
-    expect(screen.getByText("这一页还在建设中。")).toBeDefined();
+    expect(await screen.findByTestId("eval-launch-card")).toBeDefined();
     expect(heading(2)).toBe("评估实验室");
   });
 

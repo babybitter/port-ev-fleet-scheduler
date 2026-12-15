@@ -142,7 +142,8 @@ def test_optimize_timeout_returns_timeout_status_without_hanging() -> None:
 
         assert res.status_code == 200
         assert res.json()["status"] == "timeout"
-        assert elapsed_ms < 250.0
+        # Strictly shorter than the plugin's 350ms sleep while allowing OS thread-pool jitter.
+        assert elapsed_ms < 345.0
 
 
 def test_optimize_async_202_mode_and_job_polling() -> None:

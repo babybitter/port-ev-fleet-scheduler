@@ -302,10 +302,12 @@ def test_worker_pool_reuse_evict_reap_exhaustion_and_capabilities_cache() -> Non
     with pytest.raises(PoolExhaustedError):
         pool.acquire_for_run("R3")
 
-    # Release R1 idle; acquiring R3 evicts and reuses R1's idle worker slot.
+    # Release R1 idle; acquiring R3 evicts and closes R1's bound worker and spawns a fresh one.
     pool.release("R1")
     h3, needs_load3 = pool.acquire_for_run("R3")
-    assert h3 is h1 and needs_load3 is True
+    assert h3 is not h1 and needs_load3 is True
+    assert spawned[0][1].closed
+    assert len(spawned) == 3
     pool.release("R2")
     pool.release("R3")
 
@@ -314,7 +316,7 @@ def test_worker_pool_reuse_evict_reap_exhaustion_and_capabilities_cache() -> Non
     clock.now = 35.0
     assert pool.reap() == 2
     assert spawned[1][2].killed
-    assert spawned[0][1].closed
+    assert spawned[2][1].closed
 
     # Warm worker via capabilities cache + error paths.
     def _spawn_caps() -> WorkerHandle:

@@ -43,6 +43,7 @@
 | [0037](0037-confirmation-flow-disturbance-injection-and-audit-trail.md)   | 确认流、扰动与数据质量注入面板及审计轨迹                       | 已采纳 |
 | [0038](0038-immutable-charging-config-versions-and-csv.md)                | 不可变充电配置版本与 CSV 双重校验导入导出                      | 已采纳 |
 | [0039](0039-tariff-editor-weight-presets-and-charging-playground.md)      | 分时电价编辑器、调度权重预设与在线试算面板                     | 已采纳 |
+| [0040](0040-evaluation-lab-leased-jobs-and-phase3-signoff.md)             | 评估实验室、异步租约批量评估接口与第三阶段整体验收             | 已采纳 |
 
 约定：
 

@@ -1806,6 +1806,256 @@
         }
       }
     },
+    "/api/v1/evaluations": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Launch an asynchronous leased batch evaluation job",
+        "description": "Persists a new `evaluation_job` and its `evaluation_trial` rows, executes trials asynchronously in the background using the same engine as `python -m portev.batch_eval`, and returns 202 with the job handle.",
+        "operationId": "create_evaluation_api_v1_evaluations_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List recent batch evaluation jobs",
+        "description": "Returns recent leased evaluation jobs newest-first with live trial progress.",
+        "operationId": "list_evaluations_api_v1_evaluations_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluationJobSummary"
+                  },
+                  "title": "Response List Evaluations Api V1 Evaluations Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/evaluations/{eval_id}": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Read batch evaluation job progress, group metrics, paired deltas, and fingerprints",
+        "description": "Returns live progress, lease status, trials, and full report once completed.",
+        "operationId": "read_evaluation_api_v1_evaluations__eval_id__get",
+        "parameters": [
+          {
+            "name": "eval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eval Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/evaluations/{eval_id}/export": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Export a completed batch evaluation report (JSON, CSV, trials CSV, or Markdown)",
+        "description": "Downloads the evaluation report in JSON, CSV, trials CSV, or Markdown format.",
+        "operationId": "export_evaluation_api_v1_evaluations__eval_id__export_get",
+        "parameters": [
+          {
+            "name": "eval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eval Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv",
+                "trials_csv",
+                "markdown"
+              ],
+              "type": "string",
+              "default": "json",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/commands": {
       "post": {
         "tags": [
@@ -4027,6 +4277,269 @@
         ],
         "title": "ErrorResponse",
         "description": "The body of every error the API answers with, whatever the status code. `code` is stable and is what a client acts on; `message` is for a person and is safe to show."
+      },
+      "EvaluationAccepted": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "suite": {
+            "type": "string",
+            "title": "Suite"
+          },
+          "status": {
+            "type": "string",
+            "const": "queued",
+            "title": "Status",
+            "default": "queued"
+          },
+          "total_trials": {
+            "type": "integer",
+            "title": "Total Trials"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "suite",
+          "total_trials"
+        ],
+        "title": "EvaluationAccepted",
+        "description": "202 response returned immediately after persisting and queueing an evaluation job."
+      },
+      "EvaluationCreateRequest": {
+        "properties": {
+          "suite": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Suite",
+            "default": "web-eval"
+          },
+          "scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Scenario Ids"
+          },
+          "policies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Policies"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "workers": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Workers",
+            "default": 2
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario_ids",
+          "policies"
+        ],
+        "title": "EvaluationCreateRequest",
+        "description": "Request body to enqueue an asynchronous leased batch evaluation job."
+      },
+      "EvaluationDetailResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "suite": {
+            "type": "string",
+            "title": "Suite"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "policies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Policies"
+          },
+          "scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scenario Ids"
+          },
+          "lease_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Until"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/EvaluationProgress"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "suite",
+          "status",
+          "seeds",
+          "policies",
+          "scenario_ids",
+          "lease_until",
+          "progress"
+        ],
+        "title": "EvaluationDetailResponse",
+        "description": "Full evaluation job detail including trials, group metrics, paired deltas & fingerprints."
+      },
+      "EvaluationJobSummary": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "suite": {
+            "type": "string",
+            "title": "Suite"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "seeds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seeds"
+          },
+          "policies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Policies"
+          },
+          "scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scenario Ids"
+          },
+          "lease_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Until"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/EvaluationProgress"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "suite",
+          "status",
+          "seeds",
+          "policies",
+          "scenario_ids",
+          "lease_until",
+          "progress"
+        ],
+        "title": "EvaluationJobSummary",
+        "description": "Summary row for ``GET /api/v1/evaluations``."
+      },
+      "EvaluationProgress": {
+        "properties": {
+          "total_trials": {
+            "type": "integer",
+            "title": "Total Trials"
+          },
+          "completed_trials": {
+            "type": "integer",
+            "title": "Completed Trials"
+          },
+          "pending_trials": {
+            "type": "integer",
+            "title": "Pending Trials"
+          },
+          "progress_pct": {
+            "type": "number",
+            "title": "Progress Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total_trials",
+          "completed_trials",
+          "pending_trials",
+          "progress_pct"
+        ],
+        "title": "EvaluationProgress",
+        "description": "Live progress counters computed from persisted ``evaluation_trial`` rows."
       },
       "EventEnvelope": {
         "properties": {
