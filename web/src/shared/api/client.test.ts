@@ -5,10 +5,13 @@ import { json, OPERATOR, refused, stubApi } from "@/test/api";
 import {
   advanceRun,
   ApiError,
+  createConfig,
   createRun,
   decideRunPlan,
   endSession,
   forgetSession,
+  importChargersCsv,
+  listConfigs,
   listRuns,
   listScenarios,
   NOT_OF_THE_CONTRACT,
@@ -16,6 +19,7 @@ import {
   proposeRunPlan,
   readCapabilities,
   readCommand,
+  readConfig,
   readJob,
   readRun,
   readRunAudit,
@@ -318,6 +322,27 @@ describe("the client of the API", () => {
     await proposeRunPlan("R1");
     await decideRunPlan("R1", "P1", { action: "approve", expected_revision: 0, reason: "ok" });
     await readRunAudit("R1", 50);
+    await listConfigs();
+    await readConfig("CFG-1");
+    await createConfig({
+      shift_length_min: 480,
+      stations: [],
+      chargers: [],
+      tariff: [],
+      weights: {
+        tardiness: 1,
+        queue_wait: 1,
+        energy: 1,
+        unfinished: 1,
+        reserve_penalty: 1,
+        energy_cost: 1,
+        peak_power: 1,
+        plan_deviation: 1,
+      },
+    });
+    await importChargersCsv(
+      "charger_id,station_id,node_id,power_kw,available_from_min,available_to_min\n",
+    );
 
     expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
       "/api/v1/capabilities",
@@ -339,6 +364,10 @@ describe("the client of the API", () => {
       "/api/v1/runs/R1/plans",
       "/api/v1/runs/R1/plans/P1/decision",
       "/api/v1/runs/R1/audit?limit=50",
+      "/api/v1/configs?limit=50",
+      "/api/v1/configs/CFG-1",
+      "/api/v1/configs",
+      "/api/v1/configs/import-csv",
     ]);
   });
 });

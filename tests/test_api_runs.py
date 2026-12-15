@@ -16,7 +16,7 @@ from sqlalchemy import URL, Engine, create_engine, func, select, update
 import portev.persistence.models  # noqa: F401
 from portev.api.scheduler import JobLoop
 from portev.api.workers import EOF, TIMEOUT, PoolExhaustedError
-from portev.contracts import Batch, Refused
+from portev.contracts import Batch, Refused, RunRequest
 from portev.persistence import jobs, migrate
 from portev.persistence.pack import load_pack, read_pack
 from portev.persistence.runtime import SimEvent, SimJob, SimRun, SimSnapshot
@@ -631,3 +631,47 @@ def test_list_runs_orders_newest_first_and_applies_filters(store: Engine) -> Non
         filtered_ids = [item["run_id"] for item in by_scenario.json()]
         assert r2["run_id"] in filtered_ids
         assert r1["run_id"] not in filtered_ids
+
+
+def test_capabilities_prewarm_and_pool_eviction_over_max_workers(store: Engine) -> None:
+    """Starting more runs than max_workers after capabilities pre-warm never fails run.load."""
+    app = app_on(_dsn(store), max_workers=2, job_poll_interval_s=0.05)
+    with TestClient(app) as client:
+        headers = _headers(client)
+        # Populate the warm pool with a capabilities-only worker first.
+        caps = client.get("/api/v1/capabilities")
+        assert caps.status_code == 200
+
+        run_ids: list[str] = []
+        for idx in range(4):
+            asked = client.post(
+                "/api/v1/runs",
+                json={"scenario_id": "S001", "policy": "rolling_heuristic", "seed": 100 + idx},
+                headers=headers,
+            )
+            assert asked.status_code == 202
+            run_id = asked.json()["run_id"]
+            job = _wait_job(client, asked.json()["job_id"])
+            assert job["status"] == "completed", job
+            assert client.get(f"/api/v1/runs/{run_id}").json()["status"] == "running"
+            run_ids.append(run_id)
+        assert len(set(run_ids)) == 4
+
+        # When run.start fails, _fail_job marks a created run failed so it never sticks.
+        with store.begin() as conn:
+            from portev.persistence import runs as runs_mod
+
+            asked_fail = runs_mod.ask(
+                conn,
+                RunRequest(scenario_id="S001", policy="rolling_heuristic", seed=999),
+                policy_version="1.0.0",
+                code_fingerprint="0" * 64,
+            )
+            conn.execute(
+                update(SimJob)
+                .where(SimJob.job_id == asked_fail.job_id)
+                .values(status="running", attempts=1)
+            )
+        loop = JobLoop(store, settings(job_poll_interval_s=0.05), app.state.worker_pool)
+        loop._fail_job(asked_fail.job_id, "refused", "simulated start failure")
+        assert client.get(f"/api/v1/runs/{asked_fail.run_id}").json()["status"] == "failed"

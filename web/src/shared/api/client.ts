@@ -40,6 +40,20 @@ export type PlanDecisionResponse = components["schemas"]["PlanDecisionResponse"]
 export type RunAuditResponse = components["schemas"]["RunAuditResponse"];
 export type AuditCommandItem = components["schemas"]["AuditCommandItem"];
 export type UserActionItem = components["schemas"]["UserActionItem"];
+export type StationConfigItem = components["schemas"]["StationConfigItem"];
+export type ChargerConfigItem = components["schemas"]["ChargerConfigItem"];
+export type TariffPeriodItem = components["schemas"]["TariffPeriodItem"];
+export type ObjectiveWeightsItem = components["schemas"]["ObjectiveWeightsItem"];
+export type ConfigVersionResponse = components["schemas"]["ConfigVersionResponse"];
+export type ConfigDiffEntry = components["schemas"]["ConfigDiffEntry"];
+export type ConfigVersionCreateResponse = components["schemas"]["ConfigVersionCreateResponse"];
+export type ChargerCsvImportResponse = components["schemas"]["ChargerCsvImportResponse"];
+export type ChargingAlgorithmsResponse = components["schemas"]["ChargingAlgorithmsResponse"];
+export type ChargingPlanOutput = components["schemas"]["ChargingPlanOutput"];
+export type ChargingAccepted = components["schemas"]["ChargingAccepted"];
+export type ChargingJob = components["schemas"]["ChargingJob"];
+export type ChargingValidateRequest = components["schemas"]["ChargingValidateRequest"];
+export type { ChargingProblem } from "./generated/charging-problem.v1";
 export type {
   Accepted,
   AdvanceRequest,
@@ -429,6 +443,45 @@ export async function readRunAudit(runId: string, limit = 100): Promise<RunAudit
   return answered(
     await api.GET("/api/v1/runs/{run_id}/audit", {
       params: { path: { run_id: runId }, query: { limit } },
+    }),
+  );
+}
+
+/** List saved immutable charging configuration versions. */
+export async function listConfigs(limit = 50): Promise<ConfigVersionResponse[]> {
+  return answered(
+    await api.GET("/api/v1/configs", {
+      params: { query: { limit } },
+    }),
+  );
+}
+
+/** Read one immutable charging configuration version by ID. */
+export async function readConfig(configVersionId: string): Promise<ConfigVersionResponse> {
+  return answered(
+    await api.GET("/api/v1/configs/{config_version_id}", {
+      params: { path: { config_version_id: configVersionId } },
+    }),
+  );
+}
+
+/** Validate and persist a new immutable charging configuration version. */
+export async function createConfig(body: {
+  shift_length_min: number;
+  stations: StationConfigItem[];
+  chargers: ChargerConfigItem[];
+  tariff: TariffPeriodItem[];
+  weights: ObjectiveWeightsItem;
+  notes?: string | null;
+}): Promise<ConfigVersionCreateResponse> {
+  return answered(await api.POST("/api/v1/configs", { body }));
+}
+
+/** Parse and validate charger CSV rows on the server. */
+export async function importChargersCsv(csvText: string): Promise<ChargerCsvImportResponse> {
+  return answered(
+    await api.POST("/api/v1/configs/import-csv", {
+      body: { csv_text: csvText },
     }),
   );
 }

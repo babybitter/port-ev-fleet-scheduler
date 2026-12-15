@@ -1581,6 +1581,231 @@
         }
       }
     },
+    "/api/v1/configs": {
+      "get": {
+        "tags": [
+          "configs"
+        ],
+        "summary": "List immutable charging configuration versions",
+        "description": "Returns saved charging configuration versions ordered newest first.",
+        "operationId": "list_configs_api_v1_configs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigVersionResponse"
+                  },
+                  "title": "Response List Configs Api V1 Configs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "configs"
+        ],
+        "summary": "Create a new immutable charging configuration version",
+        "description": "Validates stations, chargers, station power caps, availability windows, tariff periods, and objective weights, writes a new immutable `config_profile` version, and returns field-level diffs against the prior latest version.",
+        "operationId": "create_config_api_v1_configs_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigVersionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVersionCreateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configs/{config_version_id}": {
+      "get": {
+        "tags": [
+          "configs"
+        ],
+        "summary": "Read a charging configuration version",
+        "description": "Returns stations, chargers, tariff periods, and objective weights of one version.",
+        "operationId": "read_config_api_v1_configs__config_version_id__get",
+        "parameters": [
+          {
+            "name": "config_version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Config Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configs/import-csv": {
+      "post": {
+        "tags": [
+          "configs"
+        ],
+        "summary": "Parse and validate chargers from CSV text",
+        "description": "Validates CSV header, numeric types, positive power, and availability windows.",
+        "operationId": "import_chargers_csv_api_v1_configs_import_csv_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargerCsvImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChargerCsvImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/commands": {
       "post": {
         "tags": [
@@ -2500,6 +2725,81 @@
         ],
         "title": "Charger"
       },
+      "ChargerConfigItem": {
+        "properties": {
+          "charger_id": {
+            "type": "string",
+            "title": "Charger Id"
+          },
+          "station_id": {
+            "type": "string",
+            "title": "Station Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Power Kw"
+          },
+          "available_from_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Available From Min"
+          },
+          "available_to_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Available To Min"
+          }
+        },
+        "type": "object",
+        "required": [
+          "charger_id",
+          "station_id",
+          "node_id",
+          "power_kw",
+          "available_from_min",
+          "available_to_min"
+        ],
+        "title": "ChargerConfigItem"
+      },
+      "ChargerCsvImportRequest": {
+        "properties": {
+          "csv_text": {
+            "type": "string",
+            "title": "Csv Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "csv_text"
+        ],
+        "title": "ChargerCsvImportRequest"
+      },
+      "ChargerCsvImportResponse": {
+        "properties": {
+          "chargers": {
+            "items": {
+              "$ref": "#/components/schemas/ChargerConfigItem"
+            },
+            "type": "array",
+            "title": "Chargers"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chargers",
+          "count"
+        ],
+        "title": "ChargerCsvImportResponse"
+      },
       "ChargingAccepted": {
         "properties": {
           "job_id": {
@@ -3077,6 +3377,211 @@
         ],
         "title": "CommandRequest",
         "description": "What a client asks of a run. A page changes nothing by itself: it sends a command and reads what came of it."
+      },
+      "ConfigDiffEntry": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "before": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "before",
+          "after"
+        ],
+        "title": "ConfigDiffEntry"
+      },
+      "ConfigVersionCreateRequest": {
+        "properties": {
+          "shift_length_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Shift Length Min",
+            "default": 480.0
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationConfigItem"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "chargers": {
+            "items": {
+              "$ref": "#/components/schemas/ChargerConfigItem"
+            },
+            "type": "array",
+            "title": "Chargers"
+          },
+          "tariff": {
+            "items": {
+              "$ref": "#/components/schemas/TariffPeriodItem"
+            },
+            "type": "array",
+            "title": "Tariff"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/ObjectiveWeightsItem"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chargers"
+        ],
+        "title": "ConfigVersionCreateRequest"
+      },
+      "ConfigVersionCreateResponse": {
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/ConfigVersionResponse"
+          },
+          "diff_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff From"
+          },
+          "diffs": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigDiffEntry"
+            },
+            "type": "array",
+            "title": "Diffs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "diff_from",
+          "diffs"
+        ],
+        "title": "ConfigVersionCreateResponse"
+      },
+      "ConfigVersionResponse": {
+        "properties": {
+          "config_version_id": {
+            "type": "string",
+            "title": "Config Version Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "shift_length_min": {
+            "type": "number",
+            "title": "Shift Length Min"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationConfigItem"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "chargers": {
+            "items": {
+              "$ref": "#/components/schemas/ChargerConfigItem"
+            },
+            "type": "array",
+            "title": "Chargers"
+          },
+          "tariff": {
+            "items": {
+              "$ref": "#/components/schemas/TariffPeriodItem"
+            },
+            "type": "array",
+            "title": "Tariff"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config_version_id",
+          "kind",
+          "version",
+          "created_by",
+          "created_at",
+          "shift_length_min",
+          "stations",
+          "chargers",
+          "tariff",
+          "weights",
+          "notes"
+        ],
+        "title": "ConfigVersionResponse"
       },
       "DataQualityCase": {
         "properties": {
@@ -4213,6 +4718,60 @@
           "zone_type"
         ],
         "title": "Node"
+      },
+      "ObjectiveWeightsItem": {
+        "properties": {
+          "tardiness": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Tardiness",
+            "default": 10.0
+          },
+          "queue_wait": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Queue Wait",
+            "default": 2.0
+          },
+          "energy": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy",
+            "default": 1.5
+          },
+          "unfinished": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Unfinished",
+            "default": 50.0
+          },
+          "reserve_penalty": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Reserve Penalty",
+            "default": 100.0
+          },
+          "energy_cost": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Energy Cost",
+            "default": 1.0
+          },
+          "peak_power": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Peak Power",
+            "default": 0.5
+          },
+          "plan_deviation": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Plan Deviation",
+            "default": 0.5
+          }
+        },
+        "type": "object",
+        "title": "ObjectiveWeightsItem"
       },
       "ObservationReceiptItem": {
         "properties": {
@@ -5678,6 +6237,30 @@
         ],
         "title": "Station"
       },
+      "StationConfigItem": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "title": "Station Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "max_power_kw": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Max Power Kw"
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "node_id",
+          "max_power_kw"
+        ],
+        "title": "StationConfigItem"
+      },
       "TariffPeriod": {
         "properties": {
           "start_min": {
@@ -5715,6 +6298,49 @@
           "period_type"
         ],
         "title": "TariffPeriod"
+      },
+      "TariffPeriodItem": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Seq"
+          },
+          "start_min": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Min"
+          },
+          "end_min": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Min"
+          },
+          "price_per_kwh": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Price Per Kwh"
+          },
+          "period_type": {
+            "type": "string",
+            "enum": [
+              "valley",
+              "flat",
+              "peak",
+              "sharp"
+            ],
+            "title": "Period Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "start_min",
+          "end_min",
+          "price_per_kwh",
+          "period_type"
+        ],
+        "title": "TariffPeriodItem"
       },
       "Task": {
         "properties": {

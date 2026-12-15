@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import Connection, Engine, select
+from sqlalchemy import Connection, Engine, select, update
 
 from portev.api.settings import Settings
 from portev.api.workers import EOF, TIMEOUT, PoolExhaustedError, WorkerHandle, WorkerPool
@@ -38,7 +38,7 @@ from portev.persistence import batches, jobs, receipts, runs, scenarios
 from portev.persistence.batches import BatchRefused, Ending
 from portev.persistence.commands import CommandRejected, Handler, QueuedCommand
 from portev.persistence.jobs import Claimed
-from portev.persistence.runtime import SimJob, SimSnapshot
+from portev.persistence.runtime import SimJob, SimRun, SimSnapshot
 from portev.worker import protocol
 
 LOG = logging.getLogger("portev.api")
@@ -359,6 +359,12 @@ class JobLoop:
             found = jobs.job(conn, job_id)
             if found is not None and found["status"] == "running":
                 jobs.end(conn, job_id, "failed", failure=failure, error=error)
+                if found["op"] == "run.start":
+                    conn.execute(
+                        update(SimRun)
+                        .where(SimRun.run_id == found["run_id"], SimRun.status == "created")
+                        .values(status="failed")
+                    )
 
     def _fail_open(
         self,

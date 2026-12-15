@@ -38,6 +38,9 @@ ROUTES = {
     "/api/v1/runs/{run_id}/plans",
     "/api/v1/runs/{run_id}/plans/{plan_id}/decision",
     "/api/v1/runs/{run_id}/audit",
+    "/api/v1/configs",
+    "/api/v1/configs/{config_version_id}",
+    "/api/v1/configs/import-csv",
 }
 
 

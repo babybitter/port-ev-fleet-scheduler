@@ -419,6 +419,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List immutable charging configuration versions
+         * @description Returns saved charging configuration versions ordered newest first.
+         */
+        get: operations["list_configs_api_v1_configs_get"];
+        put?: never;
+        /**
+         * Create a new immutable charging configuration version
+         * @description Validates stations, chargers, station power caps, availability windows, tariff periods, and objective weights, writes a new immutable `config_profile` version, and returns field-level diffs against the prior latest version.
+         */
+        post: operations["create_config_api_v1_configs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/configs/{config_version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a charging configuration version
+         * @description Returns stations, chargers, tariff periods, and objective weights of one version.
+         */
+        get: operations["read_config_api_v1_configs__config_version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/configs/import-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse and validate chargers from CSV text
+         * @description Validates CSV header, numeric types, positive power, and availability windows.
+         */
+        post: operations["import_chargers_csv_api_v1_configs_import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/commands": {
         parameters: {
             query?: never;
@@ -756,6 +820,33 @@ export interface components {
             /** Available To Min */
             available_to_min: number;
         };
+        /** ChargerConfigItem */
+        ChargerConfigItem: {
+            /** Charger Id */
+            charger_id: string;
+            /** Station Id */
+            station_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Power Kw */
+            power_kw: number;
+            /** Available From Min */
+            available_from_min: number;
+            /** Available To Min */
+            available_to_min: number;
+        };
+        /** ChargerCsvImportRequest */
+        ChargerCsvImportRequest: {
+            /** Csv Text */
+            csv_text: string;
+        };
+        /** ChargerCsvImportResponse */
+        ChargerCsvImportResponse: {
+            /** Chargers */
+            chargers: components["schemas"]["ChargerConfigItem"][];
+            /** Count */
+            count: number;
+        };
         /**
          * ChargingAccepted
          * @description Accepted response returned when charging optimization runs asynchronously.
@@ -1007,6 +1098,70 @@ export interface components {
             args?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** ConfigDiffEntry */
+        ConfigDiffEntry: {
+            /** Field */
+            field: string;
+            /** Before */
+            before: unknown | null;
+            /** After */
+            after: unknown | null;
+        };
+        /** ConfigVersionCreateRequest */
+        ConfigVersionCreateRequest: {
+            /**
+             * Shift Length Min
+             * @default 480
+             */
+            shift_length_min: number;
+            /** Stations */
+            stations?: components["schemas"]["StationConfigItem"][];
+            /** Chargers */
+            chargers: components["schemas"]["ChargerConfigItem"][];
+            /** Tariff */
+            tariff?: components["schemas"]["TariffPeriodItem"][];
+            weights?: components["schemas"]["ObjectiveWeightsItem"];
+            /** Notes */
+            notes?: string | null;
+        };
+        /** ConfigVersionCreateResponse */
+        ConfigVersionCreateResponse: {
+            version: components["schemas"]["ConfigVersionResponse"];
+            /** Diff From */
+            diff_from: string | null;
+            /** Diffs */
+            diffs: components["schemas"]["ConfigDiffEntry"][];
+        };
+        /** ConfigVersionResponse */
+        ConfigVersionResponse: {
+            /** Config Version Id */
+            config_version_id: string;
+            /** Kind */
+            kind: string;
+            /** Version */
+            version: number;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Shift Length Min */
+            shift_length_min: number;
+            /** Stations */
+            stations: components["schemas"]["StationConfigItem"][];
+            /** Chargers */
+            chargers: components["schemas"]["ChargerConfigItem"][];
+            /** Tariff */
+            tariff: components["schemas"]["TariffPeriodItem"][];
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            /** Notes */
+            notes: string | null;
         };
         /** DataQualityCase */
         DataQualityCase: {
@@ -1518,6 +1673,49 @@ export interface components {
              * @enum {string}
              */
             zone_type: "yard" | "transfer";
+        };
+        /** ObjectiveWeightsItem */
+        ObjectiveWeightsItem: {
+            /**
+             * Tardiness
+             * @default 10
+             */
+            tardiness: number;
+            /**
+             * Queue Wait
+             * @default 2
+             */
+            queue_wait: number;
+            /**
+             * Energy
+             * @default 1.5
+             */
+            energy: number;
+            /**
+             * Unfinished
+             * @default 50
+             */
+            unfinished: number;
+            /**
+             * Reserve Penalty
+             * @default 100
+             */
+            reserve_penalty: number;
+            /**
+             * Energy Cost
+             * @default 1
+             */
+            energy_cost: number;
+            /**
+             * Peak Power
+             * @default 0.5
+             */
+            peak_power: number;
+            /**
+             * Plan Deviation
+             * @default 0.5
+             */
+            plan_deviation: number;
         };
         /** ObservationReceiptItem */
         ObservationReceiptItem: {
@@ -2095,8 +2293,33 @@ export interface components {
              */
             max_power_kw: number;
         };
+        /** StationConfigItem */
+        StationConfigItem: {
+            /** Station Id */
+            station_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Max Power Kw */
+            max_power_kw: number;
+        };
         /** TariffPeriod */
         TariffPeriod: {
+            /** Start Min */
+            start_min: number;
+            /** End Min */
+            end_min: number;
+            /** Price Per Kwh */
+            price_per_kwh: number;
+            /**
+             * Period Type
+             * @enum {string}
+             */
+            period_type: "valley" | "flat" | "peak" | "sharp";
+        };
+        /** TariffPeriodItem */
+        TariffPeriodItem: {
+            /** Seq */
+            seq: number;
             /** Start Min */
             start_min: number;
             /** End Min */
@@ -3500,6 +3723,179 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_configs_api_v1_configs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigVersionResponse"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_config_api_v1_configs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigVersionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigVersionCreateResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_config_api_v1_configs__config_version_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                config_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigVersionResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_chargers_csv_api_v1_configs_import_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargerCsvImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargerCsvImportResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

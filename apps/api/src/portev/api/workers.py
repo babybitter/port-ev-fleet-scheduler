@@ -73,10 +73,12 @@ class WorkerHandle:
         first_reply_timeout_s: float,
         heartbeat_timeout_s: float,
         clock: Callable[[], float] = time.monotonic,
+        warm: bool = False,
     ) -> None:
         self._clock = clock
         self._first_reply_timeout_s = first_reply_timeout_s
         self._heartbeat_timeout_s = heartbeat_timeout_s
+        self._warm = warm
         self._send_lock = threading.Lock()
         self._replies: queue.Queue[Any] = queue.Queue()
         self._closed = False
@@ -126,12 +128,21 @@ class WorkerHandle:
     def idle_since(self) -> float:
         return self._idle_since
 
+    @property
+    def is_warm(self) -> bool:
+        """True only while this worker has answered capabilities only and holds no run."""
+        return self._warm
+
     def mark_busy(self) -> None:
         self._busy = True
 
     def mark_idle(self) -> None:
         self._busy = False
         self._idle_since = self._clock()
+
+    def bind_to_run(self) -> None:
+        """Mark this worker as bound to a simulation run; never return it to `_warm`."""
+        self._warm = False
 
     def is_stalled(self, now: float | None = None) -> bool:
         """Whether the worker died or went silent longer than its deadline."""
@@ -258,11 +269,12 @@ class WorkerPool:
         self._by_run: dict[str, WorkerHandle] = {}
         self._warm: list[WorkerHandle] = []
 
-    def _spawn(self) -> WorkerHandle:
+    def _spawn(self, *, warm: bool = False) -> WorkerHandle:
         return WorkerHandle(
             first_reply_timeout_s=self._settings.worker_first_reply_timeout_s,
             heartbeat_timeout_s=self._settings.worker_heartbeat_timeout_s,
             clock=self._clock,
+            warm=warm,
         )
 
     def _total_unlocked(self) -> int:
@@ -272,10 +284,13 @@ class WorkerPool:
         """Return ``(handle, needs_load)`` for ``run_id``.
 
         Reuses a live worker already holding ``run_id`` when present; otherwise
-        reuses an idle worker from another run (sending a new ``run.load``) or
-        spawns a new worker up to ``max_workers``.
+        binds a clean unbound warm worker (from capabilities pre-warming) or
+        spawns a new worker up to ``max_workers``. Because a worker process
+        refuses ``run.load`` for a second run once it holds one, evicting an
+        idle bound worker closes it outside the lock and spawns a fresh one.
         """
         stale: WorkerHandle | None = None
+        evicted: WorkerHandle | None = None
         handle: WorkerHandle | None = None
         needs_load = True
 
@@ -290,6 +305,7 @@ class WorkerPool:
             while self._warm:
                 candidate = self._warm.pop()
                 if candidate.alive and not candidate.is_stalled(self._clock()):
+                    candidate.bind_to_run()
                     handle = candidate
                     break
                 candidate.kill()
@@ -308,19 +324,17 @@ class WorkerPool:
                     )
                 idle_runs.sort()
                 _, victim_id = idle_runs[0]
-                victim = self._by_run.pop(victim_id)
-                if victim.alive and not victim.is_stalled(self._clock()):
-                    handle = victim
-                else:
-                    victim.kill()
+                evicted = self._by_run.pop(victim_id)
 
             if handle is None:
-                handle = self._spawn()
+                handle = self._spawn(warm=True)
             handle.mark_busy()
             self._by_run[run_id] = handle
 
         if stale is not None:
             stale.kill()
+        if evicted is not None:
+            evicted.close()
         return handle, needs_load
 
     def release(self, run_id: str, *, evict: bool = False, kill: bool = False) -> None:
@@ -397,7 +411,7 @@ class WorkerPool:
                     borrowed = candidate
                     break
             if borrowed is None:
-                borrowed = self._spawn()
+                borrowed = self._spawn(warm=True)
                 borrowed.mark_busy()
                 if self._total_unlocked() < self._settings.max_workers:
                     self._warm.append(borrowed)

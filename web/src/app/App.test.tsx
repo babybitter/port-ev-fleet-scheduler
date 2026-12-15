@@ -62,10 +62,7 @@ describe("the shell", () => {
     render(<App />);
     await screen.findByText("操作员会话");
 
-    fireEvent.click(screen.getByRole("link", { name: "充电配置" }));
-    expect(screen.getByText("这一页还在建设中。")).toBeDefined();
     fireEvent.click(screen.getByRole("link", { name: "评估实验室" }));
-
     expect(screen.getByText("这一页还在建设中。")).toBeDefined();
     expect(heading(2)).toBe("评估实验室");
   });
