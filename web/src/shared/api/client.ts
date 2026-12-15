@@ -17,6 +17,7 @@ import type { EventPage } from "./generated/event-page.v1";
 import type { Job } from "./generated/job.v1";
 import type { KpiSummary } from "./generated/kpi-summary.v1";
 import type { KpiTaskResult } from "./generated/kpi-task-result.v1";
+import type { ChargingProblem } from "./generated/charging-problem.v1";
 import type { components, paths } from "./generated/openapi";
 import type { Run } from "./generated/run.v1";
 import type { RunRequest } from "./generated/run-request.v1";
@@ -49,10 +50,13 @@ export type ConfigDiffEntry = components["schemas"]["ConfigDiffEntry"];
 export type ConfigVersionCreateResponse = components["schemas"]["ConfigVersionCreateResponse"];
 export type ChargerCsvImportResponse = components["schemas"]["ChargerCsvImportResponse"];
 export type ChargingAlgorithmsResponse = components["schemas"]["ChargingAlgorithmsResponse"];
+export type ChargingAlgorithmInfo = components["schemas"]["ChargingAlgorithmInfo"];
 export type ChargingPlanOutput = components["schemas"]["ChargingPlanOutput"];
+export type ChargingPlanSession = components["schemas"]["ChargingPlanSession"];
 export type ChargingAccepted = components["schemas"]["ChargingAccepted"];
 export type ChargingJob = components["schemas"]["ChargingJob"];
 export type ChargingValidateRequest = components["schemas"]["ChargingValidateRequest"];
+export type ChargingValidateResponse = components["schemas"]["ChargingValidateResponse"];
 export type { ChargingProblem } from "./generated/charging-problem.v1";
 export type {
   Accepted,
@@ -482,6 +486,49 @@ export async function importChargersCsv(csvText: string): Promise<ChargerCsvImpo
   return answered(
     await api.POST("/api/v1/configs/import-csv", {
       body: { csv_text: csvText },
+    }),
+  );
+}
+
+/** List registered charging optimization plugins and the active fallback chain. */
+export async function listChargingAlgorithms(): Promise<ChargingAlgorithmsResponse> {
+  return answered(await api.GET("/api/v1/charging/algorithms"));
+}
+
+/** Run charging optimization synchronously (200) or enqueue an async job (202). */
+export async function optimizeCharging(
+  problem: ChargingProblem,
+  options: { asyncMode?: boolean } = {},
+): Promise<
+  { kind: "plan"; plan: ChargingPlanOutput } | { kind: "accepted"; accepted: ChargingAccepted }
+> {
+  const result = await api.POST("/api/v1/charging/optimize", {
+    params: { query: options.asyncMode ? { async_mode: true } : {} },
+    body: problem,
+  });
+  if (result.response.status === 202) {
+    return { kind: "accepted", accepted: answered({ data: result.data as ChargingAccepted }) };
+  }
+  return { kind: "plan", plan: answered({ data: result.data as ChargingPlanOutput }) };
+}
+
+/** Poll an asynchronous charging optimization job queued by `optimizeCharging`. */
+export async function readChargingJob(jobId: string): Promise<ChargingJob> {
+  return answered(
+    await api.GET("/api/v1/charging/jobs/{job_id}", {
+      params: { path: { job_id: jobId } },
+    }),
+  );
+}
+
+/** Independently validate a proposed charging plan against all hard constraints. */
+export async function validateChargingPlan(
+  problem: ChargingProblem,
+  plan: ChargingPlanOutput,
+): Promise<ChargingValidateResponse> {
+  return answered(
+    await api.POST("/api/v1/charging/validate", {
+      body: { problem, plan },
     }),
   );
 }

@@ -11,13 +11,16 @@ import {
   endSession,
   forgetSession,
   importChargersCsv,
+  listChargingAlgorithms,
   listConfigs,
   listRuns,
   listScenarios,
   NOT_OF_THE_CONTRACT,
   openSession,
+  optimizeCharging,
   proposeRunPlan,
   readCapabilities,
+  readChargingJob,
   readCommand,
   readConfig,
   readJob,
@@ -34,6 +37,7 @@ import {
   sendCommand,
   snapshotRun,
   UNREACHABLE,
+  validateChargingPlan,
 } from "./client";
 import type { Command } from "./generated/command.v1";
 import { commandExamples } from "./generated/examples";
@@ -368,6 +372,89 @@ describe("the client of the API", () => {
       "/api/v1/configs/CFG-1",
       "/api/v1/configs",
       "/api/v1/configs/import-csv",
+    ]);
+  });
+
+  it("calls charging algorithm, sync/async optimize, job poll, and validate routes", async () => {
+    const sampleProblem = {
+      request_id: "REQ-1",
+      scenario_id: "S001",
+      horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+      vehicles: [],
+      chargers: [],
+      station: { station_id: "ST01", max_power_kw: 180 },
+      tariff: [],
+      options: { algorithm: "heuristic" as const, time_limit_ms: 1000 },
+    };
+    const samplePlan = {
+      request_id: "REQ-1",
+      status: "optimal" as const,
+      algorithm: { name: "heuristic", version: "1.0.0", config_hash: "abc", fallback_from: null },
+      solver: null,
+      sessions: [],
+      rejected: [],
+      station_load: [],
+      metrics: {
+        total_energy_kwh: 0,
+        energy_cost: 0,
+        peak_power_kw: 0,
+        total_wait_min: 0,
+        reserve_violations: 0,
+      },
+    };
+
+    calls = stubApi((request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/v1/charging/algorithms") {
+        return json({
+          default_algorithm: "auto",
+          fallback_chain: ["cpsat", "heuristic"],
+          algorithms: [],
+        });
+      }
+      if (url.pathname === "/api/v1/charging/optimize") {
+        if (url.searchParams.get("async_mode") === "true") {
+          return json({ job_id: "CHG-1", request_id: "REQ-1", status: "queued" }, 202);
+        }
+        return json(samplePlan, 200);
+      }
+      if (url.pathname === "/api/v1/charging/jobs/CHG-1") {
+        return json({
+          job_id: "CHG-1",
+          request_id: "REQ-1",
+          status: "completed",
+          plan: samplePlan,
+          error: null,
+          created_at: "2026-12-15T00:00:00Z",
+          started_at: "2026-12-15T00:00:00Z",
+          finished_at: "2026-12-15T00:00:01Z",
+        });
+      }
+      return json({
+        valid: true,
+        violations: [],
+        reserve_violations: 0,
+        metrics: samplePlan.metrics,
+      });
+    });
+
+    const algos = await listChargingAlgorithms();
+    const syncRes = await optimizeCharging(sampleProblem);
+    const asyncRes = await optimizeCharging(sampleProblem, { asyncMode: true });
+    const jobRes = await readChargingJob("CHG-1");
+    const valRes = await validateChargingPlan(sampleProblem, samplePlan);
+
+    expect(algos.default_algorithm).toBe("auto");
+    expect(syncRes.kind).toBe("plan");
+    expect(asyncRes.kind).toBe("accepted");
+    expect(jobRes.status).toBe("completed");
+    expect(valRes.valid).toBe(true);
+    expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
+      "/api/v1/charging/algorithms",
+      "/api/v1/charging/optimize",
+      "/api/v1/charging/optimize?async_mode=true",
+      "/api/v1/charging/jobs/CHG-1",
+      "/api/v1/charging/validate",
     ]);
   });
 });

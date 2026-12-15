@@ -4,12 +4,15 @@ import { Card, Space, Typography } from "antd";
 import { useCallback, useMemo, useState } from "react";
 
 import {
+  ChargingPlaygroundPanel,
   DEFAULT_CHARGING_DRAFT,
   type ChargingConfigDraft,
   draftFromVersion,
   findConfigVersion,
   ResourceConfigPanel,
+  TariffEditorPanel,
   validateChargingConfigDraft,
+  WeightsPresetPanel,
 } from "@/features/charging";
 import {
   ApiError,
@@ -127,6 +130,25 @@ export function ChargingPage() {
           }}
         />
       </Card>
+
+      <TariffEditorPanel
+        tariff={draft.tariff}
+        shiftLengthMin={draft.shift_length_min}
+        onChangeTariff={(tariff, nextShift) =>
+          setDraft((prev) => ({
+            ...prev,
+            tariff,
+            shift_length_min: nextShift ?? prev.shift_length_min,
+          }))
+        }
+      />
+
+      <WeightsPresetPanel
+        weights={draft.weights}
+        onChangeWeights={(weights) => setDraft((prev) => ({ ...prev, weights }))}
+      />
+
+      <ChargingPlaygroundPanel draft={draft} runWithSession={runWithSession} />
     </div>
   );
 }

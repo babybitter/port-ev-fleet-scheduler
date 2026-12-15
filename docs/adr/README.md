@@ -42,6 +42,7 @@
 | [0036](0036-console-read-models-kpi-traceability-and-resource-gantt.md)   | 调度台只读模型 API、KPI 事件溯源与资源甘特视图                 | 已采纳 |
 | [0037](0037-confirmation-flow-disturbance-injection-and-audit-trail.md)   | 确认流、扰动与数据质量注入面板及审计轨迹                       | 已采纳 |
 | [0038](0038-immutable-charging-config-versions-and-csv.md)                | 不可变充电配置版本与 CSV 双重校验导入导出                      | 已采纳 |
+| [0039](0039-tariff-editor-weight-presets-and-charging-playground.md)      | 分时电价编辑器、调度权重预设与在线试算面板                     | 已采纳 |
 
 约定：
 
