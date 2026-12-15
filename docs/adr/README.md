@@ -48,6 +48,7 @@
 | [0042](0042-full-target-kpi-acceptance-report.md)                         | 全目标 KPI 验收运行器与自动化报告生成                          | 已采纳 |
 | [0043](0043-performance-concurrency-and-stability-verification.md)        | 性能、满载并发非阻塞与长时稳定性验证方案                       | 已采纳 |
 | [0044](0044-production-compose-offline-bundle-and-backup-restore.md)      | 生产部署档、离线交付包与 PostgreSQL 备份恢复方案               | 已采纳 |
+| [0045](0045-phase4-documentation-suite-and-final-acceptance.md)           | 第四阶段工程文档体系、可运行充电插件示例与全项目整体验收       | 已采纳 |
 
 约定：
 

@@ -6,7 +6,7 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：第四阶段整体验收推进中（已完成 Linux CI 闭环、全目标 KPI 验收、性能/并发/稳定性验证与生产离线部署/备份恢复）。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过）；重排 P95 5.61 ms、满载并发 HTTP 读 P95 45.53 ms、API 2 分钟内存压测尾段斜率 -0.014 MiB/min；加固生产栈 `smoke.sh` 16/16 通过、离线包 SHA-256 校验与加载通过、备份恢复 8,640 行逐字段无损核对通过。
+> **项目状态：第四阶段与全项目整体验收完成。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过，`KPI-08` 人工评审脚本与记录表已就绪）；重排 P95 5.61 ms、满载并发 HTTP 读 P95 45.53 ms、API 2 分钟内存压测尾段斜率 -0.014 MiB/min；加固生产栈 `smoke.sh` 16/16 通过、离线包 SHA-256 校验与加载通过、备份恢复 8,640 行逐字段无损核对通过；全仓 Python（2,208 passed，分支覆盖率 95.64%）、前端单测（105 passed）、Playwright 端到端（19 passed）、示例充电插件（2 passed）与 CI KPI 门禁全绿。
 
 ## 功能特性
 
@@ -32,11 +32,12 @@
 | 业务页面               | 调度台（运行控制、2D/3D 态势、KPI 事件溯源、基线对比、决策理由、资源甘特、扰动注入、计划审批确认流与审计轨迹）、回放台、充电配置（资源管理、不可变版本、CSV 导入导出、分时电价编辑器、权重预设与在线试算）与评估实验室（多场景/多策略租约评估、配对差值与四格式导出）全部可用                                                           | 可用 |
 | 联合调度               | `joint_rolling` 在同一周期结合充电插件回退链与硬约束预演完成派单与充电协同，0 余量违规，决策 P95 约 386 ms                                                                                                                                                                                                                              | 可用 |
 | 约束规划与强化学习     | `cpsat_rolling`（30 场景总准时率 91.33%、压力场景 83.00%、决策 P95 约 51–55 ms，超时/校验不过自动回退）与 `rl_policy`（Gymnasium 环境、MAPPO 确定性训练、`rl_model` 登记、决策 P95 约 5.5 ms `< 20 ms`、0 余量违规）均已交付                                                                                                            | 可用 |
-| 批量评估               | 30 个场景、多策略与多种子并行批跑，支持数据库租约接管、按负荷分组、配对比较（含 P90 与不利差值保留）、CSV/JSON/Markdown 输出及三重指纹                                                                                                                                                                                                  | 可用 |
+| 批量评估与验收         | 30 个场景、多策略与多种子并行批跑，支持数据库租约接管、按负荷分组、配对比较（含 P90 与不利差值保留）、CSV/JSON/Markdown 输出及三重指纹；内置全目标 KPI 自动化验收运行器（30 场景 × 5 策略、120 单扰动、复合扰动、480 数据质量与 10 种子 RL 重复性）与性能/非阻塞并发/长时内存压测套件                                                   | 可用 |
 | 决策可解释             | 调度台实时展示每次派单与充电决策的选择理由、排除候选及输入指纹，并支持按车号/任务筛选                                                                                                                                                                                                                                                   | 可用 |
 | 可复现                 | 场景、策略、求解器种子分别记录，同种子结果逐条相同；支持三重指纹（代码/数据包/依赖锁）与 10 种子随机策略重复性验收报告                                                                                                                                                                                                                  | 可用 |
-| 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻；现已交付 12 节点 / 17 边路网与 3 充电站三维骨架、集卡空驶/载货/充电/隔离/延迟 3D 模型、零重渲染路径插值及单 Draw-Call 图集 SOC 标牌（60 倍速 `60.02–60.33 FPS`、0 次 >50 ms 长任务），以及含运行选择、`TimeBar`、事件账本与 ECharts 车辆/充电桩检视抽屉的回放台（<1s 拖动）             | 可用 |
+| 实时三维监控与回放     | 路网、集卡、充电位的三维场景，可拖动到任意时刻；现已交付 12 节点 / 17 边路网与 3 充电站三维骨架、集卡空驶/载货/充电/隔离/延迟 3D 模型、零重渲染路径插值及单 Draw-Call 图集 SOC 标牌（60 倍速 `60.20–60.53 FPS`、0 次 >50 ms 长任务），以及含运行选择、`TimeBar`、事件账本与 ECharts 车辆/充电桩检视抽屉的回放台（<1s 拖动）             | 可用 |
 | 扰动与数据质量         | 充电位停运、任务波峰、道路变慢、车辆延迟；缺失/异常 SOC 隔离与恢复、过时遥测/充电位丢弃、重复任务去重；经命令与回执台账注入并在快照续算时锁定已承诺动作；120 个单扰动与 480 个质量用例全部通过校验                                                                                                                                      | 可用 |
+| 生产加固与离线交付     | 只读根文件系统、非 root、资源与日志限额的生产 Compose 档（命名卷）；镜像与依赖离线打包、SHA-256 校验与断网加载脚本；PostgreSQL 二进制备份、校验与无损恢复脚本                                                                                                                                                                           | 可用 |
 
 ## 快速开始
 
@@ -99,7 +100,7 @@ bash infra/scripts/up.sh
 
 ## 最小可用示例
 
-当前能独立运行的是环境自检、契约检查、容器栈、会话与错误结构、数据库迁移、场景数据导入、领域内核、仿真内核与状态机、固定基线策略、滚动启发式、KPI 计算、仿真 Worker 与进程池调度、异步运行/作业/能力与命令路由、测试底座和前端应用壳。
+系统已完整交付环境自检、契约校验、开发与生产加固容器栈、会话与错误结构、数据库迁移与数据导入、领域与仿真内核、五档调度策略阶梯、外挂充电优化插件（含可运行示例）、KPI 计算与批量/全目标验收评估、异步作业/事件/WebSocket 链路，以及调度台、回放台、充电配置与评估实验室四大业务页面。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -111,25 +112,29 @@ uv run pytest
 ====================== 1626 passed, 490 skipped in 72.30s ======================
 ```
 
-其中含契约测试（24 份 Schema 与 55 份生成产物核对，数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过校验）；以及领域内核、仿真内核、五档策略阶梯、充电插件与规模基准、强化学习环境与 MAPPO、KPI、批量评估与门禁、持久化、Worker、API、WebSocket 实时事件流与回放、不变量与数据库端到端测试。第 3 步启动容器栈之后，不设 `PORTEV_STACK_URL` 运行 `uv run pytest --cov` 的结果是 `2171 passed, 17 skipped`（分支覆盖率高于 `95%` 门槛）。
+其中含契约测试（24 份 Schema 与 55 份生成产物核对，数据集 11 个文件的列名与契约字段逐一对应，8,640 行全部通过校验）；以及领域内核、仿真内核、五档策略阶梯、充电插件与规模基准、强化学习环境与 MAPPO、KPI、批量评估、全目标验收/性能压测/运维部署测试、持久化、Worker、API、WebSocket 实时事件流与回放、不变量与数据库端到端测试。第 3 步启动容器栈之后，不设 `PORTEV_STACK_URL` 运行 `uv run pytest --cov` 可同时覆盖依赖数据库与容器栈的测试。
 
-要连数据库一起、一次跑完，只需要一条命令：
+要连数据库与容器栈一起、一次跑完，只需要一条命令：
 
 ```bash
 pnpm test:all
 ```
+
+全仓最终验收实测输出：
 
 ```
 [test] stack at http://127.0.0.1:8080
 [test] database: bringing the database of the stack to its latest revision
 [migrate] portev is at 0006
 [test] python: every test, with the coverage floor
-================ 2187 passed, 1 skipped in 682.23s (0:11:22) =================
-Required test coverage of 95.0% reached. Total coverage: 96.14%
+================ 2208 passed, 1 skipped in 1193.39s (0:19:53) ================
+Required test coverage of 95.0% reached. Total coverage: 95.64%
 [test] frontend: the unit tests, with the coverage floor
-      Tests  31 passed (31)
+ Test Files  22 passed (22)
+      Tests  105 passed (105)
+All files | 95.22% Stmts | 85.08% Branch | 93.75% Funcs | 96.01% Lines
 [test] frontend: end to end, in a browser, against the stack
-  11 passed (8.3s)
+  19 passed (53.4s)
 [test] every test passed
 ```
 
@@ -214,17 +219,24 @@ pnpm dev
   ➜  Local:   http://localhost:5173/
 ```
 
-用浏览器打开 <http://localhost:5173>：左边是菜单，通向调度台、回放台、充电配置、评估实验室四个页面，每个页面现在都写着“这一页还在建设中。”；地址不存在的页面是 404 页。右上角是页面与 API 的会话状态。开发服务器把 `/api` 与 `/ws` 转给 API（目标由 `API_URL` 指定，见配置说明），API 跑在宿主机上时，先在另一个终端里启动它：
+用浏览器打开 <http://localhost:5173>：左边是菜单，通向调度台、回放台、充电配置、评估实验室四个完整业务页面（地址不存在时展示 404 返回引导页）；右上角是页面与 API 的会话状态。开发服务器把 `/api` 与 `/ws` 转给 API（目标由 `API_URL` 指定，见配置说明），API 跑在宿主机上时，先在另一个终端里启动它：
 
 ```bash
 uv run uvicorn portev.api.app:create_app --factory --reload
 ```
 
-API 在运行时右上角是“操作员会话”，页面里的改动就能发出去。API 没有启动时页面照常可看，右上角写“连不上 API：页面可以看，改动无法提交。”，并给出“重试”按钮。按 `Ctrl+C` 停止。前端自己的单元测试是 `pnpm test`；在浏览器里打开页面、对着容器栈跑的端到端测试是 `pnpm test:e2e`。
+API 在运行时右上角是“操作员会话”，调度操作、扰动注入、配置保存与评估发起均可正常提交。API 没有启动时页面照常可看，右上角写“连不上 API：页面可以看，改动无法提交。”，并给出“重试”按钮。按 `Ctrl+C` 停止。前端自己的单元测试是 `pnpm test`；在浏览器里打开页面、对着容器栈跑的端到端测试是 `pnpm test:e2e`。
 
 容器栈里的页面（<http://127.0.0.1:8080>）是同一套前端的生产构建，由它自己的 nginx 转给容器里的 API，不需要再启动什么。
 
-一次运行的 KPI 由 `portev.eval` 从事件算出（见[决策记录 0021](docs/adr/0021-kpi-of-a-run.md)）。从命令行加载场景、运行调度策略并输出 KPI 的示例，会随评估命令的交付补充到本节。
+**8. 运行批量评估、KPI 门禁与示例充电插件：**
+
+```bash
+uv run python -m portev.batch_eval.gate --workers 2
+uv run pytest examples/charging_plugin/tests -v
+```
+
+`portev.batch_eval.gate` 在 30 个标准场景上核对零余量违规、固定基线/滚动启发式 KPI 与重排时延 P95 门槛；`examples/charging_plugin` 演示如何编写外挂充电优化算法并通过官方 `assert_optimizer_conformance` 一致性套件，完整步骤见[充电优化插件开发指南](docs/guides/charging-plugin-guide.md)。
 
 ## 配置说明
 
@@ -343,6 +355,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `bash infra/scripts/backup-db.sh [file.dump]`                                                | 对命名卷中的 PostgreSQL 执行自定义格式二进制备份并生成 `.sha256` 校验和                                                                  |
 | `bash infra/scripts/restore-db.sh <file.dump> [db]`                                          | 校验 `.sha256` 后恢复到目标库（默认开发库，可指定独立恢复库）                                                                            |
 | `bash infra/scripts/offline-pack.sh [dist/offline-bundle]`                                   | 导出 4 份容器镜像、预构建前端与 Compose/脚本的离线交付包与 SHA-256 清单（配合 `offline-verify.sh` / `offline-load.sh` 校验加载）         |
+| `uv run pytest examples/charging_plugin/tests -v`                                            | 运行可运行示例充电插件（`example_edf`）的官方一致性测试与 entry points 发现测试                                                          |
 
 ## 项目结构
 
@@ -354,10 +367,11 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `contracts/`         | 数据契约：`schemas/` 下的 JSON Schema、`examples/` 样例、`events/` 事件目录、`openapi/` 快照、生成脚本   |
 | `infra/`             | 容器栈：`compose.yaml`、`docker/` 三个 Dockerfile、`nginx/` 代理配置、`postgres/` 初始化脚本、`scripts/` |
 | `tests/`             | 跨模块的契约测试、数据库测试、不变量测试与容器栈冒烟；仓库根的 `conftest.py` 是全部测试共用的夹具        |
-| `docs/`              | 方案、调研与基线、数据集；`docs/adr/` 是决策记录                                                         |
+| `docs/`              | 原始方案、调研与基线、数据集；`docs/adr/` 是决策记录，`docs/guides/` 是交付工程与运维指南                |
+| `examples/`          | 可运行扩展示例：`examples/charging_plugin/` 演示第三方充电优化插件与官方一致性测试                       |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出及 `python -m portev.batch_eval.gate` CI KPI 回归门槛；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、四个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器、`/ws`（`events-v1`）客户端，以及按需懒加载的 `scene3d` 三维港区与集卡实时动画视图（调度台首页已挂载）。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出、`python -m portev.batch_eval.gate` CI KPI 回归门槛、`python -m portev.batch_eval.acceptance` 全目标 KPI 验收报告生成器及 `python -m portev.batch_eval.performance` 性能/并发/稳定性验证套件；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、四个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器、`/ws`（`events-v1`）客户端，以及按需懒加载的 `scene3d` 三维港区与集卡实时动画视图（调度台首页已挂载）。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 
@@ -389,7 +403,7 @@ Docker Desktop 没在运行，或者刚重启过。先启动它，等 `docker in
 清理过镜像时，还在运行的容器可能指向已经没有标签的旧镜像，容器本身照常工作。下一次 `bash infra/scripts/up.sh` 会重新构建并创建容器，之后恢复显示镜像名。
 
 **未启动容器栈时 `uv run pytest` 有较多测试显示 skipped**
-跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照、模型登记）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证，当前已验证全仓 Python `2198 passed, 1 skipped`（分支覆盖率 `95.73%` ≥ `95%`）、前端单测 `22 files / 105 passed`（语句 `95.22%` / 分支 `85.08%` / 函数 `93.75%` / 行 `96.01%`）、Playwright 端到端 `19 passed (54.0s)`（覆盖调度台、回放台 `< 1s` 拖动、60 倍速整班 10 车三维回放 `59.80–60.54 FPS` 且 0 次 >50 ms 长任务、确认流/审批/审计、充电配置版本/CSV/电价/权重/在线试算与评估实验室），以及 CI KPI 回归门禁 `uv run python -m portev.batch_eval.gate --workers 2` 全绿（0 违规）。
+跳过的是依赖 PostgreSQL 的测试（数据库与约束验证、命令通道、运行/作业/批落库与真实进程和事件链路 API 联调、数据库不变量对照、模型登记）、16 项容器栈冒烟测试以及 1 项 Windows 上跳过的文件权限检查测试。先 `bash infra/scripts/up.sh`，再 `bash infra/scripts/smoke.sh`；在容器栈运行后通过 `pnpm test:all`（`bash infra/scripts/test.sh`）一次跑完全部验证，最终验收实测全仓 Python `2208 passed, 1 skipped`（分支覆盖率 `95.64%` ≥ `95%`）、前端单测 `22 files / 105 passed`（语句 `95.22%` / 分支 `85.08%` / 函数 `93.75%` / 行 `96.01%`）、Playwright 端到端 `19 passed (53.4s)`（覆盖调度台、回放台 `< 1s` 拖动、60 倍速整班 10 车三维回放 `60.20–60.53 FPS` 且 0 次 >50 ms 长任务、确认流/审批/审计、充电配置版本/CSV/电价/权重/在线试算与评估实验室），示例充电插件 `2 passed`，以及 CI KPI 回归门禁 `uv run python -m portev.batch_eval.gate --workers 2` 全绿（0 违规）。
 
 **`pnpm test:e2e` 提示 `Executable doesn't exist`**
 端到端测试用的浏览器还没有下载。运行 `pnpm --dir web exec playwright install chromium`：Windows 上是约 440 MiB 的下载，装好后约 1 GB。浏览器装在 `PLAYWRIGHT_BROWSERS_PATH` 指向的目录，没设时在 `%LOCALAPPDATA%\ms-playwright`；要放到别的盘，先设好这个变量再下载。官方地址最终指向 Google 的存储，连不上或很慢时，可以改从 `.npmrc` 所用的同一个 npm 镜像取同一份文件：
@@ -444,6 +458,13 @@ docker tag public.ecr.aws/docker/library/python:3.12-slim-bookworm python:3.12-s
 - [开发路线图](docs/全新系统搭建方案-4-开发路线图.md)
 - [调研与基线](docs/调研与基线.md)：规则口径、数据字典与验收目标
 - [契约说明](contracts/README.md)与[事件目录 v1](contracts/events/catalog.v1.md)
+- [工程文档与使用指南索引](docs/guides/README.md)：
+  - [架构说明与数据流总览](docs/guides/architecture.md)
+  - [OpenAPI 与事件目录指引](docs/guides/api-and-events.md)
+  - [充电优化插件开发指南](docs/guides/charging-plugin-guide.md)（配套可运行示例 [`examples/charging_plugin/`](examples/charging_plugin/README.md)）
+  - [数据字典与场景包说明](docs/guides/data-dictionary-and-scenario-packs.md)
+  - [运维与评审操作手册](docs/guides/operations-and-reviewer-manual.md)（含 30 分钟跑通路径与 90 秒评审记录表模板）
+- [架构决策记录（0001–0045）](docs/adr/README.md)
 
 ## 致谢
 

@@ -78,6 +78,9 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
     testTimeout: 15_000,
+    // Cap worker concurrency so jsdom + V8 coverage runs reliably without thrashing
+    // multi-core hosts when Ant Design and ECharts test files execute in parallel.
+    maxWorkers: 4,
     coverage: {
       provider: "v8",
       // What is written by hand. Not the tests and their stand-ins; not what is

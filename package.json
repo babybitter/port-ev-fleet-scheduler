@@ -25,8 +25,8 @@
     "test:coverage": "pnpm --dir web test:coverage",
     "test:e2e": "pnpm --dir web test:e2e",
     "test:all": "bash infra/scripts/test.sh",
-    "format": "prettier --write --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr \"*.{json,yml,yaml,md}\"",
-    "format:check": "prettier --check --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr \"*.{json,yml,yaml,md}\""
+    "format": "prettier --write --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr docs/guides \"*.{json,yml,yaml,md}\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern web infra contracts tests .github docs/adr docs/guides \"*.{json,yml,yaml,md}\""
   },
   "devDependencies": {
     "prettier": "3.10.2"
