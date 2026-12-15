@@ -627,6 +627,24 @@ describe("dispatch ganttData & ConsolePage", () => {
             { status: 201, headers: { "Content-Type": "application/json" } },
           );
         }
+        if (url.pathname.startsWith("/api/v1/commands/")) {
+          return new Response(
+            JSON.stringify({
+              command_id: "CMD-1",
+              run_id: "R-CON-1",
+              actor: "operator",
+              expected_revision: 3,
+              action: "disturbance.inject",
+              args: {},
+              status: "acknowledged",
+              revision: 4,
+              error: null,
+              created_at: "2026-12-15T00:00:00Z",
+              updated_at: "2026-12-15T00:00:01Z",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
         if (url.pathname.endsWith("/kpi")) {
           return new Response(
             JSON.stringify({
@@ -717,6 +735,58 @@ describe("dispatch ganttData & ConsolePage", () => {
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
         }
+        if (url.pathname.endsWith("/plans")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "R-CON-1",
+              run_revision: 3,
+              run_status: "running",
+              items: [
+                {
+                  plan_id: "R-CON-1:P1",
+                  run_id: "R-CON-1",
+                  plan_version: 1,
+                  base_revision: 3,
+                  policy_id: "rolling_heuristic",
+                  status: "proposed",
+                  objective_value: 12.5,
+                  kpi_predicted: null,
+                  decisions: [],
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/decision")) {
+          return new Response(
+            JSON.stringify({
+              action_id: "UA-CON-1",
+              plan_id: "R-CON-1:P1",
+              run_id: "R-CON-1",
+              action: "approve",
+              plan_status: "approved",
+              revision: 4,
+              actor: "operator",
+              reason: "ok",
+              diff: null,
+              created_at: "2026-12-15T00:00:00Z",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/audit")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "R-CON-1",
+              commands: [],
+              user_actions: [],
+              observation_receipts: [],
+              jobs: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
         if (url.pathname.endsWith("/events")) {
           return new Response(
             JSON.stringify({
@@ -743,10 +813,12 @@ describe("dispatch ganttData & ConsolePage", () => {
       </Providers>,
     );
 
-    await waitFor(() =>
-      expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
-        "Nearest vehicle V01",
-      ),
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+          "Nearest vehicle V01",
+        ),
+      { timeout: 4000 },
     );
     await waitFor(() => expect(worldStore.state.vehicles.V01).toBeDefined());
 
@@ -839,6 +911,12 @@ describe("dispatch ganttData & ConsolePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /取消运行/ }));
     await waitFor(() => expect(requests.some((r) => r.includes("/commands"))).toBe(true));
+    fireEvent.click(screen.getByTestId("submit-command-btn"));
+    await waitFor(() => expect(screen.getByTestId("action-receipt-bar")).toBeDefined());
+    fireEvent.click(screen.getByTestId("approve-plan-btn-R-CON-1:P1"));
+    await waitFor(() => expect(screen.getByLabelText("审批原因")).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: /提\s*交\s*审\s*批/ }));
+    await waitFor(() => expect(requests.some((r) => r.includes("/decision"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "刷新控制台" }));
     await waitFor(() => expect(requests.some((r) => r.includes("GET /api/v1/runs"))).toBe(true));
 

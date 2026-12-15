@@ -32,7 +32,25 @@ export type RunKpiResponse = components["schemas"]["RunKpiResponse"];
 export type DispatchDecisionItem = components["schemas"]["DispatchDecisionItem"];
 export type DispatchDecisionPage = components["schemas"]["DispatchDecisionPage"];
 export type RunStateResponse = components["schemas"]["RunStateResponse"];
-export type { Accepted, AdvanceRequest, Job, KpiSummary, KpiTaskResult, Run, RunRequest, Scenario };
+export type RunPlansResponse = components["schemas"]["RunPlansResponse"];
+export type PlanItem = components["schemas"]["PlanItem"];
+export type ProposePlanRequest = components["schemas"]["ProposePlanRequest"];
+export type PlanDecisionRequest = components["schemas"]["PlanDecisionRequest"];
+export type PlanDecisionResponse = components["schemas"]["PlanDecisionResponse"];
+export type RunAuditResponse = components["schemas"]["RunAuditResponse"];
+export type AuditCommandItem = components["schemas"]["AuditCommandItem"];
+export type UserActionItem = components["schemas"]["UserActionItem"];
+export type {
+  Accepted,
+  AdvanceRequest,
+  Command,
+  Job,
+  KpiSummary,
+  KpiTaskResult,
+  Run,
+  RunRequest,
+  Scenario,
+};
 
 // The two failures that are no answer of the API, next to the codes of the
 // contract.
@@ -366,6 +384,51 @@ export async function readRunState(runId: string): Promise<RunStateResponse> {
   return answered(
     await api.GET("/api/v1/runs/{run_id}/state", {
       params: { path: { run_id: runId } },
+    }),
+  );
+}
+
+/** List proposed and historical dispatch plans for a run. */
+export async function readRunPlans(runId: string): Promise<RunPlansResponse> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/plans", {
+      params: { path: { run_id: runId } },
+    }),
+  );
+}
+
+/** Snapshot the run's current revision as a reviewable `proposed` plan. */
+export async function proposeRunPlan(
+  runId: string,
+  body: ProposePlanRequest = {},
+): Promise<PlanItem> {
+  return answered(
+    await api.POST("/api/v1/runs/{run_id}/plans", {
+      params: { path: { run_id: runId } },
+      body,
+    }),
+  );
+}
+
+/** Approve, modify, or reject a proposed plan (checks revision and records `user_action`). */
+export async function decideRunPlan(
+  runId: string,
+  planId: string,
+  body: PlanDecisionRequest,
+): Promise<PlanDecisionResponse> {
+  return answered(
+    await api.POST("/api/v1/runs/{run_id}/plans/{plan_id}/decision", {
+      params: { path: { run_id: runId, plan_id: planId } },
+      body,
+    }),
+  );
+}
+
+/** Read unified audit trail (commands, user actions, observation receipts, jobs). */
+export async function readRunAudit(runId: string, limit = 100): Promise<RunAuditResponse> {
+  return answered(
+    await api.GET("/api/v1/runs/{run_id}/audit", {
+      params: { path: { run_id: runId }, query: { limit } },
     }),
   );
 }

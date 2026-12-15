@@ -6,19 +6,23 @@ import {
   advanceRun,
   ApiError,
   createRun,
+  decideRunPlan,
   endSession,
   forgetSession,
   listRuns,
   listScenarios,
   NOT_OF_THE_CONTRACT,
   openSession,
+  proposeRunPlan,
   readCapabilities,
   readCommand,
   readJob,
   readRun,
+  readRunAudit,
   readRunDecisions,
   readRunEvents,
   readRunKpi,
+  readRunPlans,
   readRunSnapshot,
   readRunState,
   readScenario,
@@ -310,6 +314,10 @@ describe("the client of the API", () => {
     });
     await readRunDecisions("R1");
     await readRunState("R1");
+    await readRunPlans("R1");
+    await proposeRunPlan("R1");
+    await decideRunPlan("R1", "P1", { action: "approve", expected_revision: 0, reason: "ok" });
+    await readRunAudit("R1", 50);
 
     expect(calls.map((c) => new URL(c.url).pathname + new URL(c.url).search)).toEqual([
       "/api/v1/capabilities",
@@ -327,6 +335,10 @@ describe("the client of the API", () => {
       "/api/v1/runs/R1/decisions?offset=0&limit=20&trigger=task.released&vehicle_id=V01&task_id=T001&order=desc",
       "/api/v1/runs/R1/decisions",
       "/api/v1/runs/R1/state",
+      "/api/v1/runs/R1/plans",
+      "/api/v1/runs/R1/plans",
+      "/api/v1/runs/R1/plans/P1/decision",
+      "/api/v1/runs/R1/audit?limit=50",
     ]);
   });
 });

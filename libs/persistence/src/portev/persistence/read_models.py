@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import math
+import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, func, insert, select, update
 
-from portev.persistence.decision import DispatchDecision
+from portev.persistence.commands import ENDED_RUN_STATUSES
+from portev.persistence.decision import Command as CommandRow
+from portev.persistence.decision import CommandOutbox, DispatchDecision, Plan, UserAction
 from portev.persistence.evaluation import ConfigProfile, KpiResult, KpiTaskResult
 from portev.persistence.master_data import (
     Charger,
@@ -26,6 +30,7 @@ from portev.persistence.runtime import (
     ChargeReservation,
     ChargeSession,
     SimEvent,
+    SimJob,
     SimRun,
     TaskState,
     VehicleSocLog,
@@ -875,4 +880,333 @@ def run_state(connection: Connection, run_id: str) -> dict[str, Any] | None:
         "reservations": reservations,
         "charge_sessions": charge_sessions,
         "soc_log": soc_log,
+    }
+
+
+def run_plans(connection: Connection, run_id: str) -> dict[str, Any] | None:
+    """Return proposed and historical plans together with their dispatch decisions."""
+    run_row = (
+        connection.execute(
+            select(SimRun.run_id, SimRun.revision, SimRun.status).where(SimRun.run_id == run_id)
+        )
+        .mappings()
+        .first()
+    )
+    if run_row is None:
+        return None
+
+    plan_rows = (
+        connection.execute(
+            select(Plan).where(Plan.run_id == run_id).order_by(Plan.plan_version.desc()).limit(50)
+        )
+        .mappings()
+        .all()
+    )
+    dec_rows = (
+        connection.execute(
+            select(DispatchDecision)
+            .where(DispatchDecision.run_id == run_id)
+            .order_by(DispatchDecision.decision_seq.desc())
+            .limit(200)
+        )
+        .mappings()
+        .all()
+    )
+    dec_by_plan: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for d in dec_rows:
+        pid = d["plan_id"]
+        if pid is not None:
+            dec_by_plan[str(pid)].append(
+                {
+                    "decision_seq": int(d["decision_seq"]),
+                    "sim_time_min": float(d["sim_time_min"]),
+                    "trigger": str(d["trigger"]),
+                    "action_type": str(d["action_type"]),
+                    "task_id": d["task_id"],
+                    "vehicle_id": d["vehicle_id"],
+                    "charger_id": d["charger_id"],
+                    "rationale": str(d["rationale"]),
+                    "candidates": list(d["candidates"]),
+                    "compute_ms": float(d["compute_ms"]),
+                }
+            )
+
+    items = [
+        {
+            "plan_id": str(p["plan_id"]),
+            "run_id": str(p["run_id"]),
+            "plan_version": int(p["plan_version"]),
+            "base_revision": int(p["base_revision"]),
+            "policy_id": str(p["policy_id"]),
+            "status": str(p["status"]),
+            "objective_value": (
+                float(p["objective_value"]) if p["objective_value"] is not None else None
+            ),
+            "kpi_predicted": p["kpi_predicted"],
+            "decisions": list(reversed(dec_by_plan.get(str(p["plan_id"]), []))),
+        }
+        for p in plan_rows
+    ]
+    return {
+        "run_id": str(run_row["run_id"]),
+        "run_revision": int(run_row["revision"]),
+        "run_status": str(run_row["status"]),
+        "items": items,
+    }
+
+
+def propose_plan(
+    connection: Connection, *, run_id: str, policy_id: str | None = None
+) -> dict[str, Any]:
+    """Create a reviewable `proposed` plan snapshot at the run's current revision."""
+    run_row = (
+        connection.execute(
+            select(
+                SimRun.run_id,
+                SimRun.policy_id,
+                SimRun.revision,
+                SimRun.status,
+                SimRun.last_event_seq,
+            )
+            .where(SimRun.run_id == run_id)
+            .with_for_update()
+        )
+        .mappings()
+        .first()
+    )
+    if run_row is None:
+        raise LookupError(f"Run {run_id!r} does not exist.")
+    if str(run_row["status"]) in ENDED_RUN_STATUSES:
+        raise RuntimeError(f"Run {run_id!r} has already ended as {run_row['status']!r}.")
+
+    max_ver = (
+        connection.execute(
+            select(func.max(Plan.plan_version)).where(Plan.run_id == run_id)
+        ).scalar_one()
+        or 0
+    )
+    next_ver = int(max_ver) + 1
+    rev = int(run_row["revision"])
+    plan_id = f"{run_id}:REV{rev}-V{next_ver}"
+    connection.execute(
+        insert(Plan).values(
+            plan_id=plan_id,
+            run_id=run_id,
+            plan_version=next_ver,
+            base_revision=rev,
+            policy_id=policy_id or str(run_row["policy_id"]),
+            status="proposed",
+            objective_value=None,
+            kpi_predicted={"as_of_seq": int(run_row["last_event_seq"])},
+        )
+    )
+    return {
+        "plan_id": plan_id,
+        "run_id": run_id,
+        "plan_version": next_ver,
+        "base_revision": rev,
+        "policy_id": policy_id or str(run_row["policy_id"]),
+        "status": "proposed",
+        "objective_value": None,
+        "kpi_predicted": {"as_of_seq": int(run_row["last_event_seq"])},
+        "decisions": [],
+    }
+
+
+def decide_plan(
+    connection: Connection,
+    *,
+    run_id: str,
+    plan_id: str,
+    actor: str,
+    action: str,
+    expected_revision: int,
+    reason: str | None,
+    modifications: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Approve, modify, or reject a plan with revision check and `user_action` audit."""
+    run_row = (
+        connection.execute(
+            select(SimRun.run_id, SimRun.revision, SimRun.status)
+            .where(SimRun.run_id == run_id)
+            .with_for_update()
+        )
+        .mappings()
+        .first()
+    )
+    if run_row is None:
+        raise LookupError(f"Run {run_id!r} does not exist.")
+    if str(run_row["status"]) in ENDED_RUN_STATUSES:
+        raise RuntimeError(f"Run {run_id!r} has already ended as {run_row['status']!r}.")
+
+    plan_row = (
+        connection.execute(
+            select(Plan).where(Plan.run_id == run_id, Plan.plan_id == plan_id).with_for_update()
+        )
+        .mappings()
+        .first()
+    )
+    if plan_row is None:
+        raise KeyError(f"Plan {plan_id!r} does not exist on run {run_id!r}.")
+
+    current_revision = int(run_row["revision"])
+    if expected_revision != current_revision or int(plan_row["base_revision"]) != current_revision:
+        raise ValueError(
+            f"Stale revision: expected {expected_revision}, plan base "
+            f"{plan_row['base_revision']}, run is at {current_revision}."
+        )
+    if str(plan_row["status"]) != "proposed":
+        raise RuntimeError(
+            f"Plan {plan_id!r} is already {plan_row['status']!r} and cannot be decided again."
+        )
+
+    new_plan_status = "rejected" if action == "reject" else "approved"
+    connection.execute(update(Plan).where(Plan.plan_id == plan_id).values(status=new_plan_status))
+    next_revision = current_revision + 1
+    connection.execute(update(SimRun).where(SimRun.run_id == run_id).values(revision=next_revision))
+
+    action_id = f"UA-{uuid.uuid4().hex[:12].upper()}"
+    created_at = datetime.now().astimezone()
+    connection.execute(
+        insert(UserAction).values(
+            action_id=action_id,
+            run_id=run_id,
+            actor=actor,
+            action=action,
+            target=plan_id,
+            reason=reason,
+            diff=modifications,
+            created_at=created_at,
+        )
+    )
+    return {
+        "action_id": action_id,
+        "plan_id": plan_id,
+        "run_id": run_id,
+        "action": action,
+        "plan_status": new_plan_status,
+        "revision": next_revision,
+        "actor": actor,
+        "reason": reason,
+        "diff": modifications,
+        "created_at": created_at,
+    }
+
+
+def run_audit(connection: Connection, run_id: str, *, limit: int = 100) -> dict[str, Any] | None:
+    """Return unified audit trail: commands, user actions, observation receipts, and recent jobs."""
+    exists = connection.execute(
+        select(SimRun.run_id).where(SimRun.run_id == run_id)
+    ).scalar_one_or_none()
+    if exists is None:
+        return None
+
+    cmd_rows = (
+        connection.execute(
+            select(CommandRow, CommandOutbox.status.label("outbox_status"))
+            .outerjoin(CommandOutbox, CommandOutbox.command_id == CommandRow.command_id)
+            .where(CommandRow.run_id == run_id)
+            .order_by(CommandRow.created_at.desc())
+            .limit(limit)
+        )
+        .mappings()
+        .all()
+    )
+    commands = []
+    for row in cmd_rows:
+        payload: Mapping[str, Any] = row["payload"]
+        result: Mapping[str, Any] = row["result"] or {}
+        commands.append(
+            {
+                "command_id": str(row["command_id"]),
+                "actor": str(row["actor"]),
+                "expected_revision": int(row["expected_revision"]),
+                "action": str(payload.get("action", "")),
+                "args": dict(payload.get("args") or {}),
+                "status": str(row["status"]),
+                "outbox_status": str(row["outbox_status"] or row["status"]),
+                "revision": result.get("revision"),
+                "error": result.get("error"),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+            }
+        )
+
+    ua_rows = (
+        connection.execute(
+            select(UserAction)
+            .where(UserAction.run_id == run_id)
+            .order_by(UserAction.created_at.desc())
+            .limit(limit)
+        )
+        .mappings()
+        .all()
+    )
+    user_actions = [
+        {
+            "action_id": str(r["action_id"]),
+            "actor": str(r["actor"]),
+            "action": str(r["action"]),
+            "target": str(r["target"]),
+            "reason": r["reason"],
+            "diff": r["diff"],
+            "created_at": r["created_at"],
+        }
+        for r in ua_rows
+    ]
+
+    obs_rows = (
+        connection.execute(
+            select(ObservationReceipt)
+            .where(ObservationReceipt.run_id == run_id)
+            .order_by(ObservationReceipt.receipt_id.desc())
+            .limit(limit)
+        )
+        .mappings()
+        .all()
+    )
+    observation_receipts = [
+        {
+            "receipt_id": int(r["receipt_id"]),
+            "source": str(r["source"]),
+            "event_id": str(r["event_id"]),
+            "entity_id": str(r["entity_id"]),
+            "field": str(r["field"]),
+            "outcome": str(r["outcome"]),
+            "before_value": r["before_value"],
+            "after_value": r["after_value"],
+        }
+        for r in obs_rows
+    ]
+
+    job_rows = (
+        connection.execute(
+            select(SimJob)
+            .where(SimJob.run_id == run_id)
+            .order_by(SimJob.created_at.desc())
+            .limit(20)
+        )
+        .mappings()
+        .all()
+    )
+    jobs_list = [
+        {
+            "job_id": str(r["job_id"]),
+            "op": str(r["op"]),
+            "status": str(r["status"]),
+            "sim_time_min": float(r["sim_time_min"]),
+            "failure": r["failure"],
+            "error": r["error"],
+            "created_at": r["created_at"],
+            "finished_at": r["finished_at"],
+        }
+        for r in job_rows
+    ]
+
+    return {
+        "run_id": run_id,
+        "commands": commands,
+        "user_actions": user_actions,
+        "observation_receipts": observation_receipts,
+        "jobs": jobs_list,
     }

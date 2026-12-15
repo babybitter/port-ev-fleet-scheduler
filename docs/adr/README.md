@@ -40,6 +40,7 @@
 | [0034](0034-fleet-3d-interpolation-and-soc-atlas.md)                      | 集卡三维模型、`useFrame` 路径插值与实例化贴图图集 SOC 标牌     | 已采纳 |
 | [0035](0035-replay-workbench-timebar-and-entity-inspection.md)            | 回放台、运行列表端点与实体 ECharts 检视抽屉                    | 已采纳 |
 | [0036](0036-console-read-models-kpi-traceability-and-resource-gantt.md)   | 调度台只读模型 API、KPI 事件溯源与资源甘特视图                 | 已采纳 |
+| [0037](0037-confirmation-flow-disturbance-injection-and-audit-trail.md)   | 确认流、扰动与数据质量注入面板及审计轨迹                       | 已采纳 |
 
 约定：
 

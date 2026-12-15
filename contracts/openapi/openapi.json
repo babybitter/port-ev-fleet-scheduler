@@ -1263,6 +1263,324 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/plans": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "List dispatch plans for a run",
+        "description": "Returns proposed and historical dispatch plans with linked decisions.",
+        "operationId": "read_run_plans_api_v1_runs__run_id__plans_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunPlansResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Create a reviewable proposed plan snapshot",
+        "description": "Snapshots the run's current revision as a `proposed` plan awaiting operator approval, modification, or rejection.",
+        "operationId": "propose_run_plan_api_v1_runs__run_id__plans_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposePlanRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/plans/{plan_id}/decision": {
+      "post": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Approve, modify, or reject a proposed dispatch plan",
+        "description": "Verifies optimistic `expected_revision` against both the run and plan `base_revision`, updates plan status, advances run revision, and records an immutable `user_action` row.",
+        "operationId": "decide_run_plan_api_v1_runs__run_id__plans__plan_id__decision_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDecisionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/audit": {
+      "get": {
+        "tags": [
+          "read-models"
+        ],
+        "summary": "Read audit trail for a run",
+        "description": "Returns commands, user plan approval actions, observation receipts, and recent simulation jobs for audit inspection.",
+        "operationId": "read_run_audit_api_v1_runs__run_id__audit_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAuditResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/commands": {
       "post": {
         "tags": [
@@ -1725,6 +2043,157 @@
           "config_hash"
         ],
         "title": "Algorithm"
+      },
+      "AuditCommandItem": {
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "title": "Command Id"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "title": "Expected Revision"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "args": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Args"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "outbox_status": {
+            "type": "string",
+            "title": "Outbox Status"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command_id",
+          "actor",
+          "expected_revision",
+          "action",
+          "args",
+          "status",
+          "outbox_status",
+          "revision",
+          "error",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AuditCommandItem"
+      },
+      "AuditJobItem": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "op": {
+            "type": "string",
+            "title": "Op"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "op",
+          "status",
+          "sim_time_min",
+          "failure",
+          "error",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "AuditJobItem"
       },
       "Booking": {
         "properties": {
@@ -3745,6 +4214,64 @@
         ],
         "title": "Node"
       },
+      "ObservationReceiptItem": {
+        "properties": {
+          "receipt_id": {
+            "type": "integer",
+            "title": "Receipt Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "before_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Value"
+          },
+          "after_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "receipt_id",
+          "source",
+          "event_id",
+          "entity_id",
+          "field",
+          "outcome",
+          "before_value",
+          "after_value"
+        ],
+        "title": "ObservationReceiptItem"
+      },
       "Options": {
         "properties": {
           "algorithm": {
@@ -3856,6 +4383,285 @@
         ],
         "title": "Period"
       },
+      "PlanDecisionRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "modify",
+              "reject"
+            ],
+            "title": "Action"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "title": "Expected Revision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "modifications": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "expected_revision"
+        ],
+        "title": "PlanDecisionRequest"
+      },
+      "PlanDecisionResponse": {
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "title": "Action Id"
+          },
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "modify",
+              "reject"
+            ],
+            "title": "Action"
+          },
+          "plan_status": {
+            "type": "string",
+            "title": "Plan Status"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_id",
+          "plan_id",
+          "run_id",
+          "action",
+          "plan_status",
+          "revision",
+          "actor",
+          "reason",
+          "diff",
+          "created_at"
+        ],
+        "title": "PlanDecisionResponse"
+      },
+      "PlanDecisionSummary": {
+        "properties": {
+          "decision_seq": {
+            "type": "integer",
+            "title": "Decision Seq"
+          },
+          "sim_time_min": {
+            "type": "number",
+            "title": "Sim Time Min"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "action_type": {
+            "type": "string",
+            "title": "Action Type"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "vehicle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Id"
+          },
+          "charger_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charger Id"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "compute_ms": {
+            "type": "number",
+            "title": "Compute Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision_seq",
+          "sim_time_min",
+          "trigger",
+          "action_type",
+          "task_id",
+          "vehicle_id",
+          "charger_id",
+          "rationale",
+          "candidates",
+          "compute_ms"
+        ],
+        "title": "PlanDecisionSummary"
+      },
+      "PlanItem": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "plan_version": {
+            "type": "integer",
+            "title": "Plan Version"
+          },
+          "base_revision": {
+            "type": "integer",
+            "title": "Base Revision"
+          },
+          "policy_id": {
+            "type": "string",
+            "title": "Policy Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "objective_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective Value"
+          },
+          "kpi_predicted": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kpi Predicted"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/PlanDecisionSummary"
+            },
+            "type": "array",
+            "title": "Decisions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "run_id",
+          "plan_version",
+          "base_revision",
+          "policy_id",
+          "status",
+          "objective_value",
+          "kpi_predicted",
+          "decisions"
+        ],
+        "title": "PlanItem"
+      },
       "Policy": {
         "properties": {
           "name": {
@@ -3879,6 +4685,23 @@
         ],
         "title": "Policy",
         "description": "A policy a run can be started under."
+      },
+      "ProposePlanRequest": {
+        "properties": {
+          "policy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Id"
+          }
+        },
+        "type": "object",
+        "title": "ProposePlanRequest"
       },
       "ReadinessResponse": {
         "properties": {
@@ -4133,6 +4956,51 @@
         "title": "Run",
         "description": "A run as it stands: what it was started from, how far it has got, and whether a worker process holds it. What the run has said is read from its events."
       },
+      "RunAuditResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/AuditCommandItem"
+            },
+            "type": "array",
+            "title": "Commands"
+          },
+          "user_actions": {
+            "items": {
+              "$ref": "#/components/schemas/UserActionItem"
+            },
+            "type": "array",
+            "title": "User Actions"
+          },
+          "observation_receipts": {
+            "items": {
+              "$ref": "#/components/schemas/ObservationReceiptItem"
+            },
+            "type": "array",
+            "title": "Observation Receipts"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/AuditJobItem"
+            },
+            "type": "array",
+            "title": "Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "commands",
+          "user_actions",
+          "observation_receipts",
+          "jobs"
+        ],
+        "title": "RunAuditResponse"
+      },
       "RunKpiResponse": {
         "properties": {
           "run_id": {
@@ -4203,6 +5071,37 @@
           "event_refs"
         ],
         "title": "RunKpiResponse"
+      },
+      "RunPlansResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "run_revision": {
+            "type": "integer",
+            "title": "Run Revision"
+          },
+          "run_status": {
+            "type": "string",
+            "title": "Run Status"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "run_revision",
+          "run_status",
+          "items"
+        ],
+        "title": "RunPlansResponse"
       },
       "RunRequest": {
         "properties": {
@@ -5061,6 +5960,65 @@
           "loaded_travel_min"
         ],
         "title": "TravelLeg"
+      },
+      "UserActionItem": {
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "title": "Action Id"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "diff": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diff"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_id",
+          "actor",
+          "action",
+          "target",
+          "reason",
+          "diff",
+          "created_at"
+        ],
+        "title": "UserActionItem"
       },
       "Vehicle-Input": {
         "properties": {

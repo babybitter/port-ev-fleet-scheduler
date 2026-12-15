@@ -355,6 +355,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List dispatch plans for a run
+         * @description Returns proposed and historical dispatch plans with linked decisions.
+         */
+        get: operations["read_run_plans_api_v1_runs__run_id__plans_get"];
+        put?: never;
+        /**
+         * Create a reviewable proposed plan snapshot
+         * @description Snapshots the run's current revision as a `proposed` plan awaiting operator approval, modification, or rejection.
+         */
+        post: operations["propose_run_plan_api_v1_runs__run_id__plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/plans/{plan_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve, modify, or reject a proposed dispatch plan
+         * @description Verifies optimistic `expected_revision` against both the run and plan `base_revision`, updates plan status, advances run revision, and records an immutable `user_action` row.
+         */
+        post: operations["decide_run_plan_api_v1_runs__run_id__plans__plan_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read audit trail for a run
+         * @description Returns commands, user plan approval actions, observation receipts, and recent simulation jobs for audit inspection.
+         */
+        get: operations["read_run_audit_api_v1_runs__run_id__audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/commands": {
         parameters: {
             query?: never;
@@ -521,6 +585,61 @@ export interface components {
             config_hash: string;
             /** Fallback From */
             fallback_from?: string | null;
+        };
+        /** AuditCommandItem */
+        AuditCommandItem: {
+            /** Command Id */
+            command_id: string;
+            /** Actor */
+            actor: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Action */
+            action: string;
+            /** Args */
+            args: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Outbox Status */
+            outbox_status: string;
+            /** Revision */
+            revision: number | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** AuditJobItem */
+        AuditJobItem: {
+            /** Job Id */
+            job_id: string;
+            /** Op */
+            op: string;
+            /** Status */
+            status: string;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /** Failure */
+            failure: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /** Booking */
         Booking: {
@@ -1400,6 +1519,25 @@ export interface components {
              */
             zone_type: "yard" | "transfer";
         };
+        /** ObservationReceiptItem */
+        ObservationReceiptItem: {
+            /** Receipt Id */
+            receipt_id: number;
+            /** Source */
+            source: string;
+            /** Event Id */
+            event_id: string;
+            /** Entity Id */
+            entity_id: string;
+            /** Field */
+            field: string;
+            /** Outcome */
+            outcome: string;
+            /** Before Value */
+            before_value: unknown | null;
+            /** After Value */
+            after_value: unknown | null;
+        };
         /** Options */
         Options: {
             /**
@@ -1433,6 +1571,101 @@ export interface components {
              */
             period_type: "valley" | "flat" | "peak" | "sharp";
         };
+        /** PlanDecisionRequest */
+        PlanDecisionRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "modify" | "reject";
+            /** Expected Revision */
+            expected_revision: number;
+            /** Reason */
+            reason?: string | null;
+            /** Modifications */
+            modifications?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PlanDecisionResponse */
+        PlanDecisionResponse: {
+            /** Action Id */
+            action_id: string;
+            /** Plan Id */
+            plan_id: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "modify" | "reject";
+            /** Plan Status */
+            plan_status: string;
+            /** Revision */
+            revision: number;
+            /** Actor */
+            actor: string;
+            /** Reason */
+            reason: string | null;
+            /** Diff */
+            diff: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PlanDecisionSummary */
+        PlanDecisionSummary: {
+            /** Decision Seq */
+            decision_seq: number;
+            /** Sim Time Min */
+            sim_time_min: number;
+            /** Trigger */
+            trigger: string;
+            /** Action Type */
+            action_type: string;
+            /** Task Id */
+            task_id: string | null;
+            /** Vehicle Id */
+            vehicle_id: string | null;
+            /** Charger Id */
+            charger_id: string | null;
+            /** Rationale */
+            rationale: string;
+            /** Candidates */
+            candidates: {
+                [key: string]: unknown;
+            }[];
+            /** Compute Ms */
+            compute_ms: number;
+        };
+        /** PlanItem */
+        PlanItem: {
+            /** Plan Id */
+            plan_id: string;
+            /** Run Id */
+            run_id: string;
+            /** Plan Version */
+            plan_version: number;
+            /** Base Revision */
+            base_revision: number;
+            /** Policy Id */
+            policy_id: string;
+            /** Status */
+            status: string;
+            /** Objective Value */
+            objective_value: number | null;
+            /** Kpi Predicted */
+            kpi_predicted: {
+                [key: string]: unknown;
+            } | null;
+            /** Decisions */
+            decisions: components["schemas"]["PlanDecisionSummary"][];
+        };
         /**
          * Policy
          * @description A policy a run can be started under.
@@ -1448,6 +1681,11 @@ export interface components {
              * @description Version of the policy, as the policy names it.
              */
             version: string;
+        };
+        /** ProposePlanRequest */
+        ProposePlanRequest: {
+            /** Policy Id */
+            policy_id?: string | null;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1564,6 +1802,19 @@ export interface components {
             job: components["schemas"]["portev__contracts__generated__run_v1__Job"] | null;
             worker: components["schemas"]["Worker"];
         };
+        /** RunAuditResponse */
+        RunAuditResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Commands */
+            commands: components["schemas"]["AuditCommandItem"][];
+            /** User Actions */
+            user_actions: components["schemas"]["UserActionItem"][];
+            /** Observation Receipts */
+            observation_receipts: components["schemas"]["ObservationReceiptItem"][];
+            /** Jobs */
+            jobs: components["schemas"]["AuditJobItem"][];
+        };
         /** RunKpiResponse */
         RunKpiResponse: {
             /** Run Id */
@@ -1587,6 +1838,17 @@ export interface components {
             event_refs: {
                 [key: string]: components["schemas"]["KpiEventRef"][];
             };
+        };
+        /** RunPlansResponse */
+        RunPlansResponse: {
+            /** Run Id */
+            run_id: string;
+            /** Run Revision */
+            run_revision: number;
+            /** Run Status */
+            run_status: string;
+            /** Items */
+            items: components["schemas"]["PlanItem"][];
         };
         /**
          * RunRequest
@@ -1917,6 +2179,28 @@ export interface components {
             loaded_distance_km: number;
             /** Loaded Travel Min */
             loaded_travel_min: number;
+        };
+        /** UserActionItem */
+        UserActionItem: {
+            /** Action Id */
+            action_id: string;
+            /** Actor */
+            actor: string;
+            /** Action */
+            action: string;
+            /** Target */
+            target: string;
+            /** Reason */
+            reason: string | null;
+            /** Diff */
+            diff: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** Vehicle */
         "Vehicle-Input": {
@@ -2987,6 +3271,231 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunStateResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_plans_api_v1_runs__run_id__plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPlansResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    propose_run_plan_api_v1_runs__run_id__plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ProposePlanRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_run_plan_api_v1_runs__run_id__plans__plan_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDecisionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_run_audit_api_v1_runs__run_id__audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAuditResponse"];
                 };
             };
             /** @description Not Found */

@@ -4,11 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import {
+  ActionReceiptBar,
+  AuditTrailPanel,
+  type CommandSubmission,
   DecisionRationalePanel,
+  DisturbancePanel,
+  PlanApprovalPanel,
   ResourceGanttTabs,
   RunControlBar,
   YardCanvas2D,
 } from "@/features/dispatch";
+import type { ActionReceiptEntry } from "@/features/dispatch";
 import { BaselineComparisonPanel, KpiStrip } from "@/features/kpi";
 import { createCachedReplayFetcher } from "@/features/replay";
 import { PortSceneView } from "@/features/scene3d";
@@ -17,14 +23,20 @@ import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
 import {
   advanceRun,
   ApiError,
+  type Command,
   createRun,
+  decideRunPlan,
   listRuns,
   listScenarios,
   openSession,
+  proposeRunPlan,
   readCapabilities,
+  readCommand,
   readJob,
+  readRunAudit,
   readRunDecisions,
   readRunKpi,
+  readRunPlans,
   readScenario,
   retryJob,
   sendCommand,
@@ -51,6 +63,11 @@ export function ConsolePage() {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [receipts, setReceipts] = useState<ActionReceiptEntry[]>([]);
+
+  const pushReceipt = useCallback((entry: ActionReceiptEntry) => {
+    setReceipts((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
+  }, []);
 
   const fetcher = useMemo(() => createCachedReplayFetcher(), []);
   const bridgeRef = useRef<ReturnType<typeof createWorldWsBridge> | null>(null);
@@ -116,6 +133,18 @@ export function ConsolePage() {
     enabled: Boolean(effectiveRunId),
   });
 
+  const plansQuery = useQuery({
+    queryKey: ["run-plans", effectiveRunId, selectedRun?.revision],
+    queryFn: () => readRunPlans(effectiveRunId!),
+    enabled: Boolean(effectiveRunId),
+  });
+
+  const auditQuery = useQuery({
+    queryKey: ["run-audit", effectiveRunId, selectedRun?.revision],
+    queryFn: () => readRunAudit(effectiveRunId!),
+    enabled: Boolean(effectiveRunId),
+  });
+
   const kpi = useMemo(
     () => (kpiQuery.data && kpiQuery.data.summary ? kpiQuery.data : null),
     [kpiQuery.data],
@@ -124,6 +153,14 @@ export function ConsolePage() {
     () =>
       decisionsQuery.data && Array.isArray(decisionsQuery.data.items) ? decisionsQuery.data : null,
     [decisionsQuery.data],
+  );
+  const plans = useMemo(
+    () => (plansQuery.data && Array.isArray(plansQuery.data.items) ? plansQuery.data : null),
+    [plansQuery.data],
+  );
+  const audit = useMemo(
+    () => (auditQuery.data && Array.isArray(auditQuery.data.commands) ? auditQuery.data : null),
+    [auditQuery.data],
   );
   const scenarioDetail = useMemo(
     () =>
@@ -136,9 +173,14 @@ export function ConsolePage() {
   const refreshAll = useCallback(async () => {
     await runsQuery.refetch();
     if (effectiveRunId) {
-      await Promise.all([kpiQuery.refetch(), decisionsQuery.refetch()]);
+      await Promise.all([
+        kpiQuery.refetch(),
+        decisionsQuery.refetch(),
+        plansQuery.refetch(),
+        auditQuery.refetch(),
+      ]);
     }
-  }, [effectiveRunId, runsQuery, kpiQuery, decisionsQuery]);
+  }, [effectiveRunId, runsQuery, kpiQuery, decisionsQuery, plansQuery, auditQuery]);
 
   const syncRunEvents = useCallback(
     async (runId: string) => {
@@ -282,6 +324,47 @@ export function ConsolePage() {
     [fetcher, pollJobUntilSettled, refreshAll, runWithSession, runsQuery, selectedRunId],
   );
 
+  const handleCommandSubmission = useCallback(
+    async (submission: CommandSubmission): Promise<Command> => {
+      if (!effectiveRunId) {
+        throw new Error("请先选择运行");
+      }
+      let receipt = await runWithSession(() => sendCommand(effectiveRunId, submission));
+      const title =
+        submission.action === "disturbance.inject"
+          ? `扰动命令 · ${String(submission.args.event_type ?? "")} (${submission.command_id})`
+          : `观测命令 · ${String(submission.args.fault_type ?? "")} (${submission.command_id})`;
+
+      pushReceipt({
+        id: receipt.command_id,
+        kind: "command",
+        title,
+        status: receipt.status,
+        detail: `期望 rev ${receipt.expected_revision}`,
+        error: receipt.error ?? null,
+        revision: receipt.revision,
+      });
+
+      // Poll queued receipt briefly until settled.
+      for (let attempt = 0; attempt < 15 && receipt.status === "queued"; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
+        receipt = await readCommand(receipt.command_id);
+        pushReceipt({
+          id: receipt.command_id,
+          kind: "command",
+          title,
+          status: receipt.status,
+          detail: `期望 rev ${receipt.expected_revision}`,
+          error: receipt.error ?? null,
+          revision: receipt.revision,
+        });
+      }
+      await refreshAll();
+      return receipt;
+    },
+    [effectiveRunId, pushReceipt, refreshAll, runWithSession],
+  );
+
   const eventLog = useMemo(
     () => worldStore.getEventLog(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,6 +400,8 @@ export function ConsolePage() {
           closable={{ onClose: () => setActionError(null) }}
         />
       )}
+
+      <ActionReceiptBar receipts={receipts} />
 
       <RunControlBar
         scenarios={scenarios}
@@ -446,6 +531,51 @@ export function ConsolePage() {
         world={worldStore.getState()}
         shiftLengthMin={shiftLengthMin}
       />
+
+      {effectiveRunId && (
+        <>
+          <DisturbancePanel
+            disabled={Boolean(
+              selectedRun && ["finished", "cancelled", "failed"].includes(selectedRun.status),
+            )}
+            currentRevision={selectedRun?.revision ?? 0}
+            currentSimTimeMin={selectedRun?.sim_time_min ?? 0}
+            onSubmitCommand={handleCommandSubmission}
+          />
+          <PlanApprovalPanel
+            plans={plans}
+            loading={plansQuery.isLoading}
+            canPropose={Boolean(
+              selectedRun && !["finished", "cancelled", "failed"].includes(selectedRun.status),
+            )}
+            onPropose={async () => {
+              const proposed = await runWithSession(() => proposeRunPlan(effectiveRunId));
+              pushReceipt({
+                id: `PROP-${proposed.plan_id}`,
+                kind: "plan_decision",
+                title: `已生成待审批计划 · ${proposed.plan_id}`,
+                status: "queued",
+                detail: `基线 rev ${proposed.base_revision}，请点击审批确认`,
+                revision: proposed.base_revision,
+              });
+              await refreshAll();
+            }}
+            onDecide={async (planId, body) => {
+              const res = await runWithSession(() => decideRunPlan(effectiveRunId, planId, body));
+              pushReceipt({
+                id: res.action_id,
+                kind: "plan_decision",
+                title: `计划审批 · ${res.action} (${res.plan_id})`,
+                status: res.plan_status,
+                detail: res.reason ?? `操作者 ${res.actor}`,
+                revision: res.revision,
+              });
+              await refreshAll();
+            }}
+          />
+          <AuditTrailPanel audit={audit} loading={auditQuery.isLoading} />
+        </>
+      )}
     </div>
   );
 }

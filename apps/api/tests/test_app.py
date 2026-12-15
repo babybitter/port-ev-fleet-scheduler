@@ -35,6 +35,9 @@ ROUTES = {
     "/api/v1/runs/{run_id}/kpi",
     "/api/v1/runs/{run_id}/decisions",
     "/api/v1/runs/{run_id}/state",
+    "/api/v1/runs/{run_id}/plans",
+    "/api/v1/runs/{run_id}/plans/{plan_id}/decision",
+    "/api/v1/runs/{run_id}/audit",
 }
 
 
