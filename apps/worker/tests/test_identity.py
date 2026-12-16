@@ -6,6 +6,7 @@ is kept with every run that is started, and says which code computed it.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -19,6 +20,11 @@ from portev.worker import identity
 
 SIXTY_FOUR_OF_HEX = re.compile(r"[0-9a-f]{64}")
 THE_KERNELS = ("portev.domain", "portev.sim", "portev.dispatch")
+# The policies every environment has, whatever optional extras are installed.
+# ``rl_policy`` is registered by ``portev.rl.lazy`` only where ``portev-rl`` is
+# installed, so it is asked for by name only when that import can succeed.
+CERTAIN_POLICIES = ("cpsat_rolling", "fcfs_baseline", "joint_rolling", "rolling_heuristic")
+RL_IS_INSTALLED = importlib.util.find_spec("portev.rl") is not None
 
 
 @pytest.fixture
@@ -98,13 +104,12 @@ def test_every_policy_of_the_registry_is_named_with_its_version() -> None:
     assert [policy.model_dump() for policy in identity.policies()] == [
         Policy(name=name, version=str(make(name).version)).model_dump() for name in names()
     ]
-    assert [policy.name for policy in identity.policies()] == [
-        "cpsat_rolling",
-        "fcfs_baseline",
-        "joint_rolling",
-        "rl_policy",
-        "rolling_heuristic",
-    ]
+    # Every policy is named, and nothing is named that is not registered: the
+    # list is read from the registry rather than written out, so an optional
+    # policy is reported exactly where it is installed.
+    assert [policy.name for policy in identity.policies()] == list(names())
+    assert set(CERTAIN_POLICIES) <= set(names())
+    assert ("rl_policy" in names()) is RL_IS_INSTALLED
 
 
 def test_what_a_worker_says_of_itself_is_what_the_api_tells_a_client() -> None:

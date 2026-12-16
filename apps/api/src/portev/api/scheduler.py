@@ -200,15 +200,15 @@ class JobLoop:
         return self._thread is not None and self._thread.is_alive()
 
     def start(self) -> None:
-        """Abandon orphaned ``running`` jobs from a prior API process, then start scheduling."""
+        """Start the scheduling loop without requiring database tables to exist yet.
+
+        Per ADR 0007, the API process starts cleanly against a fresh unmigrated
+        database so liveness probes succeed before one-shot migrations run.
+        Orphaned ``running`` jobs from a prior API process are abandoned on the
+        first successful scheduler tick once the schema is available.
+        """
         if self._thread is not None:
             raise RuntimeError("the job scheduler is started already")
-        with self._engine.begin() as conn:
-            abandoned = jobs.abandon(conn)
-            if abandoned:
-                LOG.warning(
-                    "marked %d orphaned simulation job(s) as abandoned on startup", abandoned
-                )
         self._stopped.clear()
         self._thread = threading.Thread(target=self._run, name="portev-jobs", daemon=True)
         self._thread.start()
@@ -231,8 +231,18 @@ class JobLoop:
             thread.join(timeout=_JOIN_WAIT_S)
 
     def _run(self) -> None:
+        abandoned_checked = False
         while not self._stopped.is_set():
             try:
+                if not abandoned_checked:
+                    with self._engine.begin() as conn:
+                        abandoned = jobs.abandon(conn)
+                    abandoned_checked = True
+                    if abandoned:
+                        LOG.warning(
+                            "marked %d orphaned simulation job(s) as abandoned on startup",
+                            abandoned,
+                        )
                 self._pool.reap()
                 self._prune_finished()
                 launched = self._claim_available()

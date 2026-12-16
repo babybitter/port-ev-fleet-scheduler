@@ -87,7 +87,7 @@ def test_train_cli_scenario_selector_regimes_and_errors(tmp_path: Path) -> None:
 
 
 def test_rl_model_db_registration_roundtrip(tmp_path: Path) -> None:
-    db_url = os.environ.get("PORTEV_TEST_DB_URL") or database_url()
+    db_url = os.environ.get("PORTEV_TEST_DATABASE_URL") or database_url()
     engine = create_db_engine(db_url)
     model_id = "TEST-MAPPO-UNIT-001"
     try:

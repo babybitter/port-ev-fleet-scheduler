@@ -11,14 +11,16 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from conftest import server_url
+from portev.api.app import create_app
+from portev.api.settings import Settings
 from portev.persistence import migrate
-from portev.persistence.config import database_url
 from portev.persistence.engine import create_db_engine
-from portev.persistence.pack import read_pack
-from portev.persistence.pack.loader import load_pack
+from portev.persistence.pack import load_pack, read_pack
 from portev.persistence.pack.rules import validate_pack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,7 +109,7 @@ def test_all_infra_shell_scripts_pass_bash_syntax_and_avoid_compose_build() -> N
 
 def test_backup_restore_guards_and_lossless_pack_roundtrip(tmp_path: Path) -> None:
     """Verify backup/restore CLI safety guards, manifest validation, and PostgreSQL restore."""
-    admin_url = database_url()
+    admin_url = server_url().render_as_string(hide_password=False)
     probe = create_db_engine(admin_url)
     try:
         with probe.connect():
@@ -219,4 +221,29 @@ def test_backup_restore_guards_and_lossless_pack_roundtrip(tmp_path: Path) -> No
     finally:
         with admin_engine.begin() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{src_db}" WITH (FORCE)'))
+        admin_engine.dispose()
+
+
+def test_api_starts_and_reports_healthy_on_fresh_unmigrated_database() -> None:
+    """API must start cleanly against a brand-new empty DB before migrations run (ADR 0007)."""
+    import time
+
+    server = server_url()
+    empty_db = f"portev_fresh_empty_{os.getpid()}"
+    admin_engine = create_engine(server, isolation_level="AUTOCOMMIT")
+    try:
+        with admin_engine.begin() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{empty_db}" WITH (FORCE)'))
+            conn.execute(text(f'CREATE DATABASE "{empty_db}"'))
+        empty_dsn = server.set(database=empty_db).render_as_string(hide_password=False)
+        app = create_app(Settings(database_url=empty_dsn, job_poll_interval_s=0.05))
+        with TestClient(app) as client:
+            assert client.get("/api/health").status_code == 200
+            assert client.get("/api/ready").status_code == 200
+            # Give the background scheduler thread a tick to confirm missing tables do not crash it.
+            time.sleep(0.15)
+            assert client.get("/api/health").status_code == 200
+    finally:
+        with admin_engine.begin() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{empty_db}" WITH (FORCE)'))
         admin_engine.dispose()

@@ -394,7 +394,12 @@ def test_timeout_snapshot_disturbance_inject_and_startup_abandon(store: Engine) 
     restarted = app_on(_dsn(store), max_workers=2, job_poll_interval_s=0.05)
     with TestClient(restarted) as client:
         headers = _headers(client)
-        abandoned = client.get(f"/api/v1/jobs/{orphan.job_id}").json()
+        # Orphaned jobs are abandoned on the scheduler's first tick, which now runs
+        # after startup so a fresh, not yet migrated database does not crash the API.
+        abandoned = _poll_until(
+            lambda: client.get(f"/api/v1/jobs/{orphan.job_id}").json(),
+            predicate=lambda job: job["status"] != "running",
+        )
         assert abandoned["status"] == "failed"
         assert abandoned["error"]["code"] == "abandoned"
         assert abandoned["can_retry"] is True

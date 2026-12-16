@@ -18,8 +18,10 @@
 1. **用跨平台协议 `_PipeEnd(Protocol)` 替代 `PipeConnection`（`apps/worker/tests/test_process.py`）**：
    - 删除 `from multiprocessing.connection import PipeConnection` 导入，改为定义仅包含 `poll` / `recv` / `send` / `close` 四个方法的结构化 `Protocol`（`_PipeEnd`），注解 `Child.mine`；
    - 与生产代码 `apps/worker/src/portev/worker/entry.py` 的做法保持一致，同时兼容 Windows 的 `multiprocessing.connection.PipeConnection` 与 Linux/POSIX 的 `multiprocessing.connection.Connection`，且满足 `pyproject.toml` 中 `pyright` 的 `pythonPlatform = "All"` 约束。
-2. **补充 `all` 作业端到端时序余量复核**：
-   - 在本地 Linux 容器逐项复现并确认 `test_process.py` 的集合期 `ImportError` 是触发全部三个作业失败的首要根因；同时检查其余 1,660+ 条后端与数据库测试在 Linux + `filterwarnings = ["error"]` 下的行为，确认不存在第二处 Linux 专属导入、权限或警告错误。
+2. **修复远端 Linux CI 在 `6c5babb`（Run `49630679726`）暴露的两处剩余失败**：
+   - **`apps/train/tests/test_train_cli.py`**：`test_rl_model_db_registration_roundtrip` 原先读取不存在的环境变量 `PORTEV_TEST_DB_URL`，导致在 GitHub Actions `tests against PostgreSQL 17`（服务容器只设置 `PORTEV_TEST_DATABASE_URL` 且密码为随机值、不含默认 `portev` 库）下回退连接默认 `portev/portev@127.0.0.1:5432/portev` 触发 `FATAL: password authentication failed`；修正为读取 `PORTEV_TEST_DATABASE_URL`。
+   - **`apps/api/src/portev/api/scheduler.py`**：`JobLoop.start()` 原先在 Uvicorn lifespan 启动阶段同步执行 `jobs.abandon(conn)`，导致在全新空数据卷上运行 `bash infra/scripts/up.sh`（`compose up --no-build --wait`，尚未执行数据库迁移）时 `api` 容器因 `sim_job` 表尚不存在而直接以退出码 `3` 崩溃，违反 ADR 0007 “API 存活不依赖表已迁移”的契约。将 `jobs.abandon(conn)` 移入 `_run()` 调度循环首次成功 tick 执行（与 `CommandLoop._run()` 保持一致），并在 `tests/test_ops_deployment.py` 新增空库启动回归测试；同时将 `tests/test_ops_deployment.py` 中 `test_backup_restore_guards_and_lossless_pack_roundtrip` 改为统一通过 `conftest.server_url()` 连接 PostgreSQL，使该用例在 CI `tests against PostgreSQL 17` 作业中完整执行而非跳过。
+   - **`apps/worker/tests/test_identity.py` 与 `apps/worker/tests/test_process.py`**：将可选 `rl_policy` 断言与 `portev.rl` 是否安装对齐，避免不同依赖集下的导入顺序耦合。
 
 ## 理由
 
@@ -46,3 +48,8 @@
   - `uv run ruff format --check .`（`251 files already formatted`）、`uv run ruff check .`（`All checks passed!`）、`uv run pyright`（`0 errors, 0 warnings, 0 informations`）、`uv run python contracts/generate.py --check`（`55 generated files are up to date`）；
   - `uv run pytest libs/domain/tests libs/sim/tests libs/dispatch/tests libs/eval/tests apps/worker/tests -q`：`1282 passed in 60.68s`；
   - `uv run pytest apps/worker/tests/test_process.py apps/api/tests/test_runs_routes.py -q`：`27 passed in 19.41s`。
+- **远端 Run `49630679726`（`6c5babb`）两处剩余失败修复复验（2026-12-16）**：
+  - `web` 流水线（Run `49630679908`）已全绿；`python` 流水线中 `static`、`contracts`、`kpi_gate` 已全绿，仅 `test`（`test_train_cli.py` 读取 `PORTEV_TEST_DB_URL` 导致认证失败）与 `all`（全新空卷上 `JobLoop.start()` 同步执行 `jobs.abandon(conn)` 导致 `api` 退出码 `3`）两项失败。
+  - 修复后静态与契约检查：`uv run ruff format --check .`、`uv run ruff check .`、`uv run pyright`（`0 errors`）、`uv run python contracts/generate.py --check`（`55 generated files are up to date`）、`pnpm format:check`、`pnpm lint`、`pnpm typecheck` 全通过。
+  - 定向回归测试（`test_ops_deployment.py`、`test_api_runs.py`、`apps/train/tests`、`test_identity.py`、`test_process.py`、`test_runs_routes.py`）：`53 passed in 46.24s`（含全新空库启动回归测试与 `test_train_cli.py` 在非默认密码库上的验证）。
+  - 全新空命名卷容器栈实测（未运行迁移直接 `compose --project-name portev-ci-fresh-check up --no-build --wait`）：`db`、`api`、`web` 三容器全部 `Healthy`，随后 `PORTEV_STACK_URL=http://127.0.0.1:18081 bash infra/scripts/smoke.sh` `16 passed in 0.90s`，验证完成后已清理临时卷并恢复开发容器栈健康。
