@@ -151,14 +151,46 @@ describe("evaluationHelpers pure functions", () => {
       "on_time_completion_rate_pct",
       "准时率",
     );
-    expect(sparseOpt.series[0]!.data).toEqual([0, 0, 0, 0]);
+    // Missing/unparticipated regimes stay null (never fake 0), while genuine 0 is preserved.
+    expect(sparseOpt.series[0]!.data).toEqual([null, null, null, null]);
+
+    const mixedZeroAndNull = buildRegimeComparisonOption(
+      {
+        normal: {
+          scenarios: 1,
+          metrics: { fcfs_baseline: { on_time_completion_rate_pct: 0 } },
+        },
+        stress: {
+          scenarios: 2,
+          metrics: { fcfs_baseline: { on_time_completion_rate_pct: 75.5 } },
+        },
+        all: {
+          scenarios: 3,
+          metrics: { fcfs_baseline: { on_time_completion_rate_pct: 50.33 } },
+        },
+      } as never,
+      ["fcfs_baseline"],
+      "on_time_completion_rate_pct",
+      "准时率",
+    );
+    expect(mixedZeroAndNull.series[0]!.data).toEqual([0, null, 75.5, 50.33]);
 
     const rows = extractPairedDeltaRows(
       COMPLETED_DETAIL.report!.paired_delta as Record<string, unknown>,
     );
     expect(rows).toHaveLength(3);
     expect(rows[0]!.label).toBe("准时完成率");
+    expect(rows[0]!.unfavorable).toBe(false);
+    expect(rows[1]!.unfavorable).toBe(false);
     expect(rows[2]!.group).toBe("stress");
+
+    const regRow = extractPairedDeltaRows({
+      "p-vs-b": {
+        on_time_completion_rate_pct: { mean: -2.5, p90: -1, min: -4, max: -1, n: 2 },
+        mean_tardiness_min: { mean: 1.2, p90: 2, min: 0.5, max: 2, n: 2 },
+      },
+    });
+    expect(regRow.every((r) => r.unfavorable)).toBe(true);
 
     const opt = buildRegimeComparisonOption(
       COMPLETED_DETAIL.report!.groups as never,
@@ -271,10 +303,16 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
       { timeout: 4000 },
     );
     expect(screen.getByTestId("eval-progress-section").textContent).toContain("6 / 6");
+    expect(screen.getByTestId("eval-report-scope-bar").textContent).toContain(
+      "实际基线：fcfs_baseline",
+    );
+    expect(screen.getByTestId("eval-group-sample-counts").textContent).toContain("常态：1 场景");
     expect(screen.getByTestId("eval-regime-chart")).toBeDefined();
     expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain(
       "rolling_heuristic-vs-fcfs_baseline",
     );
+    expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain("pp");
+    expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain("优");
     expect(screen.getByTestId("eval-latency-section").textContent).toContain("P95=2500ms");
     expect(screen.getByTestId("eval-unfavorable-alert")).toBeDefined();
     expect(screen.getByTestId("eval-export-json").getAttribute("href")).toBe(
@@ -511,5 +549,43 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
       expect(screen.getByTestId("eval-status-tag").textContent).toBe("completed"),
     );
     fireEvent.click(screen.getByRole("button", { name: /刷新作业状态/ }));
+  });
+
+  it("surfaces error alerts when evaluation list or detail queries fail", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        if (url.pathname === "/api/v1/evaluations") {
+          return new Response(
+            JSON.stringify({
+              error: { code: "internal", message: "db offline", request_id: "r1" },
+            }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <EvaluationPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    await waitFor(() => expect(screen.getByText("评估基础数据加载失败")).toBeDefined(), {
+      timeout: 5000,
+    });
+    const retryBtns = screen.getAllByRole("button", { name: /^重\s*试$/ });
+    fireEvent.click(retryBtns[0]!);
   });
 });

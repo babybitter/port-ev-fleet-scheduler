@@ -16,6 +16,7 @@ export function BaselineComparisonPanel({ kpi }: BaselineComparisonPanelProps) {
     [kpi.summary, kpi.baseline],
   );
   const b = kpi.baseline;
+  const s = kpi.summary;
 
   return (
     <Card
@@ -24,14 +25,23 @@ export function BaselineComparisonPanel({ kpi }: BaselineComparisonPanelProps) {
       title={
         <Space wrap>
           <span>基线对比与负荷分组指标</span>
-          <Tag color="geekblue">
-            {LOAD_REGIME_LABELS[kpi.summary.load_regime] ?? kpi.summary.load_regime}
-          </Tag>
-          <Tag color="blue">{POLICY_LABELS[kpi.summary.policy] ?? kpi.summary.policy}</Tag>
+          <Tag color="geekblue">{LOAD_REGIME_LABELS[s.load_regime] ?? s.load_regime}</Tag>
+          <Tag color="blue">{POLICY_LABELS[s.policy] ?? s.policy}</Tag>
+          {b && <Tag color="default">参考基线：{POLICY_LABELS[b.policy] ?? b.policy}</Tag>}
         </Space>
       }
     >
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 1fr) 1.4fr", gap: 14 }}>
+      <Typography.Text
+        type="secondary"
+        data-testid="baseline-scale-legend"
+        style={{ display: "block", fontSize: 11, marginBottom: 10 }}
+      >
+        比较口径：百分率（%）、时长（min）与单任务能耗（kWh）按独立纵轴分图展示，避免跨量纲误读；
+        准时/完成率越高越优（差值以百分点 pp 计，分母 {s.task_count}{" "}
+        项任务），逾期/排队/能耗越低越优 （充电排队均时分母 {s.charging_sessions}{" "}
+        次会话，单任务能耗分母 {s.completed_tasks} 项已完成任务）。
+      </Typography.Text>
+      <div className="baseline-compare-grid">
         <Descriptions size="small" bordered column={1}>
           <Descriptions.Item label="准时完成率">
             <Typography.Text strong>

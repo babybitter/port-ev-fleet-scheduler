@@ -40,6 +40,25 @@ const CORE_PAIRED_METRICS: Array<{ key: string; label: string; unit: string }> =
   { key: "mean_charge_wait_min_per_session", label: "单次充电排队", unit: "min" },
 ];
 
+const HIGHER_IS_BETTER_METRICS = new Set([
+  "on_time_completion_rate_pct",
+  "completion_rate_pct",
+  "vehicle_utilization_pct",
+  "quality_handling_rate_pct",
+]);
+
+export function isHigherBetterMetric(metricKey: string): boolean {
+  return HIGHER_IS_BETTER_METRICS.has(metricKey);
+}
+
+export function regimeLabelZh(group: string): string {
+  if (group === "all") return "全部";
+  if (group === "normal") return "常态";
+  if (group === "peak") return "高峰";
+  if (group === "stress") return "压力";
+  return group;
+}
+
 /** Filter scenario IDs belonging to a load regime (`all` returns every scenario ID). */
 export function scenariosForRegime(
   scenarios: readonly ScenarioSummary[],
@@ -75,7 +94,7 @@ export function extractPairedDeltaRows(
           min: entry.min,
           max: entry.max,
           n: entry.n,
-          unfavorable: false,
+          unfavorable: HIGHER_IS_BETTER_METRICS.has(meta.key) ? entry.mean < 0 : entry.mean > 0,
         });
       }
     };
@@ -88,7 +107,9 @@ export function extractPairedDeltaRows(
   return rows;
 }
 
-/** Build ECharts grouped bar option comparing policies across load regimes for one KPI metric. */
+/** Build ECharts grouped bar option comparing policies across load regimes for one KPI metric.
+ * Missing or unparticipated regime-policy cells stay `null` (never filled with fake 0) while genuine 0 is preserved.
+ */
 export function buildRegimeComparisonOption(
   groups: Record<string, { scenarios: number; metrics: Record<string, Record<string, number>> }>,
   policies: readonly string[],
@@ -96,9 +117,11 @@ export function buildRegimeComparisonOption(
   metricLabel: string,
 ) {
   const regimes = ["normal", "peak", "stress", "all"];
-  const labels = regimes.map((r) =>
-    r === "all" ? "全部场景" : r === "normal" ? "常态" : r === "peak" ? "高峰" : "压力",
-  );
+  const labels = regimes.map((r) => {
+    const count = groups[r]?.scenarios;
+    const suffix = count !== undefined ? ` (n=${count})` : "";
+    return `${regimeLabelZh(r)}${suffix}`;
+  });
   return {
     tooltip: { trigger: "axis" as const },
     legend: { top: 4 },
@@ -110,7 +133,9 @@ export function buildRegimeComparisonOption(
       type: "bar" as const,
       data: regimes.map((r) => {
         const val = groups[r]?.metrics?.[pol]?.[metricKey];
-        return val !== undefined ? Number(val.toFixed(2)) : 0;
+        return val !== undefined && val !== null && Number.isFinite(val)
+          ? Number(val.toFixed(2))
+          : null;
       }),
     })),
   };

@@ -102,9 +102,44 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
     expect(violatedCards[0]!.baselineDelta).toBeNull();
 
     const optWithBase = buildBaselineChartOption(KPI_RESPONSE.summary, BASE_SUMMARY);
-    expect((optWithBase.series as unknown[]).length).toBe(2);
+    // 3 unit-separated grids (%, min, kWh): 3 series without baseline, 6 series (3 pairs) with baseline
+    expect((optWithBase.series as unknown[]).length).toBe(6);
+    expect((optWithBase.yAxis as unknown[]).length).toBe(3);
     const optNoBase = buildBaselineChartOption(KPI_RESPONSE.summary, null);
-    expect((optNoBase.series as unknown[]).length).toBe(1);
+    expect((optNoBase.series as unknown[]).length).toBe(3);
+
+    // Exercise tooltip formatter across all 5 metrics (with baseline, without baseline, and unknown fallback)
+    const fmtWithBase = (optWithBase.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+    expect(fmtWithBase).toBeTypeOf("function");
+    for (const name of ["准时完成率", "完成率", "平均逾期", "单次充电排队", "单任务能耗"]) {
+      const html = fmtWithBase!([{ name, seriesName: "当前运行", value: 10 }]);
+      expect(html).toContain("当前运行");
+      expect(html).toContain("基线");
+    }
+    expect(fmtWithBase!({ name: "其他", seriesName: "当前运行", value: 1 })).toContain(
+      "当前运行: 1",
+    );
+    const fmtNoBase = (optNoBase.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+    expect(fmtNoBase!([{ name: "单任务能耗" }])).not.toContain("基线：");
+    const tiedOnTimeCards = buildKpiCards({
+      ...KPI_RESPONSE,
+      summary: { ...BASE_SUMMARY, run_id: "RUN-TIE", policy: "rolling_heuristic" },
+      baseline: BASE_SUMMARY,
+    });
+    expect(tiedOnTimeCards[0]!.baselineDelta).toContain("持平");
+
+    // Tie delta on baseline chart tooltip formats as 持平
+    const tiedChart = buildBaselineChartOption(BASE_SUMMARY, BASE_SUMMARY);
+    const tiedFmt = (tiedChart.tooltip as { formatter?: (p: unknown) => string })?.formatter;
+    expect(tiedFmt!([{ name: "准时完成率" }])).toContain("持平");
+
+    // Zero delta formats as 持平 (tie) rather than 优
+    const tiedCards = buildKpiCards({
+      ...KPI_RESPONSE,
+      summary: { ...BASE_SUMMARY, run_id: "RUN-TIE", policy: "rolling_heuristic" },
+      baseline: BASE_SUMMARY,
+    });
+    expect(tiedCards[0]!.baselineDelta).toContain("持平");
   });
 
   it("renders empty KpiStrip, expands KPI-to-event trace on click, and renders baseline comparison", () => {
@@ -136,7 +171,15 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
     expect(screen.queryByTestId("kpi-trace-panel")).toBeNull();
 
     expect(screen.getByTestId("baseline-comparison-card").textContent).toContain("基线 80.0%");
+    expect(screen.getByTestId("baseline-scale-legend").textContent).toContain("百分点 pp");
+    expect(screen.getByTestId("baseline-scale-legend").textContent).toContain("12 次会话");
     expect(screen.getByTestId("baseline-comparison-chart")).toBeDefined();
+
+    // Keyboard activation on KPI card toggles trace panel cleanly
+    fireEvent.keyDown(screen.getByTestId("kpi-card-on_time"), { key: "Enter" });
+    expect(screen.getByTestId("kpi-trace-panel")).toBeDefined();
+    fireEvent.keyDown(screen.getByTestId("kpi-card-on_time"), { key: " " });
+    expect(screen.queryByTestId("kpi-trace-panel")).toBeNull();
 
     rerender(
       <Providers>
@@ -149,5 +192,36 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
     fireEvent.click(screen.getByTestId("kpi-card-on_time"));
     expect(screen.getByTestId("kpi-trace-panel").textContent).toContain("暂无触发事件");
     expect(screen.getByTestId("baseline-comparison-card").textContent).not.toContain("基线 80.0%");
+
+    rerender(
+      <Providers>
+        <MemoryRouter>
+          <BaselineComparisonPanel
+            kpi={{
+              ...KPI_RESPONSE,
+              summary: {
+                ...KPI_RESPONSE.summary,
+                load_regime: "custom" as never,
+                policy: "custom" as never,
+              },
+              baseline: { ...BASE_SUMMARY, policy: "custom_base" as never },
+            }}
+          />
+        </MemoryRouter>
+      </Providers>,
+    );
+    expect(screen.getByTestId("baseline-comparison-card").textContent).toContain("custom_base");
+
+    const onRetry = vi.fn();
+    rerender(
+      <Providers>
+        <MemoryRouter>
+          <KpiStrip kpi={null} error="KPI 服务暂不可用" onRetry={onRetry} />
+        </MemoryRouter>
+      </Providers>,
+    );
+    expect(screen.getByTestId("kpi-strip-error").textContent).toContain("KPI 服务暂不可用");
+    fireEvent.click(screen.getByRole("button", { name: /重\s*试/ }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
