@@ -141,6 +141,28 @@ async function main() {
   });
 
   const samples = [];
+  const loopTransitions = [];
+  let rewindCount = 0;
+  let lastClockMin = null;
+  let lastQualityTier = null;
+  let lastFrameDeltaMs = null;
+  let currentLoopStartMin = null;
+  let maxClockMinSeen = 0;
+
+  // Install lightweight passive rAF delta monitor on the page (zero simulation clock interference).
+  await page.evaluate(() => {
+    window.__soakFrameCount = 0;
+    window.__soakLastFrameTs = performance.now();
+    window.__soakLastDeltaMs = 0;
+    function trackFrame(now) {
+      window.__soakFrameCount += 1;
+      window.__soakLastDeltaMs = now - window.__soakLastFrameTs;
+      window.__soakLastFrameTs = now;
+      requestAnimationFrame(trackFrame);
+    }
+    requestAnimationFrame(trackFrame);
+  });
+
   const tStart = Date.now();
 
   while (true) {
@@ -150,7 +172,36 @@ async function main() {
     const heapMetric = metrics.metrics.find((m) => m.name === "JSHeapUsedSize");
     if (!heapMetric) throw new Error("CDP Performance.getMetrics missing JSHeapUsedSize");
     const heapMb = Number((heapMetric.value / (1024 * 1024)).toFixed(3));
-    samples.push({ elapsed_s: Number(elapsedS.toFixed(2)), heap_mb: heapMb });
+
+    const sampleMeta = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="port-scene-3d"]');
+      const clk = document.querySelector('[data-testid="replay-clock-readout"]')?.textContent ?? "";
+      const m = clk.match(/([\d.]+)m\s*\//);
+      return {
+        clock_min: m ? Number(m[1]) : null,
+        quality_tier: root ? Number(root.getAttribute("data-quality-tier")) : null,
+        frame_delta_ms: Number((window.__soakLastDeltaMs ?? 0).toFixed(2)),
+        total_frames: window.__soakFrameCount ?? 0,
+      };
+    });
+
+    if (currentLoopStartMin === null && sampleMeta.clock_min !== null) {
+      currentLoopStartMin = sampleMeta.clock_min;
+    }
+    if (sampleMeta.clock_min !== null) {
+      lastClockMin = sampleMeta.clock_min;
+      if (lastClockMin > maxClockMinSeen) maxClockMinSeen = lastClockMin;
+    }
+    lastQualityTier = sampleMeta.quality_tier;
+    lastFrameDeltaMs = sampleMeta.frame_delta_ms;
+
+    samples.push({
+      elapsed_s: Number(elapsedS.toFixed(2)),
+      heap_mb: heapMb,
+      clock_min: sampleMeta.clock_min,
+      quality_tier: sampleMeta.quality_tier,
+      frame_delta_ms: sampleMeta.frame_delta_ms,
+    });
 
     if (elapsedS >= opts.durationSeconds) break;
 
@@ -161,6 +212,7 @@ async function main() {
     const clockText = await page.getByTestId("replay-clock-readout").innerText();
     const match = clockText.match(/([\d.]+)m\s*\//);
     if (match && Number(match[1]) >= 450) {
+      const endMin = Number(match[1]);
       await page.evaluate(() => {
         const input = document.querySelector('[data-testid="replay-scrubber"]');
         if (!input) return;
@@ -174,10 +226,24 @@ async function main() {
       if (await playBtn.isVisible()) {
         await playBtn.click();
       }
+      rewindCount += 1;
+      loopTransitions.push({
+        loop: rewindCount,
+        start_min: currentLoopStartMin ?? 0,
+        end_min: endMin,
+        rewound_at_s: Number(((Date.now() - tStart) / 1000).toFixed(2)),
+      });
+      currentLoopStartMin = 0;
     }
   }
 
-  const longTasksCount = await page.evaluate(() => (window.__soakLongTasks ?? []).length);
+  const soakWindow = await page.evaluate(() => ({
+    longTasksCount: (window.__soakLongTasks ?? []).length,
+    totalFrames: window.__soakFrameCount ?? 0,
+  }));
+  const longTasksCount = soakWindow.longTasksCount;
+  const durationSecondsActual = Number(((Date.now() - tStart) / 1000).toFixed(2));
+  const avgFps = Number((soakWindow.totalFrames / Math.max(1, durationSecondsActual)).toFixed(2));
   const renderer = await page.evaluate(() => {
     const c = document.querySelector("canvas");
     const gl = c?.getContext("webgl2") || c?.getContext("webgl");
@@ -191,13 +257,28 @@ async function main() {
   const peakHeap = Math.max(...samples.map((s) => s.heap_mb), 0);
   const deltaMb = Number((endHeap - startHeap).toFixed(3));
   const slope = linearSlopeMbPerMin(samples);
-  const passed = pageErrors.length === 0 && deltaMb <= 64 && (slope <= 4.0 || samples.length < 4);
+  const clockProgressed = maxClockMinSeen >= 100 && (opts.durationSeconds < 60 || rewindCount >= 1);
+  const passed =
+    pageErrors.length === 0 &&
+    clockProgressed &&
+    deltaMb <= 64 &&
+    (slope <= 4.0 || samples.length < 4);
 
   const result = {
     run_id: runId,
     renderer,
-    duration_s: Number(((Date.now() - tStart) / 1000).toFixed(2)),
+    duration_s: durationSecondsActual,
     sample_interval_s: opts.sampleIntervalSeconds,
+    samples_count: samples.length,
+    total_frames: soakWindow.totalFrames,
+    avg_fps: avgFps,
+    last_frame_delta_ms: lastFrameDeltaMs,
+    last_quality_tier: lastQualityTier,
+    last_clock_min: lastClockMin,
+    max_clock_min_seen: maxClockMinSeen,
+    rewind_count: rewindCount,
+    completed_loops: loopTransitions.length,
+    loop_transitions: loopTransitions,
     samples,
     start_heap_mb: startHeap,
     end_heap_mb: endHeap,
