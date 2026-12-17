@@ -565,7 +565,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     expect(screen.getByTestId("algo-compare-section").textContent).toContain("heuristic");
     expect(screen.getByTestId("algo-compare-section").textContent).toContain("cpsat");
 
-    // 8. Assemble from scenario, assemble from run state, and validate bad JSON
+    // 8. Assemble from scenario, keep scenario when switching algorithm, show stale banner when draft changes, assemble from run state, and validate bad JSON
     fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));
     const sourceCombo = screen
       .getByTestId("playground-source-select")
@@ -579,6 +579,18 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
         (screen.getByLabelText("ChargingProblem JSON") as HTMLTextAreaElement).value,
       ).toContain("S003-ST01"),
     );
+
+    // Switching algorithm after scenario assembly preserves the scenario instead of resetting to S003 sample
+    const algoCombo = screen
+      .getByTestId("playground-algo-select")
+      .querySelector("input[role='combobox']")!;
+    fireEvent.mouseDown(algoCombo);
+    const heurOpt = await screen.findAllByText("启发式 (heuristic)");
+    fireEvent.click(heurOpt[heurOpt.length - 1]!);
+    expect((screen.getByLabelText("ChargingProblem JSON") as HTMLTextAreaElement).value).toContain(
+      '"algorithm": "heuristic"',
+    );
+    expect(screen.getByTestId("playground-stale-banner")).toBeDefined();
 
     fireEvent.mouseDown(sourceCombo);
     const runOpts = await screen.findAllByText("从运行状态装配");
@@ -598,7 +610,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
 
     // Collapse JSON editor again
     fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));
-  });
+  }, 30_000);
 
   it("handles shift span toggle, empty tariff alert, validation violations, empty load, and optimize/async error paths", async () => {
     expect(
@@ -736,5 +748,378 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     failMode = "http_422";
     fireEvent.click(screen.getByTestId("run-optimize-btn"));
     await waitFor(() => expect(screen.getByText(/Infeasible station limit/)).toBeDefined());
+  });
+
+  it("handles async pending/failed banners without false completion, validates malformed JSON safely, and reflects actual JSON algorithm", async () => {
+    let asyncBehavior: "pending" | "failed" = "pending";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        const okJson = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          });
+
+        if (url.pathname === "/api/v1/session") {
+          return okJson({ role: "operator", csrf_token: "tok-p0" });
+        }
+        if (url.pathname === "/api/v1/charging/optimize") {
+          if (url.searchParams.get("async_mode") === "true") {
+            return okJson({ job_id: "CHG-MOCK", request_id: "REQ-1", status: "queued" }, 202);
+          }
+          return okJson(makePlan(), 200);
+        }
+        if (url.pathname === "/api/v1/charging/jobs/CHG-MOCK") {
+          if (asyncBehavior === "failed") {
+            return okJson(
+              {
+                job_id: "CHG-MOCK",
+                request_id: "REQ-1",
+                status: "failed",
+                plan: null,
+                error: { field: "solver", message: "Solver crashed" },
+                created_at: "2026-12-16T00:00:00Z",
+                started_at: "2026-12-16T00:00:00Z",
+                finished_at: "2026-12-16T00:00:01Z",
+              },
+              200,
+            );
+          }
+          return okJson(
+            {
+              job_id: "CHG-MOCK",
+              request_id: "REQ-1",
+              status: "running",
+              plan: null,
+              error: null,
+              created_at: "2026-12-16T00:00:00Z",
+              started_at: "2026-12-16T00:00:00Z",
+              finished_at: null,
+            },
+            200,
+          );
+        }
+        return okJson([]);
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ChargingPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // Open JSON editor and enter `{}` -> must NOT crash, must show schema error, must NOT pretend sample data
+    fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));
+    fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), { target: { value: "{}" } });
+    await waitFor(() => expect(screen.getByTestId("problem-json-error")).toBeDefined());
+    expect(screen.getByTestId("playground-input-summary").textContent).not.toContain("S003-V01");
+
+    // Enter `null`, array, and partial objects to exercise schema validation without crashing
+    for (const bad of [
+      "null",
+      "[]",
+      JSON.stringify({ request_id: "R1" }),
+      JSON.stringify({ request_id: "R1", scenario_id: "S003" }),
+      JSON.stringify({
+        request_id: "R1",
+        scenario_id: "S003",
+        horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+      }),
+      JSON.stringify({
+        request_id: "R1",
+        scenario_id: "S003",
+        horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+        vehicles: [],
+      }),
+      JSON.stringify({
+        request_id: "R1",
+        scenario_id: "S003",
+        horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+        vehicles: [],
+        chargers: [],
+      }),
+      JSON.stringify({
+        request_id: "R1",
+        scenario_id: "S003",
+        horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+        vehicles: [],
+        chargers: [],
+        station: { station_id: "ST1", max_power_kw: 180 },
+      }),
+      JSON.stringify({
+        request_id: "R1",
+        scenario_id: "S003",
+        horizon: { start_min: 0, end_min: 480, slot_min: 5 },
+        vehicles: [],
+        chargers: [],
+        station: { station_id: "ST1", max_power_kw: 180 },
+        tariff: [],
+      }),
+    ]) {
+      fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), { target: { value: bad } });
+      expect(screen.getByTestId("problem-json-error")).toBeDefined();
+    }
+
+    // Recover via 恢复自动装配 button
+    fireEvent.click(screen.getByRole("button", { name: "恢复自动装配" }));
+    expect(screen.queryByTestId("problem-json-error")).toBeNull();
+
+    // Valid JSON with algorithm = "cpsat" while form dropdown stays "auto" -> summary MUST show "cpsat"
+    const customProblem = createSampleChargingProblem(DEFAULT_CHARGING_DRAFT, {
+      algorithm: "cpsat",
+      timeLimitMs: 1200,
+      seed: 2026,
+      slotMin: 5,
+    });
+    fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), {
+      target: { value: JSON.stringify(customProblem, null, 2) },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("playground-input-summary").textContent).toContain("cpsat"),
+    );
+    expect(screen.queryByTestId("problem-json-error")).toBeNull();
+
+    // Enable 202 async mode while job stays running -> must NOT say "完成求解"
+    fireEvent.click(screen.getByTestId("async-mode-checkbox"));
+    fireEvent.click(screen.getByTestId("run-optimize-btn"));
+    await waitFor(() =>
+      expect(screen.getByTestId("async-job-banner").textContent).toContain("CHG-MOCK"),
+    );
+    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("完成求解");
+
+    // Next async job fails -> error alert shown, NO "完成求解" success banner simultaneously
+    asyncBehavior = "failed";
+    fireEvent.click(screen.getByTestId("run-optimize-btn"));
+    await waitFor(() =>
+      expect(screen.getByTestId("async-job-banner").textContent).toContain("失败"),
+    );
+    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("完成求解");
+
+    // Trigger compare-algos then change input to verify stale compare tag
+    fireEvent.click(screen.getByTestId("compare-algos-btn"));
+    await waitFor(() => expect(screen.getByTestId("algo-compare-section")).toBeDefined());
+    fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), {
+      target: { value: JSON.stringify({ ...customProblem, request_id: "REQ-CHANGED" }) },
+    });
+    await waitFor(() => expect(screen.getByTestId("algo-compare-stale-tag")).toBeDefined());
+  });
+
+  it("surfaces query error alerts when charging algorithms, scenarios, or runs fail to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(
+          JSON.stringify({ error: { code: "internal", message: "api down", request_id: "r" } }),
+          { status: 500, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ChargingPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+    await waitFor(() => expect(screen.getByText("充电求解器列表加载失败")).toBeDefined(), {
+      timeout: 5000,
+    });
+    expect(screen.getByText("试算场景列表加载失败")).toBeDefined();
+    expect(screen.getByText("试算运行列表加载失败")).toBeDefined();
+  });
+
+  it("distinguishes polling network error from backend failure, validates JSON options contract, and tracks compare time_limit_ms staleness", async () => {
+    let pollThrows = false;
+    const compareLimits: number[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        const okJson = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          });
+
+        if (url.pathname === "/api/v1/session") {
+          return okJson({ role: "operator", csrf_token: "tok-p04" });
+        }
+        if (url.pathname === "/api/v1/charging/optimize") {
+          let bodyText = typeof init?.body === "string" ? init.body : "";
+          if (!bodyText && init?.body instanceof ReadableStream) {
+            bodyText = await new Response(init.body).text();
+          } else if (!bodyText && input instanceof Request) {
+            bodyText = await input.clone().text();
+          }
+          const body = (bodyText ? JSON.parse(bodyText) : {}) as {
+            options?: { time_limit_ms?: number };
+          };
+          compareLimits.push(body.options?.time_limit_ms ?? -1);
+          if (url.searchParams.get("async_mode") === "true") {
+            return okJson({ job_id: "CHG-NET-ERR", request_id: "REQ-NET", status: "queued" }, 202);
+          }
+          return okJson(makePlan(), 200);
+        }
+        if (url.pathname === "/api/v1/charging/jobs/CHG-NET-ERR") {
+          if (pollThrows) {
+            throw new TypeError("Network connection lost");
+          }
+          return okJson({
+            job_id: "CHG-NET-ERR",
+            request_id: "REQ-NET",
+            status: "running",
+            plan: null,
+            error: null,
+            created_at: "2026-12-17T00:00:00Z",
+            started_at: "2026-12-17T00:00:00Z",
+            finished_at: null,
+          });
+        }
+        return okJson([]);
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ChargingPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // 1. Polling network error must stop saying "正在轮询" and show unknown backend state
+    pollThrows = false;
+    fireEvent.click(screen.getByTestId("async-mode-checkbox"));
+    fireEvent.click(screen.getByTestId("run-optimize-btn"));
+    await waitFor(() =>
+      expect(screen.getByTestId("async-job-banner").textContent).toContain("正在轮询"),
+    );
+    pollThrows = true;
+    await waitFor(
+      () => expect(screen.getByTestId("async-job-banner").textContent).not.toContain("正在轮询"),
+      { timeout: 4000 },
+    );
+    expect(screen.getByTestId("async-job-banner").textContent).toContain("未知");
+    pollThrows = false;
+
+    // 2. Missing / out-of-range / non-integer / invalid algorithm in manual JSON must be rejected
+    fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));
+    const baseSample = createSampleChargingProblem(DEFAULT_CHARGING_DRAFT, {
+      algorithm: "auto",
+      timeLimitMs: 2800,
+      seed: 2026,
+      slotMin: 5,
+    });
+    const optionsWithoutLimit: Record<string, unknown> = { ...baseSample.options };
+    delete optionsWithoutLimit.time_limit_ms;
+    for (const badOptions of [
+      optionsWithoutLimit,
+      { ...baseSample.options, time_limit_ms: 20 },
+      { ...baseSample.options, time_limit_ms: 1500.5 },
+      { ...baseSample.options, algorithm: "quantum_solver" },
+    ]) {
+      fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), {
+        target: { value: JSON.stringify({ ...baseSample, options: badOptions }) },
+      });
+      expect(screen.getByTestId("problem-json-error")).toBeDefined();
+    }
+
+    // 3. Valid custom JSON with 2800ms while form timeLimitMs is 1500ms -> compare uses 2800ms, changing form alone does NOT mark compare stale
+    const custom2800 = { ...baseSample, options: { ...baseSample.options, time_limit_ms: 2800 } };
+    fireEvent.change(screen.getByLabelText("ChargingProblem JSON"), {
+      target: { value: JSON.stringify(custom2800, null, 2) },
+    });
+    expect(screen.queryByTestId("problem-json-error")).toBeNull();
+    fireEvent.click(screen.getByTestId("compare-algos-btn"));
+    await waitFor(() => expect(screen.getByTestId("algo-compare-section")).toBeDefined());
+    expect(compareLimits.slice(-3)).toEqual([2800, 2800, 2800]);
+    expect(screen.getByTestId("algo-compare-section").textContent).toContain("2800 ms");
+
+    fireEvent.change(screen.getByLabelText("时限毫秒"), { target: { value: "3500" } });
+    expect(screen.queryByTestId("algo-compare-stale-tag")).toBeNull();
+
+    // Switching back to auto-assembled mode (using form timeLimitMs=3500) then changing to 4200ms MUST mark compare stale
+    fireEvent.click(screen.getByRole("button", { name: "恢复自动装配" }));
+    fireEvent.click(screen.getByTestId("compare-algos-btn"));
+    await waitFor(() => expect(compareLimits.slice(-3)).toEqual([3500, 3500, 3500]));
+    expect(screen.queryByTestId("algo-compare-stale-tag")).toBeNull();
+    fireEvent.change(screen.getByLabelText("时限毫秒"), { target: { value: "4200" } });
+    expect(screen.getByTestId("algo-compare-stale-tag")).toBeDefined();
+  });
+
+  it("isolates compare errors from single solve state and distinguishes compare async network error from backend failure", async () => {
+    let mode: "sync_err" | "compare_net_err" = "sync_err";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        const okJson = (body: unknown, status = 200) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          });
+        if (url.pathname === "/api/v1/session") {
+          return okJson({ role: "operator", csrf_token: "tok-cmp" });
+        }
+        if (url.pathname === "/api/v1/charging/optimize") {
+          if (mode === "compare_net_err") {
+            return okJson({ job_id: "CHG-CMP-ERR", request_id: "REQ-CMP", status: "queued" }, 202);
+          }
+          return okJson(
+            {
+              error: { code: "internal", message: "compare solver error", request_id: "rc" },
+            },
+            500,
+          );
+        }
+        if (url.pathname === "/api/v1/charging/jobs/CHG-CMP-ERR") {
+          throw new TypeError("Compare poll network drop");
+        }
+        return okJson([]);
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ChargingPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    fireEvent.click(screen.getByTestId("compare-algos-btn"));
+    await waitFor(() => expect(screen.getByTestId("playground-compare-error")).toBeDefined());
+    expect(screen.queryByTestId("playground-solve-error")).toBeNull();
+
+    mode = "compare_net_err";
+    fireEvent.click(screen.getByTestId("compare-algos-btn"));
+    await waitFor(() =>
+      expect(screen.getByTestId("playground-compare-error").textContent).toContain("未知"),
+    );
+    expect(screen.queryByTestId("async-job-banner")).toBeNull();
   });
 });

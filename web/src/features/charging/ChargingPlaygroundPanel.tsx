@@ -36,10 +36,12 @@ import {
   readRun,
   readRunState,
   readScenario,
+  type RunStateResponse,
+  type Scenario,
   validateChargingPlan,
 } from "@/shared/api/client";
-import { EChartPanel } from "@/shared/components/EChartPanel";
 import type { ChargingProblem } from "@/shared/api/generated/charging-problem.v1";
+import { EChartPanel } from "@/shared/components/EChartPanel";
 
 import type { ChargingConfigDraft } from "./configValidation";
 import {
@@ -48,10 +50,10 @@ import {
   createSampleChargingProblem,
   diffChargingPlans,
   formatShiftClock,
-  PERIOD_TYPE_META,
   statusLabelZh,
   statusTagColor,
   TARIFF_TEMPLATES,
+  toProblemTariff,
   type SessionDiffKind,
 } from "./playgroundHelpers";
 
@@ -72,6 +74,18 @@ interface AlgorithmCompareRow {
   wallTimeMs: number | null;
   valid: boolean;
 }
+
+type AsyncJobUiState = {
+  jobId: string;
+  owner: "single" | "compare";
+  status: "polling" | "completed" | "failed" | "timeout" | "poll_error";
+  detail?: string;
+};
+
+const VALID_CHARGING_ALGORITHMS = new Set(["auto", "heuristic", "milp_pulp", "cpsat"]);
+
+type ManualParseResult =
+  { valid: true; problem: ChargingProblem } | { valid: false; error: string };
 
 const ALGO_OPTIONS: Array<{ value: "auto" | "heuristic" | "milp_pulp" | "cpsat"; label: string }> =
   [
@@ -95,6 +109,101 @@ const DIFF_TAG: Record<SessionDiffKind, { color: string; label: string }> = {
   unchanged: { color: "default", label: "不变" },
 };
 
+const SOURCE_LABELS: Record<"sample" | "scenario" | "run", string> = {
+  sample: "内置 S003 样例 (4车3桩)",
+  scenario: "持久化场景抽样装配 (≤6车)",
+  run: "真实运行状态装配 (优先SOC<75%)",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validateChargingProblemJson(raw: string): ManualParseResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    return {
+      valid: false,
+      error: `JSON 语法错误：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  if (!isRecord(parsed)) {
+    return { valid: false, error: "根节点必须是 JSON 对象（不能为 null、数组或基础值）。" };
+  }
+  if (typeof parsed.request_id !== "string" || !parsed.request_id.trim()) {
+    return { valid: false, error: "缺少必填字符串字段 request_id。" };
+  }
+  if (typeof parsed.scenario_id !== "string" || !parsed.scenario_id.trim()) {
+    return { valid: false, error: "缺少必填字符串字段 scenario_id。" };
+  }
+  if (
+    !isRecord(parsed.horizon) ||
+    typeof parsed.horizon.start_min !== "number" ||
+    typeof parsed.horizon.end_min !== "number" ||
+    typeof parsed.horizon.slot_min !== "number"
+  ) {
+    return {
+      valid: false,
+      error: "缺少或无效的 horizon 对象（需包含数值 start_min、end_min、slot_min）。",
+    };
+  }
+  if (!Array.isArray(parsed.vehicles)) {
+    return { valid: false, error: "缺少数组字段 vehicles。" };
+  }
+  if (!Array.isArray(parsed.chargers)) {
+    return { valid: false, error: "缺少数组字段 chargers。" };
+  }
+  if (
+    !isRecord(parsed.station) ||
+    typeof parsed.station.station_id !== "string" ||
+    typeof parsed.station.max_power_kw !== "number"
+  ) {
+    return {
+      valid: false,
+      error: "缺少或无效的 station 对象（需包含 station_id 与数值 max_power_kw）。",
+    };
+  }
+  if (!Array.isArray(parsed.tariff)) {
+    return { valid: false, error: "缺少数组字段 tariff。" };
+  }
+  if (!isRecord(parsed.options) || typeof parsed.options.algorithm !== "string") {
+    return { valid: false, error: "缺少或无效的 options 对象（需包含 algorithm 字段）。" };
+  }
+  if (!VALID_CHARGING_ALGORITHMS.has(parsed.options.algorithm)) {
+    return {
+      valid: false,
+      error: `options.algorithm 必须是 auto、heuristic、milp_pulp、cpsat 之一，当前为 ${parsed.options.algorithm}。`,
+    };
+  }
+  const timeLimit = parsed.options.time_limit_ms;
+  if (
+    typeof timeLimit !== "number" ||
+    !Number.isInteger(timeLimit) ||
+    timeLimit < 50 ||
+    timeLimit > 30000
+  ) {
+    return {
+      valid: false,
+      error: "缺少或无效的 options.time_limit_ms（按契约须为 50–30000 ms 之间的整数）。",
+    };
+  }
+  return { valid: true, problem: parsed as unknown as ChargingProblem };
+}
+
+function describeProblemOrigin(problem: ChargingProblem, meta: { sourceLabel: string }): string {
+  const vehCount = Array.isArray(problem.vehicles) ? problem.vehicles.length : 0;
+  const chgCount = Array.isArray(problem.chargers) ? problem.chargers.length : 0;
+  const stationId = problem.station?.station_id ?? "-";
+  const maxPower = problem.station?.max_power_kw ?? "-";
+  const horizon = problem.horizon
+    ? `${formatShiftClock(problem.horizon.start_min)}–${formatShiftClock(problem.horizon.end_min)}`
+    : "-";
+  const algo = problem.options?.algorithm ?? "-";
+  return `${meta.sourceLabel} · 请求 ${problem.request_id} · ${vehCount} 车 / ${chgCount} 桩 · 站 ${stationId} (上限 ${maxPower} kW) · 时段 ${horizon} · 算法 ${algo}`;
+}
+
 export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlaygroundPanelProps) {
   const [algorithm, setAlgorithm] = useState<"auto" | "heuristic" | "milp_pulp" | "cpsat">("auto");
   const [timeLimitMs, setTimeLimitMs] = useState<number>(1500);
@@ -104,23 +213,32 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
   const [sourceMode, setSourceMode] = useState<"sample" | "scenario" | "run">("sample");
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("S003");
   const [selectedRunId, setSelectedRunId] = useState<string>("");
-  const [manualJson, setManualJson] = useState<{
-    tariff: unknown;
-    weights: unknown;
-    text: string;
+  const [assembledScenario, setAssembledScenario] = useState<Scenario | null>(null);
+  const [assembledRun, setAssembledRun] = useState<{
+    runId: string;
+    scenario: Scenario;
+    state: RunStateResponse;
   } | null>(null);
-  const [jsonError, setJsonError] = useState<string | null>(null);
+  const [manualJson, setManualJson] = useState<string | null>(null);
   const [showJsonEditor, setShowJsonEditor] = useState<boolean>(false);
 
   const [solving, setSolving] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [solveError, setSolveError] = useState<string | null>(null);
-  const [asyncJobId, setAsyncJobId] = useState<string | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const [asyncJob, setAsyncJob] = useState<AsyncJobUiState | null>(null);
 
   const [currentPlan, setCurrentPlan] = useState<ChargingPlanOutput | null>(null);
+  const [lastSolvedProblemSig, setLastSolvedProblemSig] = useState<string | null>(null);
+  const [lastSolvedProblem, setLastSolvedProblem] = useState<ChargingProblem | null>(null);
   const [baselinePlan, setBaselinePlan] = useState<ChargingPlanOutput | null>(null);
   const [validation, setValidation] = useState<ChargingValidateResponse | null>(null);
   const [compareRows, setCompareRows] = useState<AlgorithmCompareRow[]>([]);
+  const [compareMeta, setCompareMeta] = useState<{
+    sig: string;
+    summary: string;
+    timeLimitMs: number;
+  } | null>(null);
 
   const algosQuery = useQuery({
     queryKey: ["charging-algorithms"],
@@ -150,45 +268,142 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     [algorithm, timeLimitMs, seed],
   );
 
-  // Reset manual JSON override automatically whenever draft tariff or weights change.
-  const jsonOverride =
-    manualJson && manualJson.tariff === draft.tariff && manualJson.weights === draft.weights
-      ? manualJson.text
-      : null;
+  const activeProblemObj = useMemo<ChargingProblem>(() => {
+    const effectiveTariff = draft.tariff.length > 0 ? draft.tariff : TARIFF_TEMPLATES[0]!.periods;
+    const effectiveDraft = { ...draft, tariff: effectiveTariff };
 
-  const activeProblemJson = useMemo(() => {
-    if (jsonOverride !== null) {
-      return jsonOverride;
+    if (sourceMode === "run" && assembledRun) {
+      return buildProblemFromRunState(
+        assembledRun.scenario,
+        assembledRun.runId,
+        assembledRun.state,
+        effectiveDraft,
+        buildOptions,
+      );
     }
-    const fallbackTariff = draft.tariff.length > 0 ? draft.tariff : TARIFF_TEMPLATES[0]!.periods;
-    const sample = createSampleChargingProblem(
-      { tariff: fallbackTariff, weights: draft.weights },
-      buildOptions,
-    );
-    return JSON.stringify(sample, null, 2);
-  }, [jsonOverride, draft.tariff, draft.weights, buildOptions]);
+    if (sourceMode === "scenario" && assembledScenario) {
+      return buildProblemFromScenario(assembledScenario, effectiveDraft, buildOptions);
+    }
+    return createSampleChargingProblem(effectiveDraft, buildOptions);
+  }, [sourceMode, assembledRun, assembledScenario, draft, buildOptions]);
 
-  const parseActiveProblem = (): ChargingProblem | null => {
-    try {
-      const parsed = JSON.parse(activeProblemJson) as ChargingProblem;
-      setJsonError(null);
-      return parsed;
-    } catch (err) {
-      setJsonError(err instanceof Error ? err.message : String(err));
+  const activeProblemJson = useMemo(
+    () => (manualJson !== null ? manualJson : JSON.stringify(activeProblemObj, null, 2)),
+    [manualJson, activeProblemObj],
+  );
+
+  const manualParseResult = useMemo<ManualParseResult | null>(() => {
+    if (manualJson === null) {
       return null;
     }
+    return validateChargingProblemJson(manualJson);
+  }, [manualJson]);
+
+  const parsedActiveProblem = useMemo<ChargingProblem | null>(() => {
+    if (manualParseResult !== null) {
+      return manualParseResult.valid ? manualParseResult.problem : null;
+    }
+    return activeProblemObj;
+  }, [manualParseResult, activeProblemObj]);
+
+  const isUsingCustomJson = manualJson !== null;
+  const activeSourceSummary = useMemo(() => {
+    if (isUsingCustomJson) {
+      if (parsedActiveProblem) {
+        const veh = Array.isArray(parsedActiveProblem.vehicles)
+          ? parsedActiveProblem.vehicles.length
+          : 0;
+        const chg = Array.isArray(parsedActiveProblem.chargers)
+          ? parsedActiveProblem.chargers.length
+          : 0;
+        const stationId = parsedActiveProblem.station?.station_id ?? "-";
+        const maxP = parsedActiveProblem.station?.max_power_kw ?? "-";
+        const horizon = parsedActiveProblem.horizon
+          ? `${formatShiftClock(parsedActiveProblem.horizon.start_min)}–${formatShiftClock(parsedActiveProblem.horizon.end_min)}`
+          : "-";
+        const actualAlgo = parsedActiveProblem.options?.algorithm ?? "-";
+        const actualLimit = parsedActiveProblem.options?.time_limit_ms;
+        return {
+          tag: `自定义 JSON (${parsedActiveProblem.scenario_id ?? "未命名场景"})`,
+          detail: `参与车辆 ${veh} 辆 · 充电桩 ${chg} 台 · 站点 ${stationId} (上限 ${maxP} kW) · 时段 ${horizon} · 实际算法 ${actualAlgo} (${actualLimit} ms)`,
+        };
+      }
+      return {
+        tag: "自定义 JSON（未通过结构校验）",
+        detail: "当前手动 JSON 存在语法或必填字段错误，未自动回退为内置样例，请修正后再试算。",
+      };
+    }
+    if (sourceMode === "run") {
+      if (assembledRun) {
+        return {
+          tag: `运行 ${assembledRun.runId} (${assembledRun.scenario.scenario_id} · ${assembledRun.state.sim_time_min.toFixed(1)}m)`,
+          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+        };
+      }
+      return {
+        tag: `${SOURCE_LABELS.run}（尚未装配，暂用内置 S003 样例）`,
+        detail: `请先选择运行并点击「装配运行状态」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${algorithm}`,
+      };
+    }
+    if (sourceMode === "scenario") {
+      if (assembledScenario) {
+        return {
+          tag: `场景 ${assembledScenario.scenario_id}`,
+          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+        };
+      }
+      return {
+        tag: `${SOURCE_LABELS.scenario}（尚未装配，暂用内置 S003 样例）`,
+        detail: `请先选择场景并点击「装配场景问题」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${algorithm}`,
+      };
+    }
+    return {
+      tag: SOURCE_LABELS.sample,
+      detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+    };
+  }, [
+    isUsingCustomJson,
+    parsedActiveProblem,
+    sourceMode,
+    assembledRun,
+    assembledScenario,
+    activeProblemObj,
+    algorithm,
+    timeLimitMs,
+  ]);
+
+  const isResultStale =
+    currentPlan !== null &&
+    lastSolvedProblemSig !== null &&
+    (manualParseResult?.valid === false || lastSolvedProblemSig !== activeProblemJson);
+
+  const isCompareStale =
+    compareRows.length > 0 &&
+    compareMeta !== null &&
+    (manualParseResult?.valid === false ||
+      compareMeta.sig !== activeProblemJson ||
+      (manualJson === null && compareMeta.timeLimitMs !== timeLimitMs));
+
+  const parseActiveProblem = (): ChargingProblem | null => {
+    if (manualJson !== null) {
+      const res = validateChargingProblemJson(manualJson);
+      if (!res.valid) {
+        setSolveError(res.error);
+        return null;
+      }
+      setSolveError(null);
+      return res.problem;
+    }
+    setSolveError(null);
+    return activeProblemObj;
   };
 
   const handleLoadFromScenario = async () => {
     setSolveError(null);
     try {
       const scenario = await readScenario(selectedScenarioId);
-      const problem = buildProblemFromScenario(scenario, draft, buildOptions);
-      setManualJson({
-        tariff: draft.tariff,
-        weights: draft.weights,
-        text: JSON.stringify(problem, null, 2),
-      });
+      setAssembledScenario(scenario);
+      setManualJson(null);
       setSourceMode("scenario");
     } catch (err) {
       setSolveError(err instanceof Error ? err.message : String(err));
@@ -208,12 +423,8 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         readScenario(run.scenario_id),
         readRunState(targetRunId),
       ]);
-      const problem = buildProblemFromRunState(scenario, targetRunId, state, draft, buildOptions);
-      setManualJson({
-        tariff: draft.tariff,
-        weights: draft.weights,
-        text: JSON.stringify(problem, null, 2),
-      });
+      setAssembledRun({ runId: targetRunId, scenario, state });
+      setManualJson(null);
       setSelectedRunId(targetRunId);
       setSourceMode("run");
     } catch (err) {
@@ -221,33 +432,66 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     }
   };
 
-  const pollAsyncJob = async (jobId: string): Promise<ChargingPlanOutput> => {
+  const pollAsyncJob = async (
+    jobId: string,
+    owner: "single" | "compare",
+    throwOnFailure = true,
+  ): Promise<ChargingPlanOutput | null> => {
     for (let attempt = 0; attempt < 30; attempt++) {
-      const job = await readChargingJob(jobId);
+      let job;
+      try {
+        job = await readChargingJob(jobId);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        const detail = `状态查询请求中断（${reason}），无法确认后台作业最终结果，请稍后核查后台作业状态。`;
+        if (owner === "single") {
+          setAsyncJob({ jobId, owner: "single", status: "poll_error", detail });
+          throw new Error(`轮询状态查询中断，后台作业 ${jobId} 结果未知。`, { cause: err });
+        }
+        throw new Error(`横向对比轮询作业 ${jobId} 状态查询中断（后台结果未知）：${reason}`, {
+          cause: err,
+        });
+      }
       if (job.status === "completed" && job.plan) {
+        if (owner === "single") {
+          setAsyncJob({ jobId, owner: "single", status: "completed" });
+        }
         return job.plan;
       }
       if (job.status === "failed") {
-        throw new Error(job.error?.message ?? "异步充电优化作业失败");
+        const msg = job.error?.message ?? "后台充电优化作业失败";
+        if (owner === "single") {
+          setAsyncJob({ jobId, owner: "single", status: "failed", detail: msg });
+          if (throwOnFailure) {
+            throw new Error("后台充电优化作业执行失败，详见上方作业状态。");
+          }
+          return null;
+        }
+        throw new Error(`横向对比后台作业 ${jobId} 明确失败：${msg}`);
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    throw new Error(`异步作业 ${jobId} 轮询超时`);
+    const msg = `轮询超过最大等待时长（6 秒），后台作业结果尚未返回，请稍后重试或核查后台作业状态。`;
+    if (owner === "single") {
+      setAsyncJob({ jobId, owner: "single", status: "timeout", detail: msg });
+    }
+    throw new Error(`后台充电优化作业 ${jobId} 轮询超时（后台结果未知）。`);
   };
 
   const handleSolve = async () => {
     const problem = parseActiveProblem();
     if (!problem) return;
 
+    const solvedSig = activeProblemJson;
     setSolving(true);
     setSolveError(null);
-    setAsyncJobId(null);
+    setAsyncJob(null);
     try {
       const res = await runWithSession(() => optimizeCharging(problem, { asyncMode }));
       let plan: ChargingPlanOutput;
       if (res.kind === "accepted") {
-        setAsyncJobId(res.accepted.job_id);
-        plan = await pollAsyncJob(res.accepted.job_id);
+        setAsyncJob({ jobId: res.accepted.job_id, owner: "single", status: "polling" });
+        plan = (await pollAsyncJob(res.accepted.job_id, "single"))!;
       } else {
         plan = res.plan;
       }
@@ -258,6 +502,8 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       }
       setCurrentPlan(plan);
       setValidation(check);
+      setLastSolvedProblemSig(solvedSig);
+      setLastSolvedProblem(problem);
     } catch (err) {
       setSolveError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -269,8 +515,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     const base = parseActiveProblem();
     if (!base) return;
 
+    const compareSig = activeProblemJson;
+    const effectiveCompareTimeLimitMs =
+      manualJson !== null ? base.options.time_limit_ms : timeLimitMs;
+    const originDesc = describeProblemOrigin(base, { sourceLabel: activeSourceSummary.tag });
     setComparing(true);
-    setSolveError(null);
+    setCompareError(null);
     const candidates: Array<"heuristic" | "milp_pulp" | "cpsat"> = [
       "heuristic",
       "milp_pulp",
@@ -282,12 +532,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         const prob: ChargingProblem = {
           ...base,
           request_id: `${base.request_id}-${algo}`,
-          options: { ...base.options, algorithm: algo, time_limit_ms: timeLimitMs },
+          options: { ...base.options, algorithm: algo, time_limit_ms: effectiveCompareTimeLimitMs },
         };
         const res = await runWithSession(() => optimizeCharging(prob));
         let plan: ChargingPlanOutput;
         if (res.kind === "accepted") {
-          plan = await pollAsyncJob(res.accepted.job_id);
+          plan = (await pollAsyncJob(res.accepted.job_id, "compare"))!;
         } else {
           plan = res.plan;
         }
@@ -306,8 +556,13 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         });
       }
       setCompareRows(rows);
+      setCompareMeta({
+        sig: compareSig,
+        summary: originDesc,
+        timeLimitMs: effectiveCompareTimeLimitMs,
+      });
     } catch (err) {
-      setSolveError(err instanceof Error ? err.message : String(err));
+      setCompareError(err instanceof Error ? err.message : String(err));
     } finally {
       setComparing(false);
     }
@@ -323,10 +578,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     const loads = currentPlan.station_load;
     const xLabels = loads.map((l) => formatShiftClock(l.start_min));
     const powerValues = loads.map((l) => Number(l.power_kw.toFixed(2)));
+    const usedTariff = lastSolvedProblem?.tariff ?? toProblemTariff(draft.tariff);
+    const stationLimitKw =
+      lastSolvedProblem?.station.max_power_kw ?? activeProblemObj.station.max_power_kw;
     const priceValues = loads.map((l) => {
-      const matched = draft.tariff.find(
-        (p) => l.start_min >= p.start_min && l.start_min < p.end_min,
-      );
+      const matched = usedTariff.find((p) => l.start_min >= p.start_min && l.start_min < p.end_min);
       return matched ? matched.price_per_kwh : 0.75;
     });
 
@@ -344,12 +600,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
           name: "站充电功率",
           type: "bar" as const,
           data: powerValues,
-          itemStyle: { color: "#1677ff" },
+          itemStyle: { color: "#087F78" },
           markLine: {
             silent: true,
             symbol: "none",
             lineStyle: { type: "dashed" as const, color: "#cf1322" },
-            data: [{ yAxis: 180, name: "站上限" }],
+            data: [{ yAxis: stationLimitKw, name: `站上限 (${stationLimitKw} kW)` }],
           },
         },
         {
@@ -363,13 +619,17 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         },
       ],
     };
-  }, [currentPlan, draft.tariff]);
+  }, [currentPlan, lastSolvedProblem, draft.tariff, activeProblemObj.station.max_power_kw]);
+
+  const jsonErrorMessage =
+    manualParseResult && !manualParseResult.valid ? manualParseResult.error : null;
+  const canSubmitActive = manualParseResult === null || manualParseResult.valid;
 
   return (
     <Card
       size="small"
       data-testid="charging-playground-card"
-      title="在线充电试算与方案差异对比（实时调用 /api/v1/charging/*）"
+      title="在线充电试算与方案差异对比"
       extra={
         algosQuery.data?.fallback_chain ? (
           <Space wrap size={4}>
@@ -386,13 +646,63 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       }
     >
       <Space orientation="vertical" size={14} style={{ width: "100%" }}>
+        {algosQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="充电求解器列表加载失败"
+            description={
+              algosQuery.error instanceof Error ? algosQuery.error.message : "请稍后重试。"
+            }
+            action={
+              <Button size="small" onClick={() => void algosQuery.refetch()}>
+                重试
+              </Button>
+            }
+          />
+        )}
+        {scenariosQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="试算场景列表加载失败"
+            description={
+              scenariosQuery.error instanceof Error ? scenariosQuery.error.message : "请稍后重试。"
+            }
+            action={
+              <Button size="small" onClick={() => void scenariosQuery.refetch()}>
+                重试
+              </Button>
+            }
+          />
+        )}
+        {runsQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="试算运行列表加载失败"
+            description={
+              runsQuery.error instanceof Error ? runsQuery.error.message : "请稍后重试。"
+            }
+            action={
+              <Button size="small" onClick={() => void runsQuery.refetch()}>
+                重试
+              </Button>
+            }
+          />
+        )}
+
         {algosQuery.data?.algorithms && (
           <Space wrap size={6} data-testid="registered-algorithms-bar">
             <Typography.Text strong style={{ fontSize: 12 }}>
-              已注册充电插件：
+              已注册充电求解器：
             </Typography.Text>
             {algosQuery.data.algorithms.map((a) => (
-              <Tag key={a.name} color="cyan">
+              <Tag
+                key={a.name}
+                color="cyan"
+                style={{ whiteSpace: "normal", maxWidth: "100%", height: "auto" }}
+              >
                 {a.name} v{a.version} ({a.capabilities.join(", ")})
               </Tag>
             ))}
@@ -405,7 +715,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             size="small"
             aria-label="试算装配来源"
             data-testid="playground-source-select"
-            style={{ width: 150 }}
+            style={{ width: 165 }}
             value={sourceMode}
             options={[
               { value: "sample", label: "内置 S003 样例" },
@@ -414,9 +724,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             ]}
             onChange={(val: "sample" | "scenario" | "run") => {
               setSourceMode(val);
-              if (val === "sample") {
-                setManualJson(null);
-              }
+              setManualJson(null);
             }}
           />
           {sourceMode === "scenario" && (
@@ -451,7 +759,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 showSearch
                 aria-label="选择试算运行"
                 data-testid="playground-run-select"
-                style={{ width: 220 }}
+                style={{ flex: "1 1 180px", maxWidth: 220, minWidth: 0 }}
                 placeholder="选择已有运行"
                 value={selectedRunId || undefined}
                 options={(runsQuery.data ?? []).map((r) => ({
@@ -480,21 +788,19 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             options={ALGO_OPTIONS}
             onChange={(val: "auto" | "heuristic" | "milp_pulp" | "cpsat") => {
               setAlgorithm(val);
-              setManualJson(null);
             }}
           />
           <InputNumber
             size="small"
             aria-label="时限毫秒"
             style={{ width: 95 }}
-            min={100}
-            max={10000}
+            min={50}
+            max={30000}
             step={100}
             value={timeLimitMs}
             addonAfter="ms"
             onChange={(val) => {
               setTimeLimitMs(typeof val === "number" ? val : 1500);
-              setManualJson(null);
             }}
           />
           <Checkbox
@@ -502,13 +808,14 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             data-testid="async-mode-checkbox"
             onChange={(e) => setAsyncMode(e.target.checked)}
           >
-            202 异步作业
+            后台异步计算
           </Checkbox>
           <Button
             size="small"
             type="primary"
             icon={<PlayCircleOutlined />}
             loading={solving}
+            disabled={!canSubmitActive}
             data-testid="run-optimize-btn"
             onClick={() => void handleSolve()}
           >
@@ -518,6 +825,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             size="small"
             icon={<SwapOutlined />}
             loading={comparing}
+            disabled={!canSubmitActive}
             data-testid="compare-algos-btn"
             onClick={() => void handleCompareAlgorithms()}
           >
@@ -530,7 +838,52 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
           >
             {showJsonEditor ? "收起 Problem JSON" : "编辑 Problem JSON"}
           </Button>
+          {isUsingCustomJson && (
+            <Button
+              size="small"
+              onClick={() => {
+                setManualJson(null);
+                setSolveError(null);
+              }}
+            >
+              恢复自动装配
+            </Button>
+          )}
         </Space>
+
+        <div
+          data-testid="playground-input-summary"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 8,
+            alignItems: "center",
+            padding: "8px 12px",
+            borderRadius: 6,
+            background: "#F8FAFC",
+            border: "1px solid #E2E8F0",
+            fontSize: 12,
+          }}
+        >
+          <Tag
+            color={
+              manualParseResult && !manualParseResult.valid
+                ? "error"
+                : isUsingCustomJson
+                  ? "purple"
+                  : "blue"
+            }
+            style={{ marginInlineEnd: 0 }}
+          >
+            当前输入：{activeSourceSummary.tag}
+          </Tag>
+          <Typography.Text type="secondary">{activeSourceSummary.detail}</Typography.Text>
+          {baselinePlan && (
+            <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+              对比基线：{baselinePlan.request_id} ({baselinePlan.algorithm.name})
+            </Tag>
+          )}
+        </div>
 
         {showJsonEditor && (
           <Input.TextArea
@@ -538,29 +891,68 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             aria-label="ChargingProblem JSON"
             data-testid="problem-json-textarea"
             value={activeProblemJson}
-            onChange={(e) =>
-              setManualJson({ tariff: draft.tariff, weights: draft.weights, text: e.target.value })
-            }
+            onChange={(e) => setManualJson(e.target.value)}
           />
         )}
 
-        {jsonError && (
+        {jsonErrorMessage && (
           <Alert
             type="error"
             showIcon
+            data-testid="problem-json-error"
             title="ChargingProblem JSON 解析失败"
-            description={jsonError}
+            description={jsonErrorMessage}
           />
         )}
         {solveError && (
-          <Alert type="error" showIcon title="在线试算失败" description={solveError} />
-        )}
-        {asyncJobId && (
           <Alert
-            type="info"
+            type="error"
+            showIcon
+            data-testid="playground-solve-error"
+            title="在线试算失败"
+            description={solveError}
+          />
+        )}
+        {compareError && (
+          <Alert
+            type="error"
+            showIcon
+            data-testid="playground-compare-error"
+            title="多算法横向对比失败"
+            description={compareError}
+          />
+        )}
+        {asyncJob && (
+          <Alert
+            type={
+              asyncJob.status === "completed" || asyncJob.status === "polling"
+                ? "info"
+                : asyncJob.status === "poll_error" || asyncJob.status === "timeout"
+                  ? "warning"
+                  : "error"
+            }
             showIcon
             data-testid="async-job-banner"
-            title={`已通过 202 异步作业模式完成求解（Job ID: ${asyncJobId}）`}
+            title={
+              asyncJob.status === "polling"
+                ? `后台充电优化作业已受理（作业号：${asyncJob.jobId}），正在轮询等待求解完成…`
+                : asyncJob.status === "completed"
+                  ? `后台充电优化作业已完成求解（作业号：${asyncJob.jobId}）`
+                  : asyncJob.status === "poll_error"
+                    ? `后台充电优化作业状态查询中断（作业号：${asyncJob.jobId}），后台结果未知`
+                    : asyncJob.status === "timeout"
+                      ? `后台充电优化作业轮询超时（作业号：${asyncJob.jobId}），后台结果未知`
+                      : `后台充电优化作业执行失败（作业号：${asyncJob.jobId}）`
+            }
+            description={asyncJob.detail}
+          />
+        )}
+        {isResultStale && (
+          <Alert
+            type="warning"
+            showIcon
+            data-testid="playground-stale-banner"
+            title="当前输入参数或电价/权重草稿已修改，下方单次方案基于上一次求解请求，请重新点击「运行在线试算」。"
           />
         )}
 
@@ -584,6 +976,9 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   </Tag>
                   <Typography.Text strong>
                     算法：{currentPlan.algorithm.name} v{currentPlan.algorithm.version}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    请求号：{currentPlan.request_id}
                   </Typography.Text>
                   {currentPlan.algorithm.fallback_from && (
                     <Tag color="orange" data-testid="plan-fallback-tag">
@@ -644,7 +1039,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   <Col xs={12} md={6} key={m.key}>
                     <div
                       style={{
-                        border: "1px solid #f0f0f0",
+                        border: "1px solid #e2e8f0",
                         borderRadius: 6,
                         padding: "8px 10px",
                       }}
@@ -715,6 +1110,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   rowKey="vehicleId"
                   size="small"
                   pagination={false}
+                  scroll={{ x: "max-content" }}
                   data-testid="plan-sessions-diff-table"
                   dataSource={diffSummary.sessions}
                   onRow={(record) => ({
@@ -787,66 +1183,77 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
 
         {compareRows.length > 0 && (
           <div data-testid="algo-compare-section">
-            <Typography.Text strong>
-              多算法横向对比（同问题 · 同时限 {timeLimitMs} ms）
-            </Typography.Text>
+            <Space wrap style={{ marginBottom: 6 }}>
+              <Typography.Text strong>
+                多算法横向对比（同问题 · 时限 {compareMeta?.timeLimitMs ?? timeLimitMs} ms）
+              </Typography.Text>
+              {compareMeta && <Tag color="blue">来源：{compareMeta.summary}</Tag>}
+              {isCompareStale && (
+                <Tag color="warning" data-testid="algo-compare-stale-tag">
+                  当前输入已变更，下方对比表为上一次请求结果
+                </Tag>
+              )}
+            </Space>
             <Table<AlgorithmCompareRow>
               rowKey="algorithm"
               size="small"
               pagination={false}
+              scroll={{ x: "max-content" }}
               style={{ marginTop: 6 }}
               dataSource={compareRows}
               columns={[
                 { title: "算法", dataIndex: "algorithm", width: 110 },
                 {
-                  title: "状态 / 回退",
+                  title: "状态",
+                  width: 150,
                   render: (_v, r) => (
                     <Space size={4}>
                       <Tag color={statusTagColor(r.status)}>{statusLabelZh(r.status)}</Tag>
-                      {r.fallbackFrom && <Tag color="orange">回退自 {r.fallbackFrom}</Tag>}
+                      {r.fallbackFrom && <Tag color="orange">← {r.fallbackFrom}</Tag>}
                     </Space>
                   ),
                 },
                 {
                   title: "电费 (元)",
                   dataIndex: "energyCost",
-                  render: (v: number) => v.toFixed(2),
+                  width: 90,
+                  render: (v: number) => v.toFixed(1),
                 },
                 {
                   title: "峰值 (kW)",
                   dataIndex: "peakPowerKw",
-                  render: (v: number) => v.toFixed(1),
+                  width: 90,
+                  render: (v: number) => v.toFixed(0),
                 },
                 {
-                  title: "排队 (m)",
+                  title: "总排队 (m)",
                   dataIndex: "totalWaitMin",
+                  width: 90,
                   render: (v: number) => v.toFixed(1),
                 },
                 {
-                  title: "排充 / 拒绝",
+                  title: "排充 / 被拒",
+                  width: 95,
                   render: (_v, r) => `${r.servedCount} / ${r.rejectedCount}`,
                 },
                 {
-                  title: "校验",
-                  render: (_v, r) => (
-                    <Tag color={r.valid ? "success" : "error"}>{r.valid ? "通过" : "违规"}</Tag>
+                  title: "耗时 (ms)",
+                  dataIndex: "wallTimeMs",
+                  width: 90,
+                  render: (v: number | null) => (v !== null ? v.toFixed(1) : "-"),
+                },
+                {
+                  title: "硬约束校验",
+                  dataIndex: "valid",
+                  width: 100,
+                  render: (ok: boolean) => (
+                    <Tag color={ok ? "green" : "red"}>{ok ? "通过" : "违规"}</Tag>
                   ),
                 },
               ]}
             />
           </div>
         )}
-
-        {/* Helper summary of active tariff periods for quick reference */}
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          当前联动电价：
-          {draft.tariff
-            .map(
-              (t) =>
-                `${formatShiftClock(t.start_min)}–${formatShiftClock(t.end_min)} ${PERIOD_TYPE_META[t.period_type].label} ${t.price_per_kwh.toFixed(2)}元`,
-            )
-            .join(" · ") || "未配置"}
-        </Typography.Text>
       </Space>
     </Card>
   );

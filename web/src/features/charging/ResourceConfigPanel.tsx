@@ -45,6 +45,7 @@ export interface ResourceConfigPanelProps {
   issues: readonly ValidationIssue[];
   versions: readonly ConfigVersionResponse[];
   selectedVersionId: string | null;
+  dirtyFields?: readonly string[];
   lastSavedVersion: ConfigVersionResponse | null;
   lastSavedDiffs: readonly ConfigDiffEntry[];
   saving: boolean;
@@ -66,6 +67,7 @@ export function ResourceConfigPanel({
   issues,
   versions,
   selectedVersionId,
+  dirtyFields = [],
   lastSavedVersion,
   lastSavedDiffs,
   saving,
@@ -173,7 +175,7 @@ export function ResourceConfigPanel({
       });
       setCsvStatus({
         type: "success",
-        msg: `已通过前后端双重校验并导入 ${validated.length} 台充电桩。`,
+        msg: `已通过前后端双重校验并导入 ${validated.length} 台充电桩（仅更新本地草稿的桩与站点清单，未自动保存版本）。`,
       });
     } catch (err) {
       setCsvStatus({
@@ -222,14 +224,14 @@ export function ResourceConfigPanel({
           </Space>
         }
       >
-        <Space wrap size={10} align="center">
+        <Space wrap size={10} align="center" style={{ width: "100%", minWidth: 0 }}>
           <Typography.Text strong>载入历史版本：</Typography.Text>
           <Select
             aria-label="历史配置版本"
             data-testid="config-version-select"
             size="small"
             showSearch
-            style={{ minWidth: 280 }}
+            style={{ width: "min(280px, 100%)", minWidth: 0 }}
             placeholder="选择已保存的不可变版本"
             value={selectedVersionId ?? undefined}
             onChange={onSelectVersion}
@@ -241,11 +243,24 @@ export function ResourceConfigPanel({
           <Input
             aria-label="版本备注"
             size="small"
-            style={{ width: 260 }}
+            style={{ width: "min(260px, 100%)", minWidth: 0 }}
             placeholder="版本变更说明（可选）"
             value={draft.notes}
             onChange={(e) => onChangeDraft((prev) => ({ ...prev, notes: e.target.value }))}
           />
+          {selectedVersionId === null ? (
+            <Tag color="default" data-testid="config-draft-status">
+              本地未保存草稿（尚未绑定历史版本）
+            </Tag>
+          ) : dirtyFields.length === 0 ? (
+            <Tag color="green" data-testid="config-draft-status">
+              与已保存版本 {selectedVersionId} 一致
+            </Tag>
+          ) : (
+            <Tag color="gold" data-testid="config-draft-status">
+              有未保存改动（相对 {selectedVersionId}：{dirtyFields.join("、")}）
+            </Tag>
+          )}
         </Space>
       </Card>
 
@@ -493,6 +508,7 @@ export function ResourceConfigPanel({
           rowKey="_key"
           size="small"
           pagination={false}
+          scroll={{ x: "max-content" }}
           dataSource={draft.stations}
           columns={[
             {
@@ -559,6 +575,7 @@ export function ResourceConfigPanel({
       <Card
         size="small"
         data-testid="csv-io-card"
+        style={{ minWidth: 0, overflow: "hidden" }}
         title="CSV 导入 / 导出（前后端双重校验）"
         extra={
           <Space wrap size={6}>
@@ -593,12 +610,13 @@ export function ResourceConfigPanel({
               onChange={(e) => setCsvText(e.target.value)}
             />
           </Col>
-          <Col xs={24} md={6}>
-            <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+          <Col xs={24} md={6} style={{ minWidth: 0 }}>
+            <Space orientation="vertical" size={8} style={{ width: "100%", minWidth: 0 }}>
               <input
                 type="file"
                 accept=".csv,text/csv"
                 aria-label="上传 CSV 文件"
+                style={{ maxWidth: "100%", width: "100%", minWidth: 0 }}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) {

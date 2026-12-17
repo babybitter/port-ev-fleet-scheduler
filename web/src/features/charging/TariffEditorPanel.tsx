@@ -275,6 +275,7 @@ export function TariffEditorPanel({
               rowKey="hour"
               size="small"
               data-testid="hourly-tariff-table"
+              scroll={{ x: "max-content" }}
               pagination={{ pageSize: 6, size: "small", showSizeChanger: false }}
               dataSource={hourlyGrid}
               columns={[

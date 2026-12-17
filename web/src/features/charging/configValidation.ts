@@ -326,6 +326,62 @@ export function chargersToCsvClient(chargers: readonly ChargerConfigItem[]): str
   return [CSV_HEADER, ...rows].join("\n") + "\n";
 }
 
+/** Compare an editable draft against its loaded immutable version to surface unsaved changes. */
+export function diffChargingConfigDraft(
+  base: ConfigVersionResponse,
+  draft: ChargingConfigDraft,
+): string[] {
+  const changed: string[] = [];
+  if (base.shift_length_min !== draft.shift_length_min) {
+    changed.push("班次时长");
+  }
+  const normStations = (list: readonly StationConfigItem[]) =>
+    JSON.stringify(
+      list.map((s) => ({
+        station_id: s.station_id,
+        node_id: s.node_id,
+        max_power_kw: s.max_power_kw,
+      })),
+    );
+  if (normStations(base.stations) !== normStations(draft.stations)) {
+    changed.push("充电站");
+  }
+  const normChargers = (list: readonly ChargerConfigItem[]) =>
+    JSON.stringify(
+      list.map((c) => ({
+        charger_id: c.charger_id,
+        station_id: c.station_id,
+        node_id: c.node_id,
+        power_kw: c.power_kw,
+        available_from_min: c.available_from_min,
+        available_to_min: c.available_to_min,
+      })),
+    );
+  if (normChargers(base.chargers) !== normChargers(draft.chargers)) {
+    changed.push("充电桩");
+  }
+  const normTariff = (list: readonly TariffPeriodItem[]) =>
+    JSON.stringify(
+      list.map((t) => ({
+        start_min: t.start_min,
+        end_min: t.end_min,
+        price_per_kwh: t.price_per_kwh,
+        period_type: t.period_type,
+      })),
+    );
+  if (normTariff(base.tariff) !== normTariff(draft.tariff)) {
+    changed.push("分时电价");
+  }
+  const baseWeights = draftFromVersion(base).weights;
+  if (JSON.stringify(baseWeights) !== JSON.stringify(draft.weights)) {
+    changed.push("目标权重");
+  }
+  if ((base.notes ?? "").trim() !== draft.notes.trim()) {
+    changed.push("备注");
+  }
+  return changed;
+}
+
 /** Generate `count` chargers sequentially for batch creation. */
 export function generateChargersBatch(params: {
   existingCount: number;

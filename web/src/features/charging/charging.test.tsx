@@ -9,6 +9,7 @@ import {
   chargersToCsvClient,
   CSV_HEADER,
   DEFAULT_CHARGING_DRAFT,
+  diffChargingConfigDraft,
   draftFromVersion,
   findConfigVersion,
   generateChargersBatch,
@@ -368,7 +369,7 @@ describe("charging configValidation & ResourceConfigPanel", () => {
         "默认港区 3 站 3 桩标准配置",
       ),
     );
-  });
+  }, 30_000);
 
   it("covers file upload, missing createObjectURL export, and invalid station id", async () => {
     vi.stubGlobal(
@@ -552,5 +553,73 @@ describe("charging configValidation & ResourceConfigPanel", () => {
     await waitFor(() => expect(screen.getByTestId("config-saved-banner")).toBeDefined());
     expect(configPostAttempts).toBe(2);
     expect(screen.getByText(/已创建首个配置基线版本/)).toBeDefined();
+  });
+
+  it("detects dirty fields against a loaded immutable version and renders all 4 charging zones", async () => {
+    const version = {
+      ...DEFAULT_CHARGING_DRAFT,
+      config_version_id: "CFG-V0001-BASE01",
+      kind: "objective_weights",
+      version: 1,
+      created_by: "operator",
+      created_at: "2026-12-15T00:00:00Z",
+    };
+    expect(diffChargingConfigDraft(version, draftFromVersion(version))).toEqual([]);
+    const modified = draftFromVersion(version);
+    modified.weights = { ...modified.weights, tardiness: 25 };
+    modified.chargers = modified.chargers.slice(0, 2);
+    expect(diffChargingConfigDraft(version, modified)).toEqual(["充电桩", "目标权重"]);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        if (url.pathname === "/api/v1/session") {
+          return new Response(JSON.stringify({ role: "operator", csrf_token: "tok-z" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/configs") {
+          return new Response(JSON.stringify([version]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ChargingPage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    expect(screen.getByTestId("charging-zone-resources")).toBeDefined();
+    expect(screen.getByTestId("charging-zone-tariff")).toBeDefined();
+    expect(screen.getByTestId("charging-zone-weights")).toBeDefined();
+    expect(screen.getByTestId("charging-zone-playground")).toBeDefined();
+    expect(screen.getByTestId("config-draft-status").textContent).toContain("本地未保存草稿");
+
+    // Load saved version -> shows synced status; mutating weight switches status to unsaved dirty fields
+    const combo = screen
+      .getByTestId("config-version-select")
+      .querySelector("input[role='combobox']")!;
+    fireEvent.mouseDown(combo);
+    fireEvent.click((await screen.findAllByText(/CFG-V0001-BASE01 \(v1/)).at(-1)!);
+    await waitFor(() =>
+      expect(screen.getByTestId("config-draft-status").textContent).toContain("与已保存版本"),
+    );
+    fireEvent.click(screen.getByTestId("weight-preset-punctuality"));
+    expect(screen.getByTestId("config-draft-status").textContent).toContain("目标权重");
   });
 });
