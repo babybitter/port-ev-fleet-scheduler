@@ -13,10 +13,12 @@ import {
 import {
   buildCameraPresets,
   buildPortLayout,
+  computeOverviewZoom,
   DEFAULT_SCENARIO_LAYOUT,
   nodePosition,
+  shortChargerLabel,
 } from "./layout";
-import { Parts, SCENE_COLORS } from "./parts";
+import { MAT, METAL_MAT, PAINT_MAT, Parts, ROAD_MAT, RUBBER_MAT, SCENE_COLORS } from "./parts";
 import {
   clampQuality,
   dprForQuality,
@@ -29,9 +31,18 @@ import {
   useQuality,
 } from "./quality";
 import { chargerStatusColor, createLabelTexture } from "./sprites";
+import { createSceneTextures, disposeSceneTextures } from "./textures";
+import { buildTruckGeometryBundle, disposeTruckGeometryBundle } from "./vehicleParts";
+import { clearAllVehiclePoses, getLiveVehiclePose, publishVehiclePose } from "./vehiclePoses";
 
 describe("Parts merged geometry builder", () => {
   it("merges boxes, cylinders, cones and rods into one vertex-colored BufferGeometry", () => {
+    expect(MAT.roughness).toBeGreaterThan(0.5);
+    expect(ROAD_MAT.roughness).toBeGreaterThan(0.85);
+    expect(PAINT_MAT.roughness).toBeLessThan(0.5);
+    expect(METAL_MAT.metalness).toBeGreaterThan(0.3);
+    expect(RUBBER_MAT.roughness).toBeGreaterThan(0.9);
+
     const empty = new Parts().build();
     expect(empty.attributes.position).toBeUndefined();
     empty.dispose();
@@ -50,6 +61,9 @@ describe("Parts merged geometry builder", () => {
     const merged = p.build();
     expect(merged.attributes.position).toBeDefined();
     expect(merged.attributes.color).toBeDefined();
+    // P2-02: merged geometry retains procedural box UVs for road surface detail maps
+    expect(merged.attributes.uv).toBeDefined();
+    expect(merged.attributes.uv!.count).toBe(merged.attributes.position!.count);
     expect(merged.boundingSphere).not.toBeNull();
     expect(p.count).toBe(0);
     merged.dispose();
@@ -65,33 +79,10 @@ describe("Port 3D layout & geometries", () => {
     expect(nodePosition(layout, "N00")).toEqual(layout.nodeMap["N00"]!.pos);
     expect(nodePosition(layout, "MISSING")).toEqual([0, 0, 0]);
 
-    const presets = buildCameraPresets(
-      layout,
-      {
-        V01: {
-          vehicleId: "V01",
-          nodeId: "N06",
-          activity: "idle",
-          currentTaskId: null,
-          targetNode: null,
-          path: null,
-          moveT0: null,
-          moveT1: null,
-          movePurpose: null,
-          socPct: 75,
-          departSocPct: null,
-          freeFromMin: 0,
-          qualityStatus: "valid",
-          socAlert: "ok",
-          chargerId: null,
-          delayedUntilMin: null,
-          chargingPlannedEndMin: null,
-          updatedSeq: 1,
-          batteryCapacityKwh: 140,
-        },
-      },
-      "V01",
-    );
+    const presets = buildCameraPresets(layout, {
+      vehicleId: "V01",
+      nodeId: "N06",
+    });
     expect(presets.map((p) => p.key)).toEqual([
       "overview",
       "chargers",
@@ -111,6 +102,22 @@ describe("Port 3D layout & geometries", () => {
     expect(empty.nodes).toHaveLength(0);
     expect(empty.edges).toHaveLength(0);
     expect(buildCameraPresets(empty)).toHaveLength(3);
+
+    expect(shortChargerLabel("S006-C01")).toBe("C01");
+    expect(shortChargerLabel("C02")).toBe("C02");
+
+    const layout = buildPortLayout();
+    const wideZoom = computeOverviewZoom(layout, 800, 480);
+    const narrowZoom = computeOverviewZoom(layout, 420, 480);
+    const veryNarrowZoom = computeOverviewZoom(layout, 320, 480);
+    expect(wideZoom).toBeGreaterThanOrEqual(5);
+    expect(wideZoom).toBeLessThanOrEqual(24);
+    expect(narrowZoom).toBeLessThanOrEqual(wideZoom);
+    // Projected horizontal span of default 12-node bounds at camera [24,34,32] is ~49.2 world units;
+    // at 420x480 canvas (available ~384px), zoom must keep all 12 node centers strictly inside canvas!
+    expect(narrowZoom * 49.2).toBeLessThan(420 - 24);
+    expect(veryNarrowZoom * 49.2).toBeLessThan(320 - 24);
+    expect(veryNarrowZoom).toBeGreaterThanOrEqual(4);
   });
 
   it("generates merged road, berth, charger geometries and instanced markings/containers", () => {
@@ -206,6 +213,56 @@ describe("Scene quality tiers, DPR cap & sprite helpers", () => {
     expect(tex).toBeInstanceOf(THREE.CanvasTexture);
     expect(ctxMock.fillText).toHaveBeenCalledTimes(2);
     tex?.dispose();
+
+    // Procedural surface textures return null when 2D context is unavailable and dispose cleanly when available
     vi.restoreAllMocks();
+    const noCtxBundle = createSceneTextures();
+    expect(noCtxBundle.water).toBeNull();
+    expect(noCtxBundle.paving).toBeNull();
+    expect(noCtxBundle.containerCorrugation).toBeNull();
+    disposeSceneTextures(noCtxBundle);
+
+    const drawCtxMock = {
+      ...ctxMock,
+      fillRect: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+    };
+    vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+      if (tag === "canvas") {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => drawCtxMock,
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreate(tag);
+    }) as typeof document.createElement);
+    const fullBundle = createSceneTextures();
+    expect(fullBundle.water).toBeInstanceOf(THREE.CanvasTexture);
+    expect(fullBundle.paving).toBeInstanceOf(THREE.CanvasTexture);
+    expect(fullBundle.containerCorrugation).toBeInstanceOf(THREE.CanvasTexture);
+    expect(fullBundle.roadGrain).toBeInstanceOf(THREE.CanvasTexture);
+    const waterDispose = vi.spyOn(fullBundle.water!, "dispose");
+    const pavingDispose = vi.spyOn(fullBundle.paving!, "dispose");
+    const containerDispose = vi.spyOn(fullBundle.containerCorrugation!, "dispose");
+    const grainDispose = vi.spyOn(fullBundle.roadGrain!, "dispose");
+    disposeSceneTextures(fullBundle);
+    expect(waterDispose).toHaveBeenCalledTimes(1);
+    expect(pavingDispose).toHaveBeenCalledTimes(1);
+    expect(containerDispose).toHaveBeenCalledTimes(1);
+    expect(grainDispose).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+
+    // P2-06 live interpolated pose registry & P2-03 20-segment tire bundle
+    publishVehiclePose("V01", { x: 12.5, y: 0, z: -4.2, yaw: 0.5 });
+    expect(getLiveVehiclePose("V01")).toEqual({ x: 12.5, y: 0, z: -4.2, yaw: 0.5 });
+    clearAllVehiclePoses();
+    expect(getLiveVehiclePose("V01")).toBeUndefined();
+
+    const truckBundle = buildTruckGeometryBundle();
+    expect(truckBundle.tires.attributes.position!.count).toBeGreaterThan(400);
+    disposeTruckGeometryBundle(truckBundle);
   });
 });

@@ -10,6 +10,7 @@ import {
   selectSocTintColor,
   SOC_TILE_DELAYED,
   SOC_TILE_QUARANTINED,
+  SOC_TILE_UNKNOWN,
 } from "./socAtlas";
 import { buildTruckGeometryBundle, disposeTruckGeometryBundle } from "./vehicleParts";
 
@@ -50,6 +51,8 @@ describe("socAtlas & vehicleParts", () => {
 
     expect(selectSocTileIndex(makeVehicle({ activity: "unavailable" }), 0)).toBe(SOC_TILE_DELAYED);
     expect(selectSocTintColor(makeVehicle({ delayedUntilMin: 40 }), 10)).toBe("#FECACA");
+    expect(selectSocTileIndex(makeVehicle({ socUnknown: true }), 0)).toBe(SOC_TILE_UNKNOWN);
+    expect(selectSocTintColor(makeVehicle({ socUnknown: true }), 0)).toBe("#E2E8F0");
 
     expect(selectSocTintColor(makeVehicle({ activity: "charging" }), 0)).toBe("#BAE6FD");
     expect(selectSocTintColor(makeVehicle({ socAlert: "critical", socPct: 12 }), 0)).toBe(
@@ -78,8 +81,8 @@ describe("socAtlas & vehicleParts", () => {
 
     const tex = createSocAtlasTexture();
     expect(tex).not.toBeNull();
-    // 101 percent tiles + 2 special tiles = 103 fillText calls
-    expect(fakeCtx.fillText).toHaveBeenCalledTimes(103);
+    // 101 percent tiles + 3 special tiles (隔离, 延迟, 未知) = 104 fillText calls
+    expect(fakeCtx.fillText).toHaveBeenCalledTimes(104);
 
     const mat = createSocBillboardMaterial(tex);
     const shader = {

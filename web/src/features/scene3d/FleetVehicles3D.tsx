@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { useWorldSelect, type VehicleWorld, worldStore } from "@/features/world";
 
 import { nodePosition, type PortLayout3D } from "./layout";
-import { GLASS, GLOW, MAT } from "./parts";
+import { GLASS, GLOW, METAL_MAT, PAINT_MAT, RUBBER_MAT } from "./parts";
 import { useDetail } from "./quality";
 import {
   createSocAtlasTexture,
@@ -27,6 +27,7 @@ import {
   disposeTruckGeometryBundle,
   type TruckGeometryBundle,
 } from "./vehicleParts";
+import { clearVehiclePose, publishVehiclePose } from "./vehiclePoses";
 
 export interface FleetVehicles3DProps {
   layout: PortLayout3D;
@@ -34,7 +35,14 @@ export interface FleetVehicles3DProps {
   onSelectVehicle?: (vehicleId: string | null) => void;
 }
 
-function computeNodeSlot(
+interface SlotCacheEntry {
+  ids: string;
+  slots: Map<string, { slotIndex: number; slotCount: number }>;
+}
+
+/** Resolve stationary peer slots per node, recomputing only when membership or node assignment changes. */
+function resolveVehicleSlot(
+  cacheRef: MutableRefObject<Map<string, SlotCacheEntry>>,
   vehicles: Readonly<Record<string, VehicleWorld>>,
   target: VehicleWorld,
 ): { slotIndex: number; slotCount: number } {
@@ -45,20 +53,27 @@ function computeNodeSlot(
   ) {
     return { slotIndex: 0, slotCount: 1 };
   }
+  const nodeId = target.nodeId ?? "";
   const peers = Object.values(vehicles)
     .filter(
       (v) =>
-        v.nodeId === target.nodeId &&
+        (v.nodeId ?? "") === nodeId &&
         v.activity !== "moving_empty" &&
         v.activity !== "moving_loaded" &&
         v.activity !== "charging",
     )
     .sort((a, b) => a.vehicleId.localeCompare(b.vehicleId));
-  const idx = peers.findIndex((v) => v.vehicleId === target.vehicleId);
-  return {
-    slotIndex: idx >= 0 ? idx : 0,
-    slotCount: Math.max(1, peers.length),
-  };
+  const idsKey = peers.map((v) => v.vehicleId).join(",");
+  let entry = cacheRef.current.get(nodeId);
+  if (!entry || entry.ids !== idsKey) {
+    const slots = new Map<string, { slotIndex: number; slotCount: number }>();
+    peers.forEach((v, idx) =>
+      slots.set(v.vehicleId, { slotIndex: idx, slotCount: Math.max(1, peers.length) }),
+    );
+    entry = { ids: idsKey, slots };
+    cacheRef.current.set(nodeId, entry);
+  }
+  return entry.slots.get(target.vehicleId) ?? { slotIndex: 0, slotCount: 1 };
 }
 
 function TruckUnit({
@@ -67,6 +82,7 @@ function TruckUnit({
   bundle,
   selected,
   livePosesRef,
+  slotCacheRef,
   onSelect,
 }: {
   vehicleId: string;
@@ -74,6 +90,7 @@ function TruckUnit({
   bundle: TruckGeometryBundle;
   selected: boolean;
   livePosesRef: MutableRefObject<Map<string, VehiclePose>>;
+  slotCacheRef: MutableRefObject<Map<string, SlotCacheEntry>>;
   onSelect?: (id: string) => void;
 }) {
   const detail = useDetail();
@@ -84,6 +101,7 @@ function TruckUnit({
   const beaconMeshRef = useRef<THREE.Mesh | null>(null);
   const haloMeshRef = useRef<THREE.Mesh | null>(null);
   const haloMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const selectRingRef = useRef<THREE.Mesh | null>(null);
   const chargePulseRef = useRef<THREE.Mesh | null>(null);
   const poseRef = useRef<VehiclePose | null>(null);
   const lastModeRef = useRef<string>("idle");
@@ -92,6 +110,7 @@ function TruckUnit({
     const map = livePosesRef.current;
     return () => {
       map.delete(vehicleId);
+      clearVehiclePose(vehicleId);
     };
   }, [livePosesRef, vehicleId]);
 
@@ -109,8 +128,14 @@ function TruckUnit({
     group.visible = true;
 
     const nowMin = worldStore.simNow();
-    const { slotIndex, slotCount } = computeNodeSlot(state.vehicles, vehicle);
-    const targetPose = sampleVehiclePathPose(vehicle, layout, nowMin, slotIndex, slotCount);
+    const slotInfo = resolveVehicleSlot(slotCacheRef, state.vehicles, vehicle);
+    const targetPose = sampleVehiclePathPose(
+      vehicle,
+      layout,
+      nowMin,
+      slotInfo.slotIndex,
+      slotInfo.slotCount,
+    );
 
     if (poseRef.current === null) {
       poseRef.current = { ...targetPose };
@@ -122,6 +147,7 @@ function TruckUnit({
     group.position.set(pose.x, pose.y, pose.z);
     group.rotation.y = pose.yaw;
     livePosesRef.current.set(vehicleId, pose);
+    publishVehiclePose(vehicleId, pose);
 
     const appearance = resolveVehicleAppearance(vehicle, nowMin);
 
@@ -144,34 +170,37 @@ function TruckUnit({
       }
     }
 
-    // Ground selection / quarantine / delay / charging ring halo
+    // Ground operational status ring (quarantine / delay / charging) — never overridden by selection
     if (haloMeshRef.current && haloMatRef.current) {
-      const showHalo =
-        selected || appearance.isQuarantined || appearance.isDelayed || appearance.isCharging;
-      haloMeshRef.current.visible = showHalo;
-      if (showHalo) {
-        const haloColor = selected
-          ? "#F59E0B"
-          : appearance.isQuarantined
-            ? "#9333EA"
-            : appearance.isDelayed
-              ? "#DC2626"
-              : "#0EA5E9";
+      const showStatusHalo =
+        appearance.isQuarantined || appearance.isDelayed || appearance.isCharging;
+      haloMeshRef.current.visible = showStatusHalo;
+      if (showStatusHalo) {
+        const haloColor = appearance.isQuarantined
+          ? "#9333EA"
+          : appearance.isDelayed
+            ? "#DC2626"
+            : "#0EA5E9";
         haloMatRef.current.color.set(haloColor);
-        const pulse = appearance.isCharging ? 1 + 0.14 * Math.sin(performance.now() * 0.008) : 1;
+        const pulse = appearance.isCharging ? 1 + 0.08 * Math.sin(performance.now() * 0.006) : 1;
         haloMeshRef.current.scale.setScalar(pulse);
       }
     }
 
-    // Charging battery wave indicator rising above truck flatbed
+    // Dedicated outer selection ring (independent of status halo)
+    if (selectRingRef.current) {
+      selectRingRef.current.visible = selected;
+    }
+
+    // Subtle charging battery wave indicator rising above truck flatbed
     if (chargePulseRef.current) {
       chargePulseRef.current.visible = appearance.isCharging;
       if (appearance.isCharging) {
-        const phase = (performance.now() * 0.0025) % 1;
+        const phase = (performance.now() * 0.002) % 1;
         const soc = interpolateVehicleSoc(vehicle, nowMin);
         const fill = Math.max(0.25, soc / 100);
-        chargePulseRef.current.position.y = 0.72 + phase * 0.85;
-        chargePulseRef.current.scale.set(fill + phase * 0.3, 1, fill + phase * 0.3);
+        chargePulseRef.current.position.y = 0.72 + phase * 0.65;
+        chargePulseRef.current.scale.set(fill + phase * 0.22, 1, fill + phase * 0.22);
       }
     }
   });
@@ -183,12 +212,25 @@ function TruckUnit({
 
   return (
     <group ref={groupRef} name={`truck-${vehicleId}`} onClick={handleClick}>
-      <mesh ref={cabRef} geometry={bundle.cabByMode.idle} material={MAT} castShadow receiveShadow />
-      <mesh geometry={bundle.chassis} material={MAT} castShadow receiveShadow />
+      <mesh
+        ref={cabRef}
+        geometry={bundle.cabByMode.idle}
+        material={PAINT_MAT}
+        castShadow
+        receiveShadow
+      />
+      <mesh geometry={bundle.chassis} material={METAL_MAT} castShadow receiveShadow />
+      <mesh geometry={bundle.tires} material={RUBBER_MAT} castShadow />
       <mesh geometry={bundle.glass} material={GLASS} />
       <mesh geometry={bundle.glow} material={GLOW} />
-      {detail && <mesh geometry={bundle.detail} material={MAT} />}
-      <mesh ref={cargoRef} geometry={bundle.cargo} material={MAT} visible={false} castShadow />
+      {detail && <mesh geometry={bundle.detail} material={METAL_MAT} />}
+      <mesh
+        ref={cargoRef}
+        geometry={bundle.cargo}
+        material={PAINT_MAT}
+        visible={false}
+        castShadow
+      />
 
       {/* Overhead beacon for charging / low SOC / quarantine / delay alerts */}
       <mesh ref={beaconMeshRef} position={[0.88, 1.04, 0]} visible={false}>
@@ -196,27 +238,58 @@ function TruckUnit({
         <meshBasicMaterial ref={beaconMatRef} color="#F59E0B" toneMapped={false} />
       </mesh>
 
-      {/* Ground ring for selection, charging, quarantine, or delay */}
-      <mesh ref={haloMeshRef} rotation-x={-Math.PI / 2} position={[0.05, 0.04, 0]} visible={false}>
-        <ringGeometry args={[1.38, 1.62, 24]} />
+      {/* Ground status ring for quarantine, delay, or charging (never overridden by selection) */}
+      <mesh
+        name="status-halo"
+        ref={haloMeshRef}
+        rotation-x={-Math.PI / 2}
+        position={[0.05, 0.085, 0]}
+        visible={false}
+      >
+        <ringGeometry args={[1.32, 1.54, 24]} />
         <meshBasicMaterial
           ref={haloMatRef}
-          color="#F59E0B"
+          color="#0EA5E9"
           transparent
-          opacity={0.85}
+          opacity={0.84}
           side={THREE.DoubleSide}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
           toneMapped={false}
         />
       </mesh>
 
-      {/* Rising energy pulse while charging */}
+      {/* Dedicated outer selection ring (coexists cleanly with status halo) */}
+      <mesh
+        name="selection-ring"
+        ref={selectRingRef}
+        rotation-x={-Math.PI / 2}
+        position={[0.05, 0.095, 0]}
+        visible={selected}
+      >
+        <ringGeometry args={[1.66, 1.92, 28]} />
+        <meshBasicMaterial
+          color="#F59E0B"
+          transparent
+          opacity={0.96}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          toneMapped={false}
+        />
+      </mesh>
+
+      {/* Subtle rising energy pulse while charging */}
       <mesh ref={chargePulseRef} rotation-x={-Math.PI / 2} position={[0, 0.8, 0]} visible={false}>
-        <ringGeometry args={[0.35, 0.52, 16]} />
+        <ringGeometry args={[0.28, 0.42, 16]} />
         <meshBasicMaterial
           color="#22C55E"
           transparent
-          opacity={0.78}
+          opacity={0.44}
           side={THREE.DoubleSide}
+          depthWrite={false}
           toneMapped={false}
         />
       </mesh>
@@ -269,6 +342,11 @@ function SocBadgesInstanced({
     const tiles = mesh.geometry?.attributes?.aTile as THREE.InstancedBufferAttribute | undefined;
     const ids = Object.keys(state.vehicles).sort();
 
+    const zoom = Math.max(6, (camera as THREE.OrthographicCamera).zoom || 16);
+    const targetWorldH = Math.max(0.42, Math.min(1.65, 20 / zoom));
+    const badgeScale = targetWorldH / 0.52;
+    scratch.scale.set(badgeScale, badgeScale, 1);
+
     let count = 0;
     for (const id of ids) {
       if (count >= MAX_VEHICLE_INSTANCES) {
@@ -279,7 +357,7 @@ function SocBadgesInstanced({
       if (!vehicle || !pose) {
         continue;
       }
-      scratch.pos.set(pose.x, pose.y + 1.85, pose.z);
+      scratch.pos.set(pose.x, pose.y + 1.55 + targetWorldH * 0.55, pose.z);
       mesh.setMatrixAt(count, scratch.mat.compose(scratch.pos, camera.quaternion, scratch.scale));
       if (tiles) {
         tiles.setX(count, selectSocTileIndex(vehicle, nowMin));
@@ -329,11 +407,9 @@ function TaskEndpointHighlights({
     }
     const state = worldStore.getState();
     const selectedVehicle = selectedVehicleId ? state.vehicles[selectedVehicleId] : undefined;
-    const activeVehicle = selectedVehicle?.currentTaskId
-      ? selectedVehicle
-      : Object.values(state.vehicles).find((v) => v.currentTaskId !== null);
-    const task = activeVehicle?.currentTaskId
-      ? state.tasks[activeVehicle.currentTaskId]
+    // Attribute endpoint highlights strictly to the selected vehicle's active task (never an unrelated truck).
+    const task = selectedVehicle?.currentTaskId
+      ? state.tasks[selectedVehicle.currentTaskId]
       : undefined;
 
     if (!task || !task.originNode || !task.destinationNode) {
@@ -344,14 +420,14 @@ function TaskEndpointHighlights({
 
     const p0 = nodePosition(layout, task.originNode);
     const p1 = nodePosition(layout, task.destinationNode);
-    const pulse = 1 + 0.12 * Math.sin(performance.now() * 0.006);
+    const pulse = 1 + 0.1 * Math.sin(performance.now() * 0.005);
 
     originGroup.visible = true;
-    originGroup.position.set(p0[0], 0.08, p0[2]);
+    originGroup.position.set(p0[0], 0.095, p0[2]);
     originGroup.scale.setScalar(pulse);
 
     destGroup.visible = true;
-    destGroup.position.set(p1[0], 0.08, p1[2]);
+    destGroup.position.set(p1[0], 0.095, p1[2]);
     destGroup.scale.setScalar(pulse);
   });
 
@@ -395,6 +471,7 @@ export function FleetVehicles3D({
   const vehicleIds = useMemo(() => vehicleKeyList.split(",").filter(Boolean), [vehicleKeyList]);
   const bundle = useMemo(() => buildTruckGeometryBundle(), []);
   const livePosesRef = useRef<Map<string, VehiclePose>>(new Map());
+  const slotCacheRef = useRef<Map<string, SlotCacheEntry>>(new Map());
 
   useEffect(() => {
     return () => {
@@ -412,6 +489,7 @@ export function FleetVehicles3D({
           bundle={bundle}
           selected={selectedVehicleId === vehicleId}
           livePosesRef={livePosesRef}
+          slotCacheRef={slotCacheRef}
           onSelect={(id) => onSelectVehicle?.(id)}
         />
       ))}

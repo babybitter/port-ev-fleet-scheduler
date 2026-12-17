@@ -40,10 +40,38 @@ export const MAT = new THREE.MeshStandardMaterial({
   metalness: 0.04,
 });
 
+/** Matte asphalt roads, concrete aprons, and intersection pads. */
+export const ROAD_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.92,
+  metalness: 0.02,
+});
+
+/** Satin painted vehicle cabs, cargo boxes, and EV charger housings. */
+export const PAINT_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.36,
+  metalness: 0.18,
+});
+
+/** Brushed steel/aluminum chassis frames, crane booms, rails, and light masts. */
+export const METAL_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.48,
+  metalness: 0.42,
+});
+
+/** Low-specular matte vulcanized tire rubber. */
+export const RUBBER_MAT = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.95,
+  metalness: 0.01,
+});
+
 export const GLASS = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.15,
-  metalness: 0.3,
+  roughness: 0.14,
+  metalness: 0.38,
 });
 
 export const GLOW = new THREE.MeshBasicMaterial({
@@ -54,6 +82,36 @@ export const GLOW = new THREE.MeshBasicMaterial({
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpColor = new THREE.Color();
 
+/** Build subtle world-aligned box UVs so merged geometry retains UV coordinates for optional surface detail maps. */
+function applyTriplanarBoxUVs(geo: THREE.BufferGeometry): void {
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  if (!pos || !norm || pos.count === 0) {
+    return;
+  }
+  const uvs = new Float32Array(pos.count * 2);
+  const scale = 0.08;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    const nz = Math.abs(norm.getZ(i));
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2] = x * scale;
+      uvs[i * 2 + 1] = z * scale;
+    } else if (nx >= nz) {
+      uvs[i * 2] = z * scale;
+      uvs[i * 2 + 1] = y * scale;
+    } else {
+      uvs[i * 2] = x * scale;
+      uvs[i * 2 + 1] = y * scale;
+    }
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+}
+
 export class Parts {
   private list: THREE.BufferGeometry[] = [];
 
@@ -61,12 +119,14 @@ export class Parts {
     return this.list.length;
   }
 
-  add(g: THREE.BufferGeometry, color: string): this {
+  add(g: THREE.BufferGeometry, color: string, preserveUV = false): this {
     const flat = g.index ? g.toNonIndexed() : g;
     if (flat !== g) {
       g.dispose();
     }
-    flat.deleteAttribute("uv");
+    if (!preserveUV) {
+      flat.deleteAttribute("uv");
+    }
     tmpColor.set(color);
     const pos = flat.attributes.position;
     if (pos !== undefined) {
@@ -132,7 +192,7 @@ export class Parts {
     return this.add(g, color);
   }
 
-  build(): THREE.BufferGeometry {
+  build(keepUV = true): THREE.BufferGeometry {
     if (this.list.length === 0) {
       const empty = new THREE.BufferGeometry();
       empty.computeBoundingSphere();
@@ -143,6 +203,9 @@ export class Parts {
       part.dispose();
     }
     this.list = [];
+    if (keepUV && !merged.attributes.uv) {
+      applyTriplanarBoxUVs(merged);
+    }
     merged.computeBoundingSphere();
     return merged;
   }

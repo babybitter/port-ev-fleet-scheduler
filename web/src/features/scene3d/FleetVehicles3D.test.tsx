@@ -194,7 +194,7 @@ describe("FleetVehicles3D", () => {
     fireEvent.click(truckEl);
     expect(onSelectVehicle).toHaveBeenCalledWith("V01");
 
-    // Verify TaskEndpointHighlights enabled both origin & destination marker groups
+    // Verify TaskEndpointHighlights enabled both origin & destination marker groups for selected V01
     const taskHighlights = container.querySelector(
       'group[name="task-endpoint-highlights"]',
     ) as HTMLElement;
@@ -203,6 +203,17 @@ describe("FleetVehicles3D", () => {
     >;
     expect(childGroups[0]?.visible).toBe(true);
     expect(childGroups[1]?.visible).toBe(true);
+
+    // Delayed unselected V03 shows status halo; once selected, BOTH status halo and selection ring stay visible
+    const truckV03 = container.querySelector('group[name="truck-V03"]') as HTMLElement;
+    const statusHalo = truckV03.querySelector('mesh[name="status-halo"]') as HTMLElement & {
+      visible?: boolean;
+    };
+    const selectRing = truckV03.querySelector('mesh[name="selection-ring"]') as HTMLElement & {
+      visible?: boolean;
+    };
+    expect(statusHalo.visible).toBe(true);
+    expect(selectRing.visible).toBe(false);
 
     // Advance clock + emit arrival event: FleetVehicles3D must NOT re-render during playback ticks!
     store.ingestEvents(
@@ -230,8 +241,24 @@ describe("FleetVehicles3D", () => {
     }
 
     expect(renderCount).toBe(1);
-    rerender(<Harness selectedVehicleId={null} />);
+    for (const cb of frameCallbacks) {
+      cb({ camera }, 1 / 60);
+    }
+    // Selecting delayed V03 keeps BOTH its red status halo AND outer selection ring active, then clearing hides task endpoints
+    rerender(<Harness selectedVehicleId="V03" />);
     expect(renderCount).toBe(2);
+    for (const cb of frameCallbacks) {
+      cb({ camera }, 1 / 60);
+    }
+    expect(statusHalo.visible).toBe(true);
+    expect(selectRing.visible).toBe(true);
+    rerender(<Harness selectedVehicleId={null} />);
+    expect(renderCount).toBe(3);
+    for (const cb of frameCallbacks) {
+      cb({ camera }, 1 / 60);
+    }
+    expect(childGroups[0]?.visible).toBe(false);
+    expect(childGroups[1]?.visible).toBe(false);
     unmount();
   });
 });

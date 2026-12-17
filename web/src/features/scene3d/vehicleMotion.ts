@@ -1,6 +1,7 @@
 import type { VehicleWorld } from "@/features/world";
 
 import { nodePosition, type PortLayout3D } from "./layout";
+import type { V3 } from "./parts";
 
 export const EXP_EASE_RATE = 9;
 export const MAX_DT_S = 0.1;
@@ -63,6 +64,42 @@ export function stepSmoothedPose(
   return out;
 }
 
+/** Cache cumulative polyline segment lengths per `(vehicle, layout, path, moveT0, moveT1)` to eliminate per-frame array allocations. */
+interface CachedPathGeometry {
+  pts: V3[];
+  segLens: number[];
+  totalLen: number;
+}
+
+const pathGeomCache = new WeakMap<
+  VehicleWorld,
+  { layout: PortLayout3D; geom: CachedPathGeometry }
+>();
+
+function getCachedPathGeometry(
+  vehicle: VehicleWorld,
+  path: readonly string[],
+  layout: PortLayout3D,
+): CachedPathGeometry {
+  const hit = pathGeomCache.get(vehicle);
+  if (hit && hit.layout === layout) {
+    return hit.geom;
+  }
+  const pts = path.map((nodeId) => nodePosition(layout, nodeId));
+  const segLens: number[] = [];
+  let totalLen = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    segLens.push(len);
+    totalLen += len;
+  }
+  const geom: CachedPathGeometry = { pts, segLens, totalLen };
+  pathGeomCache.set(vehicle, { layout, geom });
+  return geom;
+}
+
 /** Sample path position and heading yaw across a multi-hop node polyline. */
 export function sampleVehiclePathPose(
   vehicle: VehicleWorld,
@@ -95,16 +132,7 @@ export function sampleVehiclePathPose(
     vehicle.moveT1 !== null &&
     vehicle.moveT1 > vehicle.moveT0
   ) {
-    const pts = path.map((nodeId) => nodePosition(layout, nodeId));
-    const segLens: number[] = [];
-    let totalLen = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-      segLens.push(len);
-      totalLen += len;
-    }
+    const { pts, segLens, totalLen } = getCachedPathGeometry(vehicle, path, layout);
 
     if (totalLen > 1e-4) {
       const rawU = (simNowMin - vehicle.moveT0) / (vehicle.moveT1 - vehicle.moveT0);

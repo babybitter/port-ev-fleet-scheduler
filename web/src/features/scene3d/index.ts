@@ -1,9 +1,11 @@
 export {
   buildCameraPresets,
   buildPortLayout,
+  computeOverviewZoom,
   DEFAULT_SCENARIO_LAYOUT,
   nodePosition,
   SCENE_SCALE,
+  shortChargerLabel,
   toSceneCoords,
   type CameraFocusPreset,
   type LayoutChargerInput,

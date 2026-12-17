@@ -10,6 +10,7 @@ export const SOC_ATLAS_COLS = 8;
 export const SOC_ATLAS_ROWS = 16;
 export const SOC_TILE_QUARANTINED = 101;
 export const SOC_TILE_DELAYED = 102;
+export const SOC_TILE_UNKNOWN = 103;
 export const MAX_VEHICLE_INSTANCES = 32;
 
 const TILE_W = 128;
@@ -24,6 +25,9 @@ export function selectSocTileIndex(vehicle: VehicleWorld, simNowMin: number): nu
   if (appearance.isDelayed) {
     return SOC_TILE_DELAYED;
   }
+  if (vehicle.socUnknown) {
+    return SOC_TILE_UNKNOWN;
+  }
   const pct = Math.round(interpolateVehicleSoc(vehicle, simNowMin));
   return Math.max(0, Math.min(100, pct));
 }
@@ -36,6 +40,9 @@ export function selectSocTintColor(vehicle: VehicleWorld, simNowMin: number): st
   }
   if (appearance.isDelayed) {
     return "#FECACA";
+  }
+  if (vehicle.socUnknown) {
+    return "#E2E8F0";
   }
   if (appearance.isCharging) {
     return "#BAE6FD";
@@ -100,6 +107,7 @@ export function createSocAtlasTexture(): THREE.CanvasTexture | null {
   }
   drawAtlasTile(ctx, canvas.height, SOC_TILE_QUARANTINED, "隔离", "#9333EA");
   drawAtlasTile(ctx, canvas.height, SOC_TILE_DELAYED, "延迟", "#DC2626");
+  drawAtlasTile(ctx, canvas.height, SOC_TILE_UNKNOWN, "未知", "#64748B");
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

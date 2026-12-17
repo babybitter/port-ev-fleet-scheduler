@@ -1,5 +1,3 @@
-import type { VehicleWorld } from "@/features/world";
-
 import type { V3 } from "./parts";
 
 export const SCENE_SCALE = 20;
@@ -80,6 +78,12 @@ export interface PortLayout3D {
   edges: readonly PortEdge3D[];
   chargers: readonly PortCharger3D[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+}
+
+/** Format a compact display label for a charger while preserving its full canonical ID. */
+export function shortChargerLabel(chargerId: string): string {
+  const match = /^S\d+-(.+)$/.exec(chargerId);
+  return match ? match[1]! : chargerId;
 }
 
 /** Default 12-node, 17-edge, 3-charger topology matching `docs/数据集` (S003 geometry). */
@@ -215,10 +219,85 @@ export function nodePosition(layout: PortLayout3D, nodeId: string): V3 {
   return layout.nodeMap[nodeId]?.pos ?? [0, 0, 0];
 }
 
+/**
+ * Compute an orthographic overview zoom that fits the 12-node topology, charger pads,
+ * quay cranes, and labels inside the available CSS pixel viewport.
+ */
+export function computeOverviewZoom(
+  layout: PortLayout3D,
+  viewportWidth: number,
+  viewportHeight: number,
+  toolbarTopPx = 48,
+): number {
+  if (viewportWidth <= 0 || viewportHeight <= 0) {
+    return 12;
+  }
+
+  let minX = layout.bounds.minX;
+  let maxX = layout.bounds.maxX;
+  let minZ = layout.bounds.minZ;
+  let maxZ = layout.bounds.maxZ;
+  for (const ch of layout.chargers) {
+    minX = Math.min(minX, ch.pos[0], ch.bayPos[0]);
+    maxX = Math.max(maxX, ch.pos[0], ch.bayPos[0]);
+    minZ = Math.min(minZ, ch.pos[2], ch.bayPos[2]);
+    maxZ = Math.max(maxZ, ch.pos[2], ch.bayPos[2]);
+  }
+
+  // Include padding for road margins, quay cranes on the north berth (-Z), and overhead labels.
+  const x0 = minX - 3.6;
+  const x1 = maxX + 3.6;
+  const z0 = minZ - 4.4;
+  const z1 = maxZ + 3.2;
+  const y0 = 0;
+  const y1 = 7.2;
+  const cx = (layout.bounds.minX + layout.bounds.maxX) / 2;
+  const cz = (layout.bounds.minZ + layout.bounds.maxZ) / 2;
+
+  // Orthographic camera offset is [24, 34, 32], so view direction is normalize([-24, -34, -32]).
+  const len = Math.hypot(24, 34, 32);
+  const dx = -24 / len;
+  const dy = -34 / len;
+  const dz = -32 / len;
+  // right = normalize(cross(dir, up)) where up = (0, 1, 0) => (-dz, 0, dx)
+  const rLen = Math.hypot(-dz, dx) || 1;
+  const rx = -dz / rLen;
+  const rz = dx / rLen;
+  // camUp = cross(right, dir)
+  const ux = -rz * dy;
+  const uy = rz * dx - rx * dz;
+  const uz = rx * dy;
+
+  let minU = Infinity;
+  let maxU = -Infinity;
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const px of [x0, x1]) {
+    for (const py of [y0, y1]) {
+      for (const pz of [z0, z1]) {
+        const relX = px - cx;
+        const relZ = pz - cz;
+        const u = relX * rx + relZ * rz;
+        const v = relX * ux + py * uy + relZ * uz;
+        minU = Math.min(minU, u);
+        maxU = Math.max(maxU, u);
+        minV = Math.min(minV, v);
+        maxV = Math.max(maxV, v);
+      }
+    }
+  }
+
+  const spanU = Math.max(10, maxU - minU);
+  const spanV = Math.max(10, maxV - minV);
+  const availW = Math.max(120, viewportWidth - 28);
+  const availH = Math.max(100, viewportHeight - Math.max(40, toolbarTopPx) - 18);
+  const zoom = Math.min(availW / spanU, availH / spanV);
+  return Math.max(4, Math.min(24, Number(zoom.toFixed(2))));
+}
+
 export function buildCameraPresets(
   layout: PortLayout3D,
-  vehicles: Readonly<Record<string, VehicleWorld>> = {},
-  selectedVehicleId?: string | null,
+  selectedVehicle?: { vehicleId: string; nodeId: string } | null,
 ): CameraFocusPreset[] {
   const cx = (layout.bounds.minX + layout.bounds.maxX) / 2;
   const cz = (layout.bounds.minZ + layout.bounds.maxZ) / 2;
@@ -238,18 +317,17 @@ export function buildCameraPresets(
   for (const charger of layout.chargers) {
     presets.push({
       key: `charger:${charger.chargerId}`,
-      label: `${charger.chargerId} (${charger.nodeId})`,
+      label: `${shortChargerLabel(charger.chargerId)} (${charger.nodeId})`,
       target: [charger.bayPos[0], 0, charger.bayPos[2]],
       zoom: 38,
     });
   }
 
-  if (selectedVehicleId && vehicles[selectedVehicleId]) {
-    const v = vehicles[selectedVehicleId];
-    const p = nodePosition(layout, v.nodeId);
+  if (selectedVehicle) {
+    const p = nodePosition(layout, selectedVehicle.nodeId);
     presets.push({
-      key: `vehicle:${v.vehicleId}`,
-      label: `车辆 ${v.vehicleId}`,
+      key: `vehicle:${selectedVehicle.vehicleId}`,
+      label: `车辆 ${selectedVehicle.vehicleId}`,
       target: [p[0], 0, p[2]],
       zoom: 44,
     });

@@ -8,6 +8,7 @@ import type { VehicleVisualMode } from "./vehicleMotion";
 
 export interface TruckGeometryBundle {
   chassis: THREE.BufferGeometry;
+  tires: THREE.BufferGeometry;
   glass: THREE.BufferGeometry;
   glow: THREE.BufferGeometry;
   detail: THREE.BufferGeometry;
@@ -41,9 +42,10 @@ export function buildTruckGeometryBundle(): TruckGeometryBundle {
     // Under-chassis EV battery pack housing
     .box([0.62, 0.14, 0.54], [0.16, 0.16, 0], "#1E293B");
 
+  const tires = new Parts();
   for (const x of [0.88, 0.36, -0.52, -0.82]) {
     for (const z of [-0.31, 0.31]) {
-      chassis.cyl(0.14, 0.1, [x, 0.14, z], "#2B2D42", "z", 10);
+      tires.cyl(0.14, 0.1, [x, 0.14, z], "#222533", "z", 20);
     }
   }
 
@@ -66,7 +68,7 @@ export function buildTruckGeometryBundle(): TruckGeometryBundle {
 
   for (const x of [0.88, 0.36, -0.52, -0.82]) {
     for (const z of [-0.365, 0.365]) {
-      detail.cyl(0.06, 0.015, [x, 0.14, z], SCENE_COLORS.hub, "z", 8);
+      detail.cyl(0.06, 0.015, [x, 0.14, z], SCENE_COLORS.hub, "z", 16);
     }
   }
 
@@ -77,6 +79,7 @@ export function buildTruckGeometryBundle(): TruckGeometryBundle {
 
   return {
     chassis: chassis.build(),
+    tires: tires.build(),
     glass: glass.build(),
     glow: glow.build(),
     detail: detail.build(),
@@ -94,6 +97,7 @@ export function buildTruckGeometryBundle(): TruckGeometryBundle {
 
 export function disposeTruckGeometryBundle(bundle: TruckGeometryBundle): void {
   bundle.chassis.dispose();
+  bundle.tires.dispose();
   bundle.glass.dispose();
   bundle.glow.dispose();
   bundle.detail.dispose();
