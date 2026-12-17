@@ -106,7 +106,7 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
                     </span>
                   ))}
                 </div>
-                <div style={{ position: "relative", minWidth: 560 }}>
+                <div style={{ position: "relative", minWidth: 600 }}>
                   {vehicleGantt.vehicleIds.map((vid) => {
                     const rowBars = vehicleGantt.bars.filter((b) => b.vehicleId === vid);
                     return (
@@ -115,11 +115,23 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          height: 24,
+                          height: 26,
                           borderBottom: "1px solid #F1F5F9",
                         }}
                       >
-                        <div style={{ width: 48, fontSize: 12, fontWeight: 600, flexShrink: 0 }}>
+                        <div
+                          title={vid}
+                          style={{
+                            width: 76,
+                            paddingRight: 8,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            flexShrink: 0,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
                           {vid}
                         </div>
                         <div
@@ -171,7 +183,8 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
-                      paddingLeft: 48,
+                      paddingLeft: 76,
+                      paddingRight: 8,
                       fontSize: 11,
                       color: "#64748B",
                       marginTop: 4,
