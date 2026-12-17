@@ -47,10 +47,10 @@ describe("the shell", () => {
 
       fireEvent.click(screen.getByRole("link", { name: page.label }));
 
-      expect(heading(2)).toBe(page.label);
+      expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe(page.label);
       expect(window.location.pathname).toBe(page.path);
       expect(document.title).toBe(titleOf(page.label));
-      expect(screen.getByRole("link", { current: "page" }).textContent).toBe(page.label);
+      expect((await screen.findByRole("link", { current: "page" })).textContent).toBe(page.label);
       // The name of the application stays, and so does the session.
       expect(heading(1)).toContain("港区电动集卡");
       expect(screen.getByText("操作员会话")).toBeDefined();
@@ -92,7 +92,7 @@ describe("the shell", () => {
     ).toBeDefined();
     expect(heading(2)).toBe("调度台");
     fireEvent.click(screen.getByRole("link", { name: "回放台" }));
-    expect(heading(2)).toBe("回放台");
+    expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("回放台");
 
     reachable = true;
     fireEvent.click(screen.getByRole("button", { name: RETRY }));
@@ -109,5 +109,81 @@ describe("the shell", () => {
       await screen.findByText("会话没有打开：The limit of open sessions is reached."),
     ).toBeDefined();
     expect(heading(2)).toBe("调度台");
+  });
+
+  it("toggles collapsible desktop sidebar, persists preference, and keeps menu links reachable", async () => {
+    window.localStorage.removeItem("portev.siderCollapsed");
+    const origWidth = window.innerWidth;
+    stubApi();
+    render(<App />);
+    await screen.findByText("操作员会话");
+
+    const toggleBtn = screen.getByTestId("sider-toggle-btn");
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(window.localStorage.getItem("portev.siderCollapsed")).toBe("1");
+    for (const page of PAGES) {
+      expect(screen.getByRole("link", { name: page.label })).toBeDefined();
+    }
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(window.localStorage.getItem("portev.siderCollapsed")).toBe("0");
+
+    // Verify private/restricted localStorage failure never crashes layout toggle
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+
+    Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true });
+    window.localStorage.removeItem("portev.siderCollapsed");
+  });
+
+  it("collapses sidebar to 0px below lg breakpoint without overwriting desktop preference", async () => {
+    window.localStorage.setItem("portev.siderCollapsed", "0");
+    const origWidth = window.innerWidth;
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("max-width"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+    try {
+      stubApi();
+      render(<App />);
+      await screen.findByText("操作员会话");
+      const toggleBtn = screen.getByTestId("sider-toggle-btn");
+      expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(toggleBtn);
+      expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+      // Navigating to another route automatically closes compact overlay menu
+      fireEvent.click(screen.getByRole("link", { name: "回放台" }));
+      expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("回放台");
+      expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+      // Desktop preference remains untouched ("0")
+      expect(window.localStorage.getItem("portev.siderCollapsed")).toBe("0");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true });
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: origMatchMedia,
+      });
+      window.localStorage.removeItem("portev.siderCollapsed");
+    }
   });
 });

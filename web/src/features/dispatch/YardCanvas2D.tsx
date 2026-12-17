@@ -23,6 +23,25 @@ function vehicleColor(v: VehicleWorld): string {
   return "#475569";
 }
 
+/** Choose WCAG AA (>=4.5:1) foreground ink for light/bright vehicle fill colors (amber/sky). */
+function vehicleTextColor(v: VehicleWorld): string {
+  if (v.activity === "quarantined" || v.qualityStatus !== "valid") return "#FFFFFF";
+  if (v.delayedUntilMin !== null && v.activity !== "moving_loaded") return "#FFFFFF";
+  if (v.activity === "charging") return "#0F172A";
+  if (v.activity === "moving_loaded") return "#FFFFFF";
+  if (v.activity === "moving_empty" || v.movePurpose === "to_charger") return "#0F172A";
+  return "#FFFFFF";
+}
+
+function vehicleStateBadgeText(v: VehicleWorld): string {
+  if (v.activity === "quarantined" || v.qualityStatus !== "valid") return "隔";
+  if (v.delayedUntilMin !== null && v.activity !== "moving_loaded") return "延";
+  if (v.activity === "charging") return "充";
+  if (v.activity === "moving_loaded") return "载";
+  if (v.activity === "moving_empty" || v.movePurpose === "to_charger") return "空";
+  return "闲";
+}
+
 function interpolate2D(
   v: VehicleWorld,
   simTimeMin: number,
@@ -172,15 +191,47 @@ export function YardCanvas2D({
           const live = world.chargers[c.id];
           const outage = live?.status === "out_of_service";
           const busy = live?.status === "occupied";
+          const stale = live?.status === "stale";
+          const unknown = live === undefined;
+          const fill = unknown
+            ? "#E2E8F0"
+            : outage
+              ? "#FEE2E2"
+              : busy
+                ? "#E0F2FE"
+                : stale
+                  ? "#FEF3C7"
+                  : "#DCFCE7";
+          const stroke = unknown
+            ? "#64748B"
+            : outage
+              ? "#DC2626"
+              : busy
+                ? "#0284C7"
+                : stale
+                  ? "#D97706"
+                  : "#16A34A";
+          const dash = unknown ? "2 2" : stale ? "3 2" : undefined;
+          const statusLabel = unknown
+            ? "状态未知"
+            : outage
+              ? "停运"
+              : busy
+                ? "占用"
+                : stale
+                  ? "遥测过期"
+                  : "空闲可用";
           return (
-            <g key={c.id}>
+            <g key={c.id} data-charger-status={live?.status ?? "unknown"}>
+              <title>{`${c.id} (${statusLabel})`}</title>
               <circle
                 cx={pt.sx + 20}
                 cy={pt.sy - 14}
                 r={8}
-                fill={outage ? "#FEE2E2" : busy ? "#E0F2FE" : "#DCFCE7"}
-                stroke={outage ? "#DC2626" : busy ? "#0284C7" : "#16A34A"}
+                fill={fill}
+                stroke={stroke}
                 strokeWidth={1.5}
+                strokeDasharray={dash}
               />
               <text
                 x={pt.sx + 20}
@@ -212,12 +263,27 @@ export function YardCanvas2D({
           const cx = pt.sx + ox;
           const cy = pt.sy + oy;
           const selected = selectedVehicleId === v.vehicleId;
+          const socText = v.socUnknown ? "SOC未知" : `${v.socPct.toFixed(0)}%`;
+          const stateCode = vehicleStateBadgeText(v);
+          const ariaDesc = `${v.vehicleId}，状态 ${stateCode}，电量 ${socText}`;
           return (
             <g
               key={v.vehicleId}
+              className="yard-vehicle-node"
+              data-vehicle-id={v.vehicleId}
+              role={onSelectVehicle ? "button" : undefined}
+              tabIndex={onSelectVehicle ? 0 : undefined}
+              aria-label={onSelectVehicle ? ariaDesc : undefined}
               style={{ cursor: onSelectVehicle ? "pointer" : "default" }}
               onClick={() => onSelectVehicle?.(v.vehicleId)}
+              onKeyDown={(e) => {
+                if (onSelectVehicle && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onSelectVehicle(v.vehicleId);
+                }
+              }}
             >
+              <title>{ariaDesc}</title>
               <circle
                 cx={cx}
                 cy={cy}
@@ -228,16 +294,16 @@ export function YardCanvas2D({
               />
               <text
                 x={cx}
-                y={cy + 3}
+                y={cy + 2.8}
                 textAnchor="middle"
                 fontSize={7.5}
                 fontWeight={700}
-                fill="#FFFFFF"
+                fill={vehicleTextColor(v)}
               >
                 {v.vehicleId.replace("V", "")}
               </text>
               <text x={cx} y={cy + 16} textAnchor="middle" fontSize={8} fill="#334155">
-                {v.socPct.toFixed(0)}%
+                {socText}·{stateCode}
               </text>
             </g>
           );

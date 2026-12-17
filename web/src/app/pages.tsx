@@ -6,10 +6,8 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 
-import { ChargingPage } from "@/pages/charging/ChargingPage";
+import { LazyChargingPage, LazyEvaluationPage, LazyReplayPage, LazyRoute } from "@/app/LazyRoute";
 import { ConsolePage } from "@/pages/console/ConsolePage";
-import { EvaluationPage } from "@/pages/evaluation/EvaluationPage";
-import { ReplayPage } from "@/pages/replay/ReplayPage";
 
 export type Page = {
   /** What names the page where it is not shown in words. */
@@ -36,21 +34,33 @@ export const PAGES: readonly Page[] = [
     path: "/replay",
     label: "回放台",
     icon: <PlayCircleOutlined />,
-    element: <ReplayPage />,
+    element: (
+      <LazyRoute>
+        <LazyReplayPage />
+      </LazyRoute>
+    ),
   },
   {
     key: "charging",
     path: "/charging",
     label: "充电配置",
     icon: <ThunderboltOutlined />,
-    element: <ChargingPage />,
+    element: (
+      <LazyRoute>
+        <LazyChargingPage />
+      </LazyRoute>
+    ),
   },
   {
     key: "evaluation",
     path: "/evaluation",
     label: "评估实验室",
     icon: <ExperimentOutlined />,
-    element: <EvaluationPage />,
+    element: (
+      <LazyRoute>
+        <LazyEvaluationPage />
+      </LazyRoute>
+    ),
   },
 ];
 

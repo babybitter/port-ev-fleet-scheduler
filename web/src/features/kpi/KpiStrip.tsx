@@ -6,16 +6,25 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import type { KpiEventRef, RunKpiResponse } from "@/shared/api/client";
+import { eventInfo, type EventType } from "@/shared/api/generated/event-catalog";
 
 import { buildKpiCards } from "./kpiTrace";
 
 export interface KpiStripProps {
   kpi: RunKpiResponse | null;
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onJumpToEvent?: (seq: number, tMin: number) => void;
 }
 
-export function KpiStrip({ kpi, loading = false, onJumpToEvent }: KpiStripProps) {
+export function KpiStrip({
+  kpi,
+  loading = false,
+  error = null,
+  onRetry,
+  onJumpToEvent,
+}: KpiStripProps) {
   const navigate = useNavigate();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -25,11 +34,28 @@ export function KpiStrip({ kpi, loading = false, onJumpToEvent }: KpiStripProps)
     [cards, selectedKey],
   );
 
+  if (error && !kpi) {
+    return (
+      <Card size="small" data-testid="kpi-strip-error">
+        <Space wrap align="center" style={{ justifyContent: "space-between", width: "100%" }}>
+          <Typography.Text type="danger">运行指标读取失败：{error}</Typography.Text>
+          {onRetry && (
+            <Button size="small" onClick={onRetry}>
+              重试
+            </Button>
+          )}
+        </Space>
+      </Card>
+    );
+  }
+
   if (!kpi) {
     return (
       <Card size="small" loading={loading} data-testid="kpi-strip-empty">
         <Typography.Text type="secondary">
-          请选择或创建仿真运行后查看实时 KPI 与事件溯源指标。
+          {loading
+            ? "正在加载运行指标（KPI）与事件溯源数据…"
+            : "请选择或创建仿真运行后查看实时运行指标（KPI）与事件溯源。"}
         </Typography.Text>
       </Card>
     );
@@ -45,8 +71,19 @@ export function KpiStrip({ kpi, loading = false, onJumpToEvent }: KpiStripProps)
               <Card
                 size="small"
                 hoverable
+                className="kpi-focusable-card"
+                role="button"
+                tabIndex={0}
+                aria-expanded={isSelected}
+                aria-label={`${card.label}：${card.valueText}（${card.subtitle}）`}
                 data-testid={`kpi-card-${card.key}`}
                 onClick={() => setSelectedKey(isSelected ? null : card.key)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedKey(isSelected ? null : card.key);
+                  }
+                }}
                 style={{
                   borderColor: isSelected ? card.statusColor : undefined,
                   borderWidth: isSelected ? 2 : 1,
@@ -157,10 +194,20 @@ export function KpiStrip({ kpi, loading = false, onJumpToEvent }: KpiStripProps)
                 {
                   title: "事件类型",
                   dataIndex: "type",
-                  width: 155,
-                  render: (type: string) => <Tag>{type}</Tag>,
+                  width: 205,
+                  render: (type: string) => {
+                    const info = eventInfo(type as EventType);
+                    return (
+                      <Space size={4} wrap>
+                        <Tag style={{ marginInlineEnd: 0 }}>{info ? info.label : type}</Tag>
+                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                          {type}
+                        </Typography.Text>
+                      </Space>
+                    );
+                  },
                 },
-                { title: "主体", dataIndex: "entity", width: 84 },
+                { title: "主体", dataIndex: "entity", width: 100 },
                 { title: "明细", dataIndex: "detail" },
               ]}
             />
