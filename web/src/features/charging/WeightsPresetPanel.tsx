@@ -1,5 +1,5 @@
 import { SlidersOutlined } from "@ant-design/icons";
-import { Button, Card, Col, Row, Slider, Space, Tag, Typography } from "antd";
+import { Button, Card, Col, Row, Slider, Space, Tag, Tooltip, Typography } from "antd";
 
 import type { ObjectiveWeightsItem } from "@/shared/api/client";
 
@@ -17,19 +17,20 @@ export function WeightsPresetPanel({ weights, onChangeWeights }: WeightsPresetPa
     <Card
       size="small"
       data-testid="weights-preset-card"
-      title="调度目标权重与预设（充电试算与不可变配置版本共用）"
+      title="调度目标权重与预设（充电试算与保存配置版本共用）"
       extra={
         <Space wrap size={6}>
           {WEIGHT_PRESETS.map((preset) => (
-            <Button
-              key={preset.id}
-              size="small"
-              icon={<SlidersOutlined />}
-              data-testid={`weight-preset-${preset.id}`}
-              onClick={() => onChangeWeights({ ...preset.weights })}
-            >
-              {preset.label}
-            </Button>
+            <Tooltip key={preset.id} title={preset.description}>
+              <Button
+                size="small"
+                icon={<SlidersOutlined />}
+                data-testid={`weight-preset-${preset.id}`}
+                onClick={() => onChangeWeights({ ...preset.weights })}
+              >
+                {preset.label}
+              </Button>
+            </Tooltip>
           ))}
         </Space>
       }
@@ -46,6 +47,7 @@ export function WeightsPresetPanel({ weights, onChangeWeights }: WeightsPresetPa
                   borderRadius: 6,
                   padding: "8px 10px",
                   background: "#fafafa",
+                  height: "100%",
                 }}
               >
                 <Space style={{ justifyContent: "space-between", width: "100%", marginBottom: 4 }}>
@@ -55,7 +57,7 @@ export function WeightsPresetPanel({ weights, onChangeWeights }: WeightsPresetPa
                     </Typography.Text>
                     {field.chargingRelevant && (
                       <Tag color="blue" style={{ marginInlineEnd: 0, fontSize: 10 }}>
-                        充电
+                        影响充电排班
                       </Tag>
                     )}
                   </Space>
@@ -71,9 +73,17 @@ export function WeightsPresetPanel({ weights, onChangeWeights }: WeightsPresetPa
                     onChangeWeights({ ...weights, [field.key]: nextVal })
                   }
                 />
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 11, display: "block" }}>
                   占总权重 {share}%
                 </Typography.Text>
+                {field.description && (
+                  <Typography.Text
+                    type="secondary"
+                    style={{ fontSize: 11, display: "block", marginTop: 2, lineHeight: 1.4 }}
+                  >
+                    {field.description}
+                  </Typography.Text>
+                )}
               </div>
             </Col>
           );

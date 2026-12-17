@@ -21,6 +21,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { useMemo, useState } from "react";
@@ -42,6 +43,14 @@ import {
 } from "@/shared/api/client";
 import type { ChargingProblem } from "@/shared/api/generated/charging-problem.v1";
 import { EChartPanel } from "@/shared/components/EChartPanel";
+import {
+  chargingAlgoLabel,
+  CHARGING_ALGO_LABEL,
+  CHARGING_CAPABILITY_LABEL,
+  formatUserError,
+  loadRegimeLabel,
+  rejectionReasonLabel,
+} from "@/shared/labels";
 
 import type { ChargingConfigDraft } from "./configValidation";
 import {
@@ -87,13 +96,15 @@ const VALID_CHARGING_ALGORITHMS = new Set(["auto", "heuristic", "milp_pulp", "cp
 type ManualParseResult =
   { valid: true; problem: ChargingProblem } | { valid: false; error: string };
 
-const ALGO_OPTIONS: Array<{ value: "auto" | "heuristic" | "milp_pulp" | "cpsat"; label: string }> =
-  [
-    { value: "auto", label: "自动回退链 (auto)" },
-    { value: "heuristic", label: "启发式 (heuristic)" },
-    { value: "milp_pulp", label: "MILP PuLP (milp_pulp)" },
-    { value: "cpsat", label: "OR-Tools CP-SAT (cpsat)" },
-  ];
+const ALGO_OPTIONS: Array<{
+  value: "auto" | "heuristic" | "milp_pulp" | "cpsat";
+  label: string;
+}> = [
+  { value: "auto", label: CHARGING_ALGO_LABEL.auto! },
+  { value: "heuristic", label: CHARGING_ALGO_LABEL.heuristic! },
+  { value: "milp_pulp", label: CHARGING_ALGO_LABEL.milp_pulp! },
+  { value: "cpsat", label: CHARGING_ALGO_LABEL.cpsat! },
+];
 
 const DIFF_ROW_BG: Record<SessionDiffKind, string> = {
   added: "#f6ffed",
@@ -110,9 +121,9 @@ const DIFF_TAG: Record<SessionDiffKind, { color: string; label: string }> = {
 };
 
 const SOURCE_LABELS: Record<"sample" | "scenario" | "run", string> = {
-  sample: "内置 S003 样例 (4车3桩)",
-  scenario: "持久化场景抽样装配 (≤6车)",
-  run: "真实运行状态装配 (优先SOC<75%)",
+  sample: "内置 S003 示例（4 车 3 桩）",
+  scenario: "从已有场景抽取（最多 6 辆车）",
+  run: "从当前运行状态抽取（优先剩余电量 < 75% 车辆）",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -200,8 +211,8 @@ function describeProblemOrigin(problem: ChargingProblem, meta: { sourceLabel: st
   const horizon = problem.horizon
     ? `${formatShiftClock(problem.horizon.start_min)}–${formatShiftClock(problem.horizon.end_min)}`
     : "-";
-  const algo = problem.options?.algorithm ?? "-";
-  return `${meta.sourceLabel} · 请求 ${problem.request_id} · ${vehCount} 车 / ${chgCount} 桩 · 站 ${stationId} (上限 ${maxPower} kW) · 时段 ${horizon} · 算法 ${algo}`;
+  const algo = chargingAlgoLabel(problem.options?.algorithm ?? "-");
+  return `${meta.sourceLabel} · 请求 ${problem.request_id} · ${vehCount} 辆车 / ${chgCount} 台桩 · 站 ${stationId}（上限 ${maxPower} kW）· 时段 ${horizon} · 算法 ${algo}`;
 }
 
 export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlaygroundPanelProps) {
@@ -321,45 +332,45 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         const horizon = parsedActiveProblem.horizon
           ? `${formatShiftClock(parsedActiveProblem.horizon.start_min)}–${formatShiftClock(parsedActiveProblem.horizon.end_min)}`
           : "-";
-        const actualAlgo = parsedActiveProblem.options?.algorithm ?? "-";
+        const actualAlgo = chargingAlgoLabel(parsedActiveProblem.options?.algorithm ?? "-");
         const actualLimit = parsedActiveProblem.options?.time_limit_ms;
         return {
           tag: `自定义 JSON (${parsedActiveProblem.scenario_id ?? "未命名场景"})`,
-          detail: `参与车辆 ${veh} 辆 · 充电桩 ${chg} 台 · 站点 ${stationId} (上限 ${maxP} kW) · 时段 ${horizon} · 实际算法 ${actualAlgo} (${actualLimit} ms)`,
+          detail: `参与车辆 ${veh} 辆 · 充电桩 ${chg} 台 · 站点 ${stationId}（上限 ${maxP} kW）· 时段 ${horizon} · 实际算法 ${actualAlgo}（最长 ${actualLimit} ms）`,
         };
       }
       return {
         tag: "自定义 JSON（未通过结构校验）",
-        detail: "当前手动 JSON 存在语法或必填字段错误，未自动回退为内置样例，请修正后再试算。",
+        detail: "当前手动 JSON 存在语法或必填字段错误，未自动回退为内置示例，请修正后再试算。",
       };
     }
     if (sourceMode === "run") {
       if (assembledRun) {
         return {
-          tag: `运行 ${assembledRun.runId} (${assembledRun.scenario.scenario_id} · ${assembledRun.state.sim_time_min.toFixed(1)}m)`,
-          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+          tag: `运行 ${assembledRun.runId} (${assembledRun.scenario.scenario_id} · ${assembledRun.state.sim_time_min.toFixed(1)} 分钟)`,
+          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id}（上限 ${activeProblemObj.station.max_power_kw} kW）· 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${chargingAlgoLabel(algorithm)}（最长 ${timeLimitMs} ms）`,
         };
       }
       return {
-        tag: `${SOURCE_LABELS.run}（尚未装配，暂用内置 S003 样例）`,
-        detail: `请先选择运行并点击「装配运行状态」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${algorithm}`,
+        tag: `${SOURCE_LABELS.run}（尚未加载，暂用内置 S003 示例）`,
+        detail: `请先选择运行并点击「加载运行状态」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${chargingAlgoLabel(algorithm)}`,
       };
     }
     if (sourceMode === "scenario") {
       if (assembledScenario) {
         return {
           tag: `场景 ${assembledScenario.scenario_id}`,
-          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+          detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id}（上限 ${activeProblemObj.station.max_power_kw} kW）· 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${chargingAlgoLabel(algorithm)}（最长 ${timeLimitMs} ms）`,
         };
       }
       return {
-        tag: `${SOURCE_LABELS.scenario}（尚未装配，暂用内置 S003 样例）`,
-        detail: `请先选择场景并点击「装配场景问题」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${algorithm}`,
+        tag: `${SOURCE_LABELS.scenario}（尚未加载，暂用内置 S003 示例）`,
+        detail: `请先选择场景并点击「加载场景数据」 · 当前预览 ${activeProblemObj.vehicles.length} 辆车 · 算法 ${chargingAlgoLabel(algorithm)}`,
       };
     }
     return {
       tag: SOURCE_LABELS.sample,
-      detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id} (上限 ${activeProblemObj.station.max_power_kw} kW) · 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${algorithm} (${timeLimitMs} ms)`,
+      detail: `参与车辆 ${activeProblemObj.vehicles.length} 辆 · 充电桩 ${activeProblemObj.chargers.length} 台 · 站点 ${activeProblemObj.station.station_id}（上限 ${activeProblemObj.station.max_power_kw} kW）· 时段 ${formatShiftClock(activeProblemObj.horizon.start_min)}–${formatShiftClock(activeProblemObj.horizon.end_min)} · 算法 ${chargingAlgoLabel(algorithm)}（最长 ${timeLimitMs} ms）`,
     };
   }, [
     isUsingCustomJson,
@@ -406,14 +417,14 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       setManualJson(null);
       setSourceMode("scenario");
     } catch (err) {
-      setSolveError(err instanceof Error ? err.message : String(err));
+      setSolveError(formatUserError(err, "加载数据失败，请稍后重试。"));
     }
   };
 
   const handleLoadFromRun = async () => {
     const targetRunId = selectedRunId || runsQuery.data?.[0]?.run_id;
     if (!targetRunId) {
-      setSolveError("当前没有可用的历史或实时运行，请先在调度台创建运行或使用场景装配。");
+      setSolveError("当前没有可用的历史或实时运行，请先在调度台创建运行或使用场景加载。");
       return;
     }
     setSolveError(null);
@@ -428,7 +439,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       setSelectedRunId(targetRunId);
       setSourceMode("run");
     } catch (err) {
-      setSolveError(err instanceof Error ? err.message : String(err));
+      setSolveError(formatUserError(err, "加载运行状态失败，请稍后重试。"));
     }
   };
 
@@ -459,23 +470,23 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         return job.plan;
       }
       if (job.status === "failed") {
-        const msg = job.error?.message ?? "后台充电优化作业失败";
+        const msg = job.error?.message ?? "后台充电优化计算失败";
         if (owner === "single") {
           setAsyncJob({ jobId, owner: "single", status: "failed", detail: msg });
           if (throwOnFailure) {
-            throw new Error("后台充电优化作业执行失败，详见上方作业状态。");
+            throw new Error("后台充电优化任务执行失败，详见上方任务状态。");
           }
           return null;
         }
-        throw new Error(`横向对比后台作业 ${jobId} 明确失败：${msg}`);
+        throw new Error(`横向对比后台任务 ${jobId} 执行失败：${msg}`);
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    const msg = `轮询超过最大等待时长（6 秒），后台作业结果尚未返回，请稍后重试或核查后台作业状态。`;
+    const msg = `查询超过最大等待时长（6 秒），后台计算结果尚未返回，请稍后重试或核查任务状态。`;
     if (owner === "single") {
       setAsyncJob({ jobId, owner: "single", status: "timeout", detail: msg });
     }
-    throw new Error(`后台充电优化作业 ${jobId} 轮询超时（后台结果未知）。`);
+    throw new Error(`后台充电优化任务 ${jobId} 查询超时（后台结果未知）。`);
   };
 
   const handleSolve = async () => {
@@ -505,7 +516,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       setLastSolvedProblemSig(solvedSig);
       setLastSolvedProblem(problem);
     } catch (err) {
-      setSolveError(err instanceof Error ? err.message : String(err));
+      setSolveError(formatUserError(err, "充电方案计算失败，请检查输入参数后重试。"));
     } finally {
       setSolving(false);
     }
@@ -562,7 +573,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         timeLimitMs: effectiveCompareTimeLimitMs,
       });
     } catch (err) {
-      setCompareError(err instanceof Error ? err.message : String(err));
+      setCompareError(formatUserError(err, "多算法对比计算失败，请稍后重试。"));
     } finally {
       setComparing(false);
     }
@@ -597,7 +608,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       ],
       series: [
         {
-          name: "站充电功率",
+          name: "站点总充电功率",
           type: "bar" as const,
           data: powerValues,
           itemStyle: { color: "#087F78" },
@@ -605,11 +616,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             silent: true,
             symbol: "none",
             lineStyle: { type: "dashed" as const, color: "#cf1322" },
-            data: [{ yAxis: stationLimitKw, name: `站上限 (${stationLimitKw} kW)` }],
+            data: [{ yAxis: stationLimitKw, name: `站点功率上限 (${stationLimitKw} kW)` }],
           },
         },
         {
-          name: "分时电价",
+          name: "分时电费单价",
           type: "line" as const,
           yAxisIndex: 1,
           step: "end" as const,
@@ -634,11 +645,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         algosQuery.data?.fallback_chain ? (
           <Space wrap size={4}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              回退链：
+              自动接力顺序：
             </Typography.Text>
             {algosQuery.data.fallback_chain.map((name) => (
               <Tag key={name} color="geekblue">
-                {name}
+                {chargingAlgoLabel(name)}
               </Tag>
             ))}
           </Space>
@@ -651,9 +662,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             type="error"
             showIcon
             title="充电求解器列表加载失败"
-            description={
-              algosQuery.error instanceof Error ? algosQuery.error.message : "请稍后重试。"
-            }
+            description={formatUserError(algosQuery.error, "请稍后重试。")}
             action={
               <Button size="small" onClick={() => void algosQuery.refetch()}>
                 重试
@@ -666,9 +675,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             type="error"
             showIcon
             title="试算场景列表加载失败"
-            description={
-              scenariosQuery.error instanceof Error ? scenariosQuery.error.message : "请稍后重试。"
-            }
+            description={formatUserError(scenariosQuery.error, "请稍后重试。")}
             action={
               <Button size="small" onClick={() => void scenariosQuery.refetch()}>
                 重试
@@ -681,9 +688,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             type="error"
             showIcon
             title="试算运行列表加载失败"
-            description={
-              runsQuery.error instanceof Error ? runsQuery.error.message : "请稍后重试。"
-            }
+            description={formatUserError(runsQuery.error, "请稍后重试。")}
             action={
               <Button size="small" onClick={() => void runsQuery.refetch()}>
                 重试
@@ -695,7 +700,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
         {algosQuery.data?.algorithms && (
           <Space wrap size={6} data-testid="registered-algorithms-bar">
             <Typography.Text strong style={{ fontSize: 12 }}>
-              已注册充电求解器：
+              可用充电优化算法：
             </Typography.Text>
             {algosQuery.data.algorithms.map((a) => (
               <Tag
@@ -703,7 +708,8 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 color="cyan"
                 style={{ whiteSpace: "normal", maxWidth: "100%", height: "auto" }}
               >
-                {a.name} v{a.version} ({a.capabilities.join(", ")})
+                {a.name} v{a.version}（
+                {a.capabilities.map((cap) => CHARGING_CAPABILITY_LABEL[cap] ?? cap).join("、")}）
               </Tag>
             ))}
           </Space>
@@ -715,12 +721,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             size="small"
             aria-label="试算装配来源"
             data-testid="playground-source-select"
-            style={{ width: 165 }}
+            style={{ width: 185 }}
             value={sourceMode}
             options={[
-              { value: "sample", label: "内置 S003 样例" },
-              { value: "scenario", label: "从场景装配" },
-              { value: "run", label: "从运行状态装配" },
+              { value: "sample", label: "内置 S003 示例" },
+              { value: "scenario", label: "从场景加载" },
+              { value: "run", label: "从运行状态加载" },
             ]}
             onChange={(val: "sample" | "scenario" | "run") => {
               setSourceMode(val);
@@ -734,11 +740,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 showSearch
                 aria-label="选择试算场景"
                 data-testid="playground-scenario-select"
-                style={{ width: 170 }}
+                style={{ width: 195 }}
                 value={selectedScenarioId}
                 options={(scenariosQuery.data ?? []).map((s) => ({
                   value: s.scenario_id,
-                  label: `${s.scenario_id} (${s.load_regime})`,
+                  label: `${s.scenario_id}（${loadRegimeLabel(s.load_regime)}）`,
                 }))}
                 onChange={setSelectedScenarioId}
               />
@@ -748,7 +754,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 data-testid="load-scenario-problem-btn"
                 onClick={() => void handleLoadFromScenario()}
               >
-                装配场景问题
+                加载场景数据
               </Button>
             </>
           )}
@@ -764,7 +770,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 value={selectedRunId || undefined}
                 options={(runsQuery.data ?? []).map((r) => ({
                   value: r.run_id,
-                  label: `${r.run_id} (${r.scenario_id} · ${r.sim_time_min}m)`,
+                  label: `${r.run_id} (${r.scenario_id} · ${r.sim_time_min} 分钟)`,
                 }))}
                 onChange={setSelectedRunId}
               />
@@ -774,7 +780,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 data-testid="load-run-problem-btn"
                 onClick={() => void handleLoadFromRun()}
               >
-                装配运行状态
+                加载运行状态
               </Button>
             </>
           )}
@@ -783,33 +789,37 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             size="small"
             aria-label="试算算法"
             data-testid="playground-algo-select"
-            style={{ width: 185 }}
+            style={{ width: 225 }}
             value={algorithm}
             options={ALGO_OPTIONS}
             onChange={(val: "auto" | "heuristic" | "milp_pulp" | "cpsat") => {
               setAlgorithm(val);
             }}
           />
-          <InputNumber
-            size="small"
-            aria-label="时限毫秒"
-            style={{ width: 95 }}
-            min={50}
-            max={30000}
-            step={100}
-            value={timeLimitMs}
-            addonAfter="ms"
-            onChange={(val) => {
-              setTimeLimitMs(typeof val === "number" ? val : 1500);
-            }}
-          />
-          <Checkbox
-            checked={asyncMode}
-            data-testid="async-mode-checkbox"
-            onChange={(e) => setAsyncMode(e.target.checked)}
-          >
-            后台异步计算
-          </Checkbox>
+          <Tooltip title="系统最多用来计算充电方案的时间（范围 50–30000 毫秒）；时间越长越有机会找到更省电费的方案">
+            <InputNumber
+              size="small"
+              aria-label="时限毫秒"
+              style={{ width: 105 }}
+              min={50}
+              max={30000}
+              step={100}
+              value={timeLimitMs}
+              addonAfter="ms"
+              onChange={(val) => {
+                setTimeLimitMs(typeof val === "number" ? val : 1500);
+              }}
+            />
+          </Tooltip>
+          <Tooltip title="勾选后提交至后台排队计算，适合较长时限或大规模车队">
+            <Checkbox
+              checked={asyncMode}
+              data-testid="async-mode-checkbox"
+              onChange={(e) => setAsyncMode(e.target.checked)}
+            >
+              后台异步计算
+            </Checkbox>
+          </Tooltip>
           <Button
             size="small"
             type="primary"
@@ -819,7 +829,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             data-testid="run-optimize-btn"
             onClick={() => void handleSolve()}
           >
-            运行在线试算
+            生成充电方案
           </Button>
           <Button
             size="small"
@@ -846,7 +856,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 setSolveError(null);
               }}
             >
-              恢复自动装配
+              恢复自动加载
             </Button>
           )}
         </Space>
@@ -880,7 +890,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
           <Typography.Text type="secondary">{activeSourceSummary.detail}</Typography.Text>
           {baselinePlan && (
             <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
-              对比基线：{baselinePlan.request_id} ({baselinePlan.algorithm.name})
+              对比基准：{baselinePlan.request_id} ({baselinePlan.algorithm.name})
             </Tag>
           )}
         </div>
@@ -935,14 +945,14 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             data-testid="async-job-banner"
             title={
               asyncJob.status === "polling"
-                ? `后台充电优化作业已受理（作业号：${asyncJob.jobId}），正在轮询等待求解完成…`
+                ? `后台充电计算任务已受理（任务号：${asyncJob.jobId}），正在轮询等待计算完成…`
                 : asyncJob.status === "completed"
-                  ? `后台充电优化作业已完成求解（作业号：${asyncJob.jobId}）`
+                  ? `后台充电计算任务已完成（任务号：${asyncJob.jobId}）`
                   : asyncJob.status === "poll_error"
-                    ? `后台充电优化作业状态查询中断（作业号：${asyncJob.jobId}），后台结果未知`
+                    ? `后台充电计算任务状态查询中断（任务号：${asyncJob.jobId}），后台结果未知`
                     : asyncJob.status === "timeout"
-                      ? `后台充电优化作业轮询超时（作业号：${asyncJob.jobId}），后台结果未知`
-                      : `后台充电优化作业执行失败（作业号：${asyncJob.jobId}）`
+                      ? `后台充电计算任务查询超时（任务号：${asyncJob.jobId}），后台结果未知`
+                      : `后台充电计算任务执行失败（任务号：${asyncJob.jobId}）`
             }
             description={asyncJob.detail}
           />
@@ -952,7 +962,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             type="warning"
             showIcon
             data-testid="playground-stale-banner"
-            title="当前输入参数或电价/权重草稿已修改，下方单次方案基于上一次求解请求，请重新点击「运行在线试算」。"
+            title="当前输入参数或电价/权重草稿已修改，下方方案基于上一次计算请求，请重新点击「生成充电方案」。"
           />
         )}
 
@@ -988,7 +998,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   {currentPlan.solver?.wall_time_ms !== null &&
                     currentPlan.solver?.wall_time_ms !== undefined && (
                       <Typography.Text type="secondary">
-                        耗时 {currentPlan.solver.wall_time_ms.toFixed(1)} ms
+                        计算用时 {currentPlan.solver.wall_time_ms.toFixed(1)} ms
                       </Typography.Text>
                     )}
                   <Tag
@@ -997,7 +1007,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     data-testid="plan-validate-tag"
                   >
                     {validation.valid
-                      ? "独立硬约束校验通过（0 余量违规）"
+                      ? "安全与功率约束检查通过（0 余量违规）"
                       : `独立校验失败 (${validation.violations.length} 项违规)`}
                   </Tag>
                   <Button
@@ -1006,7 +1016,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     data-testid="pin-baseline-btn"
                     onClick={() => setBaselinePlan(currentPlan)}
                   >
-                    存为对比基线
+                    设为对比基准
                   </Button>
                 </Space>
               }
@@ -1077,11 +1087,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
               {/* Power curve chart */}
               <Col xs={24} lg={11}>
                 <Typography.Text strong>
-                  方案站级功率曲线与分时电价叠加（{currentPlan.sessions.length} 辆车已排充 ·{" "}
-                  {currentPlan.rejected.length} 辆被拒）
+                  各时段站点总充电功率与分时电价（{currentPlan.sessions.length} 辆车已排充 ·{" "}
+                  {currentPlan.rejected.length} 辆未排入）
                 </Typography.Text>
                 {powerChartOption ? (
-                  <div aria-label="充电方案功率曲线">
+                  <div aria-label="各时段站点总充电功率与电价图">
                     <EChartPanel option={powerChartOption} height={260} testId="plan-power-chart" />
                   </div>
                 ) : (
@@ -1089,7 +1099,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     type="info"
                     showIcon
                     style={{ marginTop: 8 }}
-                    title="当前方案无站级功率输出（可能超时或无可行时段）。"
+                    title="当前方案无站级功率输出（可能计算超时或暂无可行充电时段）。"
                   />
                 )}
               </Col>
@@ -1098,7 +1108,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
               <Col xs={24} lg={13}>
                 <Space style={{ justifyContent: "space-between", width: "100%", marginBottom: 6 }}>
                   <Typography.Text strong>
-                    车辆充电会话与差异高亮 ({diffSummary.sessions.length} 辆)
+                    车辆充电排班明细与差异对比 ({diffSummary.sessions.length} 辆)
                   </Typography.Text>
                   {diffSummary.hasBaseline && (
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -1140,7 +1150,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                       render: (_v, r) => r.after?.charger_id ?? r.before?.charger_id ?? "-",
                     },
                     {
-                      title: "充电窗口",
+                      title: "充电时段",
                       width: 112,
                       render: (_v, r) => {
                         const s = r.after ?? r.before;
@@ -1150,7 +1160,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                       },
                     },
                     {
-                      title: "SOC / 电量",
+                      title: "剩余电量 / 补电量",
                       render: (_v, r) => {
                         const s = r.after ?? r.before;
                         if (!s) return "-";
@@ -1160,18 +1170,18 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     {
                       title: "差异说明",
                       render: (_v, r) =>
-                        r.changes.length > 0 ? r.changes.join("；") : "与基线一致",
+                        r.changes.length > 0 ? r.changes.join("；") : "与基准一致",
                     },
                   ]}
                 />
                 {currentPlan.rejected.length > 0 && (
                   <div style={{ marginTop: 8 }}>
                     <Typography.Text type="danger" strong style={{ fontSize: 12 }}>
-                      被拒车辆：
+                      未排入充电的车辆：
                     </Typography.Text>
                     {currentPlan.rejected.map((rej) => (
                       <Tag key={rej.vehicle_id} color="red" style={{ marginLeft: 4 }}>
-                        {rej.vehicle_id} ({rej.reason})
+                        {rej.vehicle_id}（{rejectionReasonLabel(rej.reason)}）
                       </Tag>
                     ))}
                   </div>
@@ -1202,10 +1212,15 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
               style={{ marginTop: 6 }}
               dataSource={compareRows}
               columns={[
-                { title: "算法", dataIndex: "algorithm", width: 110 },
+                {
+                  title: "算法",
+                  dataIndex: "algorithm",
+                  width: 150,
+                  render: (algo: string) => chargingAlgoLabel(algo),
+                },
                 {
                   title: "状态",
-                  width: 150,
+                  width: 165,
                   render: (_v, r) => (
                     <Space size={4}>
                       <Tag color={statusTagColor(r.status)}>{statusLabelZh(r.status)}</Tag>
@@ -1220,32 +1235,32 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   render: (v: number) => v.toFixed(1),
                 },
                 {
-                  title: "峰值 (kW)",
+                  title: "最高功率 (kW)",
                   dataIndex: "peakPowerKw",
-                  width: 90,
+                  width: 105,
                   render: (v: number) => v.toFixed(0),
                 },
                 {
-                  title: "总排队 (m)",
+                  title: "总排队 (分钟)",
                   dataIndex: "totalWaitMin",
-                  width: 90,
+                  width: 105,
                   render: (v: number) => v.toFixed(1),
                 },
                 {
-                  title: "排充 / 被拒",
-                  width: 95,
+                  title: "已排充 / 未排入",
+                  width: 112,
                   render: (_v, r) => `${r.servedCount} / ${r.rejectedCount}`,
                 },
                 {
-                  title: "耗时 (ms)",
+                  title: "计算用时 (ms)",
                   dataIndex: "wallTimeMs",
-                  width: 90,
+                  width: 105,
                   render: (v: number | null) => (v !== null ? v.toFixed(1) : "-"),
                 },
                 {
-                  title: "硬约束校验",
+                  title: "约束检查",
                   dataIndex: "valid",
-                  width: 100,
+                  width: 96,
                   render: (ok: boolean) => (
                     <Tag color={ok ? "green" : "red"}>{ok ? "通过" : "违规"}</Tag>
                   ),

@@ -137,6 +137,7 @@ export const WEIGHT_PRESETS: readonly WeightPreset[] = [
 export interface WeightFieldMeta {
   key: keyof Required<ObjectiveWeightsItem>;
   label: string;
+  description?: string;
   min: number;
   max: number;
   step: number;
@@ -144,23 +145,73 @@ export interface WeightFieldMeta {
 }
 
 export const WEIGHT_FIELDS: readonly WeightFieldMeta[] = [
-  { key: "tardiness", label: "任务逾期权重", min: 0, max: 50, step: 0.5, chargingRelevant: false },
-  { key: "queue_wait", label: "充电排队权重", min: 0, max: 30, step: 0.5, chargingRelevant: true },
-  { key: "energy", label: "单位能耗权重", min: 0, max: 20, step: 0.5, chargingRelevant: false },
-  { key: "unfinished", label: "未完成惩罚", min: 0, max: 200, step: 5, chargingRelevant: false },
   {
-    key: "reserve_penalty",
-    label: "安全余量惩罚",
+    key: "tardiness",
+    label: "任务逾期权重",
+    description: "调高后更优先按时完成充电，减少车辆晚点。",
+    min: 0,
+    max: 50,
+    step: 0.5,
+    chargingRelevant: false,
+  },
+  {
+    key: "queue_wait",
+    label: "充电排队权重",
+    description: "调高后优先错峰分散充电，减少车辆排队等待。",
+    min: 0,
+    max: 30,
+    step: 0.5,
+    chargingRelevant: true,
+  },
+  {
+    key: "energy",
+    label: "单位耗电权重",
+    description: "调高后更注重减少车辆行驶与作业总耗电量。",
+    min: 0,
+    max: 20,
+    step: 0.5,
+    chargingRelevant: false,
+  },
+  {
+    key: "unfinished",
+    label: "未完成任务惩罚",
+    description: "调高后更严格避免任务未分配或遗漏。",
     min: 0,
     max: 200,
     step: 5,
     chargingRelevant: false,
   },
-  { key: "energy_cost", label: "分时电费权重", min: 0, max: 20, step: 0.2, chargingRelevant: true },
-  { key: "peak_power", label: "峰值功率权重", min: 0, max: 15, step: 0.1, chargingRelevant: true },
+  {
+    key: "reserve_penalty",
+    label: "安全余量惩罚",
+    description: "调高后更严格防止车辆电量逼近或低于安全下限。",
+    min: 0,
+    max: 200,
+    step: 5,
+    chargingRelevant: false,
+  },
+  {
+    key: "energy_cost",
+    label: "分时电费权重",
+    description: "调高后优先安排在低谷、低价时段充电以节省电费。",
+    min: 0,
+    max: 20,
+    step: 0.2,
+    chargingRelevant: true,
+  },
+  {
+    key: "peak_power",
+    label: "峰值功率权重",
+    description: "调高后尽量错开多车同时充电，压低站点最高负荷。",
+    min: 0,
+    max: 15,
+    step: 0.1,
+    chargingRelevant: true,
+  },
   {
     key: "plan_deviation",
     label: "计划偏离权重",
+    description: "调高后临时重排时尽量保持原有安排，减少变动幅度。",
     min: 0,
     max: 10,
     step: 0.1,
@@ -688,7 +739,7 @@ export function diffChargingPlans(
     ),
     makeMetric(
       "peak_power_kw",
-      "峰值功率",
+      "最高充电功率",
       "kW",
       beforeMetrics.peak_power_kw,
       curMetrics.peak_power_kw,
@@ -697,7 +748,7 @@ export function diffChargingPlans(
     makeMetric(
       "total_wait_min",
       "总排队等待",
-      "min",
+      "分钟",
       beforeMetrics.total_wait_min,
       curMetrics.total_wait_min,
       true,
@@ -776,17 +827,17 @@ export function statusTagColor(
 export function statusLabelZh(status: ChargingPlanOutput["status"]): string {
   switch (status) {
     case "optimal":
-      return "最优 (optimal)";
+      return "最优方案 (optimal)";
     case "feasible":
-      return "可行 (feasible)";
+      return "可行方案 (feasible)";
     case "fallback":
-      return "已回退 (fallback)";
+      return "已回退备用方案 (fallback)";
     case "timeout":
-      return "超时 (timeout)";
+      return "计算超时 (timeout)";
     case "infeasible":
-      return "不可行 (infeasible)";
+      return "无可行方案 (infeasible)";
     case "error":
-      return "求解错误 (error)";
+      return "计算出错 (error)";
   }
 }
 

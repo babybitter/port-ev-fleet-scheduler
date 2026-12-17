@@ -38,7 +38,9 @@ test("validates illegal inputs, batch-generates chargers, imports/exports CSV, a
   await page.getByLabel("功率-1").fill("75");
   await page.getByLabel("版本备注").fill("Playwright E2E V2");
   await page.getByTestId("save-config-btn").click();
-  await expect(page.getByTestId("config-diff-list")).toContainText("chargers", { timeout: 10000 });
+  await expect(page.getByTestId("config-diff-list")).toContainText("充电桩清单", {
+    timeout: 10000,
+  });
   await expect(savedBanner).not.toContainText(v1Id);
   const secondBannerText = await savedBanner.innerText();
   const v2Match = secondBannerText.match(/(CFG-V\d+-[A-Z0-9]+)/);

@@ -34,11 +34,19 @@ export interface PairedDeltaRow {
 
 const CORE_PAIRED_METRICS: Array<{ key: string; label: string; unit: string }> = [
   { key: "on_time_completion_rate_pct", label: "准时完成率", unit: "%" },
-  { key: "mean_tardiness_min", label: "平均逾期", unit: "min" },
-  { key: "p90_tardiness_min", label: "P90 逾期", unit: "min" },
-  { key: "energy_per_completed_task_kwh", label: "单任务能耗", unit: "kWh" },
-  { key: "mean_charge_wait_min_per_session", label: "单次充电排队", unit: "min" },
+  { key: "mean_tardiness_min", label: "平均逾期", unit: "分钟" },
+  { key: "p90_tardiness_min", label: "高分位逾期 (P90)", unit: "分钟" },
+  { key: "energy_per_completed_task_kwh", label: "单任务耗电量", unit: "kWh" },
+  { key: "mean_charge_wait_min_per_session", label: "单次充电排队", unit: "分钟" },
 ];
+
+const POLICY_SHORT_LEGEND: Record<string, string> = {
+  fcfs_baseline: "先到先服务（基础对照）",
+  rolling_heuristic: "20 分钟滚动启发式",
+  joint_rolling: "联合滚动调度",
+  cpsat_rolling: "CP-SAT 联合优化",
+  rl_policy: "强化学习调度（MAPPO）",
+};
 
 const HIGHER_IS_BETTER_METRICS = new Set([
   "on_time_completion_rate_pct",
@@ -53,9 +61,9 @@ export function isHigherBetterMetric(metricKey: string): boolean {
 
 export function regimeLabelZh(group: string): string {
   if (group === "all") return "全部";
-  if (group === "normal") return "常态";
-  if (group === "peak") return "高峰";
-  if (group === "stress") return "压力";
+  if (group === "normal") return "常规负荷";
+  if (group === "peak") return "高峰负荷";
+  if (group === "stress") return "压力负荷";
   return group;
 }
 
@@ -129,7 +137,7 @@ export function buildRegimeComparisonOption(
     xAxis: { type: "category" as const, data: labels },
     yAxis: { type: "value" as const, name: metricLabel },
     series: policies.map((pol) => ({
-      name: pol,
+      name: POLICY_SHORT_LEGEND[pol] ?? pol,
       type: "bar" as const,
       data: regimes.map((r) => {
         const val = groups[r]?.metrics?.[pol]?.[metricKey];

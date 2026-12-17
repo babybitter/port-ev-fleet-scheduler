@@ -34,15 +34,15 @@ export interface TariffEditorPanelProps {
 }
 
 const PERIOD_TYPE_OPTIONS: Array<{ value: TariffPeriodType; label: string }> = [
-  { value: "valley", label: "谷段 (valley)" },
-  { value: "flat", label: "平段 (flat)" },
-  { value: "peak", label: "峰段 (peak)" },
-  { value: "sharp", label: "尖峰 (sharp)" },
+  { value: "valley", label: "低谷时段 (valley)" },
+  { value: "flat", label: "平时时段 (flat)" },
+  { value: "peak", label: "高峰时段 (peak)" },
+  { value: "sharp", label: "尖峰时段 (sharp)" },
 ];
 
 const SHIFT_OPTIONS = [
-  { value: 480, label: "8 小时班次 (480 min)" },
-  { value: 1440, label: "24 小时全天 (1440 min)" },
+  { value: 480, label: "8 小时班次 (480 分钟)" },
+  { value: 1440, label: "24 小时全天 (1440 分钟)" },
 ];
 
 export function TariffEditorPanel({
@@ -64,18 +64,19 @@ export function TariffEditorPanel({
     }
     return {
       tooltip: { trigger: "axis" as const },
-      grid: { left: 48, right: 20, top: 28, bottom: 32 },
+      grid: { left: 56, right: 28, top: 32, bottom: 32 },
       xAxis: {
         type: "value" as const,
         min: 0,
         max: xAxisMax,
+        name: "班次时刻",
         interval: xAxisMax > 480 ? 180 : 60,
         axisLabel: { formatter: (val: number) => formatShiftClock(val) },
       },
       yAxis: { type: "value" as const, name: "元/kWh", min: 0 },
       series: [
         {
-          name: "分时电价",
+          name: "分时电费单价",
           type: "line" as const,
           step: "end" as const,
           symbol: "none",
@@ -123,14 +124,14 @@ export function TariffEditorPanel({
     <Card
       size="small"
       data-testid="tariff-editor-card"
-      title="分时电价编辑器（峰谷平模板 · 时段表 · 24 小时逐时表 · ECharts 阶梯图）"
+      title="分时电价设置（峰谷平模板 · 时段明细 · 24 小时逐时表 · 电价阶梯图）"
       extra={
         <Space wrap size={6}>
           <Select
             size="small"
             aria-label="班次电价跨度"
             data-testid="shift-length-select"
-            style={{ width: 170 }}
+            style={{ width: 185 }}
             value={shiftLengthMin === 1440 ? 1440 : 480}
             options={SHIFT_OPTIONS}
             onChange={(val: number) => {
@@ -173,12 +174,12 @@ export function TariffEditorPanel({
               rowKey="_key"
               size="small"
               pagination={false}
-              scroll={{ x: 420 }}
+              scroll={{ x: 520 }}
               dataSource={tariff.map((t, idx) => ({ ...t, _key: `tp-${idx}` }))}
               columns={[
                 {
-                  title: "窗口",
-                  width: 100,
+                  title: "时间段",
+                  width: 104,
                   render: (_v, r) => (
                     <Typography.Text code>
                       {formatShiftClock(r.start_min)}–{formatShiftClock(r.end_min)}
@@ -186,13 +187,13 @@ export function TariffEditorPanel({
                   ),
                 },
                 {
-                  title: "起 (m)",
-                  width: 82,
+                  title: "起 (分钟)",
+                  width: 92,
                   render: (_v, r, idx) => (
                     <InputNumber
                       size="small"
                       aria-label={`电价起-${idx}`}
-                      style={{ width: 68 }}
+                      style={{ width: 72 }}
                       value={r.start_min}
                       onChange={(val) =>
                         onChangeTariff(
@@ -203,13 +204,13 @@ export function TariffEditorPanel({
                   ),
                 },
                 {
-                  title: "止 (m)",
-                  width: 82,
+                  title: "止 (分钟)",
+                  width: 92,
                   render: (_v, r, idx) => (
                     <InputNumber
                       size="small"
                       aria-label={`电价止-${idx}`}
-                      style={{ width: 68 }}
+                      style={{ width: 72 }}
                       value={r.end_min}
                       onChange={(val) =>
                         onChangeTariff(
@@ -220,13 +221,13 @@ export function TariffEditorPanel({
                   ),
                 },
                 {
-                  title: "类型",
-                  width: 112,
+                  title: "时段类型",
+                  width: 148,
                   render: (_v, r, idx) => (
                     <Select
                       size="small"
                       aria-label={`电价类型-${idx}`}
-                      style={{ width: 100 }}
+                      style={{ width: 132 }}
                       value={r.period_type}
                       options={PERIOD_TYPE_OPTIONS}
                       onChange={(val: TariffPeriodType) =>
@@ -236,13 +237,13 @@ export function TariffEditorPanel({
                   ),
                 },
                 {
-                  title: "元/kWh",
-                  width: 88,
+                  title: "单价 (元/kWh)",
+                  width: 102,
                   render: (_v, r, idx) => (
                     <InputNumber
                       size="small"
                       aria-label={`电价单价-${idx}`}
-                      style={{ width: 74 }}
+                      style={{ width: 78 }}
                       step={0.05}
                       value={r.price_per_kwh}
                       onChange={(val) =>
@@ -254,8 +255,8 @@ export function TariffEditorPanel({
                   ),
                 },
                 {
-                  title: "删",
-                  width: 44,
+                  title: "操作",
+                  width: 52,
                   render: (_v, _r, idx) => (
                     <Button
                       size="small"
@@ -270,7 +271,9 @@ export function TariffEditorPanel({
               ]}
             />
 
-            <Typography.Text strong>24 小时逐时电价表（点击类型或改价即时联动）</Typography.Text>
+            <Typography.Text strong>
+              24 小时逐时电价表（修改时段类型或单价后即时同步上方明细）
+            </Typography.Text>
             <Table
               rowKey="hour"
               size="small"

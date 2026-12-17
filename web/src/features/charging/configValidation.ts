@@ -151,7 +151,7 @@ export function validateChargingConfigDraft(draft: ChargingConfigDraft): Validat
     if (!Number.isFinite(st.max_power_kw) || st.max_power_kw <= 0) {
       issues.push({
         field: `station.${st.station_id}.max_power_kw`,
-        message: `充电站 ${st.station_id} 最大功率必须为正数。`,
+        message: `充电站 ${st.station_id} 最大允许功率必须为正数。`,
       });
     }
     stationMap.set(st.station_id, st);
@@ -222,7 +222,7 @@ export function validateChargingConfigDraft(draft: ChargingConfigDraft): Validat
     if (st && total > st.max_power_kw + 1e-9) {
       issues.push({
         field: `station.${sid}.capacity`,
-        message: `充电站 ${sid} 下桩总功率 ${total} kW 超出站容量上限 ${st.max_power_kw} kW。`,
+        message: `充电站 ${sid} 下桩总功率 ${total} kW 超出该站最大功率上限 ${st.max_power_kw} kW。`,
       });
     }
   }

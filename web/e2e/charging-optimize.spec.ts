@@ -40,9 +40,9 @@ test("edits TOU tariffs and weight presets, runs sync/202-async charging optimiz
   await page.getByTestId("compare-algos-btn").click();
   const compareSection = page.getByTestId("algo-compare-section");
   await expect(compareSection).toBeVisible({ timeout: 10000 });
-  await expect(compareSection).toContainText("heuristic");
-  await expect(compareSection).toContainText("milp_pulp");
-  await expect(compareSection).toContainText("cpsat");
+  await expect(compareSection).toContainText("启发式（最快排充）");
+  await expect(compareSection).toContainText("MILP PuLP（电费与削峰优化）");
+  await expect(compareSection).toContainText("OR-Tools CP-SAT（综合约束优化）");
   await expect(compareSection).not.toContainText("违规");
 
   // 5. Toggle 202 async job mode and verify async completion banner.
@@ -52,7 +52,7 @@ test("edits TOU tariffs and weight presets, runs sync/202-async charging optimiz
 
   // 6. Assemble from real persisted scenario S001 and solve cleanly.
   await page.getByTestId("playground-source-select").click();
-  await page.locator(".ant-select-item-option", { hasText: "从场景装配" }).first().click();
+  await page.locator(".ant-select-item-option", { hasText: "从场景加载" }).first().click();
   await page.getByTestId("playground-scenario-select").click();
   await page.locator(".ant-select-item-option", { hasText: "S001" }).first().click();
   await page.getByTestId("load-scenario-problem-btn").click();

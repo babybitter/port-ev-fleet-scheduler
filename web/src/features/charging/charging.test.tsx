@@ -95,7 +95,7 @@ describe("charging configValidation & ResourceConfigPanel", () => {
     expect(issues.some((i) => i.message.includes("重复"))).toBe(true);
     expect(issues.some((i) => i.message.includes("额定功率必须大于 0"))).toBe(true);
     expect(issues.some((i) => i.message.includes("倒置"))).toBe(true);
-    expect(issues.some((i) => i.message.includes("超出站容量上限"))).toBe(true);
+    expect(issues.some((i) => i.message.includes("超出该站最大功率上限"))).toBe(true);
     expect(issues.some((i) => i.message.includes("重叠"))).toBe(true);
     expect(issues.some((i) => i.message.includes("权重大于 0"))).toBe(true);
   });
@@ -350,10 +350,10 @@ describe("charging configValidation & ResourceConfigPanel", () => {
 
     fireEvent.click(screen.getByTestId("save-config-btn"));
     await waitFor(() => expect(screen.getByTestId("config-saved-banner")).toBeDefined());
-    expect(screen.getByTestId("config-diff-list").textContent).toContain("notes");
+    expect(screen.getByTestId("config-diff-list").textContent).toContain("版本备注");
 
     // Reset default template, add/delete charger, and load saved version from dropdown
-    fireEvent.click(screen.getByRole("button", { name: /重置默认模板/ }));
+    fireEvent.click(screen.getByRole("button", { name: /恢复默认设置/ }));
     fireEvent.click(screen.getByRole("button", { name: /新增单桩/ }));
     fireEvent.click(screen.getByLabelText("删除桩-3"));
     fireEvent.change(screen.getByLabelText("版本备注"), { target: { value: "Updated" } });
@@ -545,14 +545,16 @@ describe("charging configValidation & ResourceConfigPanel", () => {
       target: { value: `${CSV_HEADER}\nC01,ST01,N00,60,0,480` },
     });
     fireEvent.click(screen.getByTestId("import-csv-btn"));
-    await waitFor(() => expect(screen.getByText(/CSV rejected by server/)).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByText(/提交的数据未通过校验.*CSV rejected by server/)).toBeDefined(),
+    );
 
     // Clear notes (covers empty-notes null branch) and save: first 401 -> openSession -> retry 201
     fireEvent.change(screen.getByLabelText("版本备注"), { target: { value: "   " } });
     fireEvent.click(screen.getByTestId("save-config-btn"));
     await waitFor(() => expect(screen.getByTestId("config-saved-banner")).toBeDefined());
     expect(configPostAttempts).toBe(2);
-    expect(screen.getByText(/已创建首个配置基线版本/)).toBeDefined();
+    expect(screen.getByText(/已创建首个配置版本/)).toBeDefined();
   });
 
   it("detects dirty fields against a loaded immutable version and renders all 4 charging zones", async () => {

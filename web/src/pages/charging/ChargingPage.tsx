@@ -24,6 +24,7 @@ import {
   listConfigs,
   openSession,
 } from "@/shared/api/client";
+import { formatUserError } from "@/shared/labels";
 import { usePageTitle } from "@/shared/usePageTitle";
 
 export function ChargingPage() {
@@ -100,7 +101,7 @@ export function ChargingPage() {
       setLastSavedDiffs(res.diffs);
       await versionsQuery.refetch();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(formatUserError(err, "保存配置版本失败，请检查参数设置后重试。"));
     } finally {
       setSaving(false);
     }
@@ -128,11 +129,7 @@ export function ChargingPage() {
           type="error"
           showIcon
           title="配置版本列表读取失败"
-          description={
-            versionsQuery.error instanceof Error
-              ? versionsQuery.error.message
-              : "无法读取历史配置版本，请重试。"
-          }
+          description={formatUserError(versionsQuery.error, "无法读取历史配置版本，请重试。")}
           action={
             <Button size="small" onClick={() => void versionsQuery.refetch()}>
               重试
@@ -147,7 +144,8 @@ export function ChargingPage() {
           type="secondary"
           style={{ display: "block", fontSize: 12, marginBottom: 6 }}
         >
-          分区 1 · 版本管理、站点约束与充电桩资源（编辑仅改草稿，点击保存生成不可变新版本）
+          分区 1 ·
+          版本管理、充电站与充电桩资源（修改仅保存在本地草稿，点击「保存新配置版本」生成正式版本，历史版本永久保留）
         </Typography.Text>
         <Card size="small">
           <ResourceConfigPanel
@@ -182,7 +180,7 @@ export function ChargingPage() {
           type="secondary"
           style={{ display: "block", fontSize: 12, marginBottom: 6 }}
         >
-          分区 2 · 分时电价方案（与班次时长联动，用于电费目标及在线试算）
+          分区 2 · 分时电价设置（按不同时段设置电费单价，与班次时长联动并实时用于电费计算与试算）
         </Typography.Text>
         <TariffEditorPanel
           tariff={draft.tariff}
@@ -203,7 +201,8 @@ export function ChargingPage() {
           type="secondary"
           style={{ display: "block", fontSize: 12, marginBottom: 6 }}
         >
-          分区 3 · 调度目标权重配置（修改将同步进入草稿并影响下方试算输入）
+          分区 3 ·
+          调度目标权重设置（调节准时、电费、排队与安全余量的优先程度，修改同步用于下方试算）
         </Typography.Text>
         <WeightsPresetPanel
           weights={draft.weights}
@@ -217,7 +216,7 @@ export function ChargingPage() {
           type="secondary"
           style={{ display: "block", fontSize: 12, marginBottom: 6 }}
         >
-          分区 4 · 在线充电试算与多算法对比（使用当前草稿装配问题，不影响已保存历史版本）
+          分区 4 · 在线充电试算与多算法对比（使用当前草稿快速演练充电排班，不影响已保存的历史版本）
         </Typography.Text>
         <ChargingPlaygroundPanel draft={draft} runWithSession={runWithSession} />
       </section>

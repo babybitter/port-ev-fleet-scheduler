@@ -37,6 +37,7 @@ import {
   type EvaluationJobSummary,
 } from "@/shared/api/client";
 import { EChartPanel } from "@/shared/components/EChartPanel";
+import { formatUserError, JOB_STATUS_LABEL, policyLabel } from "@/shared/labels";
 
 import {
   buildRegimeComparisonOption,
@@ -47,11 +48,18 @@ import {
 } from "./evaluationHelpers";
 
 const REGIME_BUTTONS: Array<{ id: "all" | "normal" | "peak" | "stress"; label: string }> = [
-  { id: "normal", label: "选常态组 (normal)" },
-  { id: "peak", label: "选高峰组 (peak)" },
-  { id: "stress", label: "选压力组 (stress)" },
+  { id: "normal", label: "选常规负荷组" },
+  { id: "peak", label: "选高峰负荷组" },
+  { id: "stress", label: "选压力负荷组" },
   { id: "all", label: "全选 30 场景" },
 ];
+
+const EXPORT_FORMAT_LABELS: Record<"json" | "csv" | "trials_csv" | "markdown", string> = {
+  json: "导出 JSON",
+  csv: "导出汇总 CSV",
+  trials_csv: "导出试验明细 CSV",
+  markdown: "导出 Markdown",
+};
 
 const STATUS_COLOR: Record<string, string> = {
   queued: "default",
@@ -60,6 +68,10 @@ const STATUS_COLOR: Record<string, string> = {
   failed: "error",
   cancelled: "warning",
 };
+
+const POLICY_LABEL_LOOKUP = Object.fromEntries(
+  EVALUATION_POLICIES.map((p) => [p.id, policyLabel(p.id)]),
+);
 
 export function EvaluationWorkbench() {
   const [suite, setSuite] = useState("web-eval");
@@ -125,6 +137,8 @@ export function EvaluationWorkbench() {
     return extractPairedDeltaRows(pd);
   }, [report]);
 
+  const policyLabelOf = (pol: string) => POLICY_LABEL_LOOKUP[pol] ?? policyLabel(pol);
+
   const onTimeOption = useMemo(() => {
     if (!report) return null;
     const groups = report.groups as Record<
@@ -132,7 +146,12 @@ export function EvaluationWorkbench() {
       { scenarios: number; metrics: Record<string, Record<string, number>> }
     >;
     const policies = (report.policies as string[]) ?? [];
-    const label = metricKey === "on_time_completion_rate_pct" ? "准时率 (%)" : "单任务能耗 (kWh)";
+    const label =
+      metricKey === "on_time_completion_rate_pct"
+        ? "准时完成率 (%)"
+        : metricKey === "energy_per_completed_task_kwh"
+          ? "单任务耗电量 (kWh)"
+          : "平均逾期时长 (分钟)";
     return buildRegimeComparisonOption(groups, policies, metricKey, label);
   }, [report, metricKey]);
 
@@ -162,7 +181,7 @@ export function EvaluationWorkbench() {
       setActiveEvalId(accepted.job_id);
       void jobsQuery.refetch();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : String(err));
+      setSubmitError(formatUserError(err, "发起批量评估失败，请检查所选场景与策略后重试。"));
     } finally {
       setSubmitting(false);
     }
@@ -190,13 +209,13 @@ export function EvaluationWorkbench() {
       <Card
         size="small"
         data-testid="eval-launch-card"
-        title="发起批量对比评估（多场景多策略配对计算与报告导出）"
+        title="发起批量策略对比评估（自动模拟多个场景并对比不同调度策略）"
       >
         <Space orientation="vertical" size={12} style={{ width: "100%" }}>
           <Row gutter={[12, 10]}>
             <Col xs={24} md={6}>
               <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                评估套件名称
+                评估任务名称
               </Typography.Text>
               <Input
                 aria-label="评估套件名称"
@@ -224,7 +243,7 @@ export function EvaluationWorkbench() {
             </Col>
             <Col xs={24} md={6}>
               <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                并发工作数与种子
+                并行计算数与随机种子
               </Typography.Text>
               <Space wrap size={6}>
                 <InputNumber
@@ -260,7 +279,7 @@ export function EvaluationWorkbench() {
             </Col>
             <Col xs={24} md={6}>
               <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                配对比较基线策略
+                对比基准策略
               </Typography.Text>
               <Select
                 size="small"
@@ -291,7 +310,7 @@ export function EvaluationWorkbench() {
                 onChange={setSelectedScenarios}
                 options={scenarios.map((s) => ({
                   value: s.scenario_id,
-                  label: `${s.scenario_id} (${s.load_regime})`,
+                  label: `${s.scenario_id}（${s.load_regime === "normal" ? "常规负荷" : s.load_regime === "peak" ? "高峰负荷" : s.load_regime === "stress" ? "压力负荷" : s.load_regime}）`,
                 }))}
                 maxTagCount={8}
               />
@@ -346,7 +365,7 @@ export function EvaluationWorkbench() {
               type="error"
               showIcon
               title="评估基础数据加载失败"
-              description="场景列表或评估作业历史读取异常，请检查 API 服务后重试。"
+              description="场景列表或评估任务历史读取异常，请检查后台服务后重试。"
               action={
                 <Button
                   size="small"
@@ -366,7 +385,7 @@ export function EvaluationWorkbench() {
       {/* 2. Evaluation job list & active detail */}
       <Row gutter={[14, 14]}>
         <Col xs={24} lg={8}>
-          <Card size="small" data-testid="eval-jobs-card" title={`评估作业历史 (${jobs.length})`}>
+          <Card size="small" data-testid="eval-jobs-card" title={`评估任务历史 (${jobs.length})`}>
             <Table<EvaluationJobSummary>
               rowKey="job_id"
               size="small"
@@ -381,7 +400,7 @@ export function EvaluationWorkbench() {
               })}
               columns={[
                 {
-                  title: "作业 / 套件",
+                  title: "任务 / 名称",
                   render: (_v, r) => (
                     <Space orientation="vertical" size={0}>
                       <Typography.Text strong code>
@@ -395,14 +414,16 @@ export function EvaluationWorkbench() {
                 },
                 {
                   title: "状态",
-                  width: 88,
+                  width: 96,
                   render: (_v, r) => (
-                    <Tag color={STATUS_COLOR[r.status] ?? "default"}>{r.status}</Tag>
+                    <Tag color={STATUS_COLOR[r.status] ?? "default"}>
+                      {JOB_STATUS_LABEL[r.status] ?? r.status}
+                    </Tag>
                   ),
                 },
                 {
                   title: "进度",
-                  width: 82,
+                  width: 70,
                   render: (_v, r) => `${r.progress.progress_pct.toFixed(0)}%`,
                 },
               ]}
@@ -417,7 +438,7 @@ export function EvaluationWorkbench() {
             title={
               detail
                 ? `评估详情：${detail.job_id} (${detail.suite})`
-                : "评估详情（请选择左侧作业或发起新评估）"
+                : "评估详情（请选择左侧任务或发起新评估）"
             }
             extra={
               detail &&
@@ -432,7 +453,7 @@ export function EvaluationWorkbench() {
                       download
                       data-testid={`eval-export-${fmt}`}
                     >
-                      导出 {fmt.toUpperCase()}
+                      {EXPORT_FORMAT_LABELS[fmt]}
                     </Button>
                   ))}
                 </Space>
@@ -446,11 +467,10 @@ export function EvaluationWorkbench() {
                 type="error"
                 showIcon
                 title="评估详情读取失败"
-                description={
-                  detailQuery.error instanceof Error
-                    ? detailQuery.error.message
-                    : "无法读取选中评估作业的报告详情。"
-                }
+                description={formatUserError(
+                  detailQuery.error,
+                  "无法读取选中评估任务的报告详情，请点击重试。",
+                )}
                 action={
                   <Button size="small" onClick={() => void detailQuery.refetch()}>
                     重试
@@ -474,22 +494,22 @@ export function EvaluationWorkbench() {
                         color={STATUS_COLOR[detail.status] ?? "default"}
                         data-testid="eval-status-tag"
                       >
-                        {detail.status}
+                        {JOB_STATUS_LABEL[detail.status] ?? detail.status}
                       </Tag>
                       <Typography.Text strong>
                         进度：{detail.progress.completed_trials} / {detail.progress.total_trials}{" "}
                         试验
                       </Typography.Text>
                       <Typography.Text type="secondary" data-testid="eval-lease-text">
-                        租约状态：
+                        任务心跳状态：
                         {detail.lease_until
-                          ? `持租中（到期 ${new Date(detail.lease_until).toLocaleTimeString()}）`
+                          ? `后台计算中（续期至 ${new Date(detail.lease_until).toLocaleTimeString()}）`
                           : "无活动租约"}
                       </Typography.Text>
                     </Space>
                     {detail.status === "completed" && (
                       <Tag color="success" icon={<CheckCircleOutlined />}>
-                        报告已就绪
+                        评估报告已就绪
                       </Tag>
                     )}
                   </Space>
@@ -504,12 +524,12 @@ export function EvaluationWorkbench() {
                 {fingerprint && (
                   <div data-testid="eval-fingerprints">
                     <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                      可复现三重指纹：
+                      结果复现校验指纹（用于核对代码、输入数据与运行环境一致）：
                     </Typography.Text>
                     <Space wrap size={6}>
-                      <Tag>code: {fingerprint.code?.slice(0, 16)}</Tag>
-                      <Tag>inputs: {fingerprint.inputs?.slice(0, 16)}</Tag>
-                      <Tag>deps: {fingerprint.deps}</Tag>
+                      <Tag>代码版本：{fingerprint.code?.slice(0, 16)}</Tag>
+                      <Tag>输入数据：{fingerprint.inputs?.slice(0, 16)}</Tag>
+                      <Tag>依赖环境：{fingerprint.deps}</Tag>
                     </Space>
                   </div>
                 )}
@@ -519,7 +539,7 @@ export function EvaluationWorkbench() {
                   <>
                     <Space wrap align="center" data-testid="eval-report-scope-bar">
                       <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                        实际基线：{actualBaseline || "-"}
+                        实际基准：{actualBaseline ? policyLabelOf(actualBaseline) : "-"}
                       </Tag>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         评估范围：{detail.scenario_ids.length} 场景 × {detail.policies.length} 策略
@@ -528,12 +548,12 @@ export function EvaluationWorkbench() {
                       <Select
                         size="small"
                         aria-label="图表指标"
-                        style={{ width: 185 }}
+                        style={{ width: 200 }}
                         value={metricKey}
                         options={[
                           { value: "on_time_completion_rate_pct", label: "准时完成率 (%)" },
-                          { value: "energy_per_completed_task_kwh", label: "单任务能耗 (kWh)" },
-                          { value: "mean_tardiness_min", label: "平均逾期 (min)" },
+                          { value: "energy_per_completed_task_kwh", label: "单任务耗电量 (kWh)" },
+                          { value: "mean_tardiness_min", label: "平均逾期时长 (分钟)" },
                         ]}
                         onChange={setMetricKey}
                       />
@@ -568,15 +588,16 @@ export function EvaluationWorkbench() {
 
                     <div data-testid="eval-paired-delta-section">
                       <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                        配对差值对比表（实际基线 {actualBaseline} · 含 P90 与样本量 n）
+                        同场景策略差值对比表（实际基准：
+                        {actualBaseline ? policyLabelOf(actualBaseline) : "-"} · 含 P90 与样本量 n）
                       </Typography.Text>
                       <Typography.Text
                         type="secondary"
                         style={{ display: "block", fontSize: 11, marginBottom: 6 }}
                       >
-                        口径：Δ = 候选策略 − 基线策略；准时完成率越高越优（差值单位为百分点
-                        pp），逾期/能耗/排队越低越优；P90 为配对差值最近秩 90 分位，n
-                        为有效配对样本数。
+                        计算口径：差值 Δ = 候选策略 − 基准策略；准时完成率越高越好（差值单位为百分点
+                        pp），逾期 / 耗电量 / 排队越低越好；P90 为 90% 分位差值，n
+                        为有效配对场景数。
                       </Typography.Text>
                       <Table
                         rowKey={(r) => `${r.pair}-${r.group}-${r.metric}`}
@@ -624,7 +645,7 @@ export function EvaluationWorkbench() {
 
                     <div data-testid="eval-latency-section">
                       <Typography.Text strong style={{ display: "block", marginBottom: 6 }}>
-                        重排时延统计 (ms)
+                        单次调度计算用时统计 (ms)
                       </Typography.Text>
                       <Space wrap size={8}>
                         {Object.entries(latencyMs ?? {}).map(([pol, lat]) => (
@@ -632,7 +653,8 @@ export function EvaluationWorkbench() {
                             key={pol}
                             color={lat.p95 !== null && lat.p95 <= 2000 ? "green" : "orange"}
                           >
-                            {pol}: P50={lat.p50 ?? "-"}ms · P95={lat.p95 ?? "-"}ms (n={lat.count})
+                            {policyLabelOf(pol)}: P50={lat.p50 ?? "-"}ms · P95={lat.p95 ?? "-"}ms
+                            (n={lat.count})
                           </Tag>
                         ))}
                       </Space>
@@ -649,7 +671,7 @@ export function EvaluationWorkbench() {
                         showIcon
                         icon={<WarningOutlined />}
                         data-testid="eval-unfavorable-alert"
-                        title="已如实保留部分不利差值指标（不掩盖退化项），详见导出 JSON/Markdown 报告。"
+                        title="部分场景或指标存在劣于基准策略的差值项（系统已如实保留），详见导出报告。"
                       />
                     )}
                   </>

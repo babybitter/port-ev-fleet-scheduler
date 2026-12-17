@@ -290,8 +290,8 @@ describe("playgroundHelpers pure functions", () => {
     expect(statusLabelZh("fallback")).toContain("已回退");
     expect(statusLabelZh("timeout")).toContain("超时");
     expect(statusLabelZh("feasible")).toContain("可行");
-    expect(statusLabelZh("infeasible")).toContain("不可行");
-    expect(statusLabelZh("error")).toContain("错误");
+    expect(statusLabelZh("infeasible")).toContain("无可行");
+    expect(statusLabelZh("error")).toContain("出错");
 
     const applied = applyConfigVersionToDraft({
       config_version_id: "CFG-1",
@@ -560,10 +560,14 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     // 7. Multi-algorithm horizontal comparison
     fireEvent.click(screen.getByTestId("compare-algos-btn"));
     await waitFor(() =>
-      expect(screen.getByTestId("algo-compare-section").textContent).toContain("milp_pulp"),
+      expect(screen.getByTestId("algo-compare-section").textContent).toContain(
+        "MILP PuLP（电费与削峰优化）",
+      ),
     );
-    expect(screen.getByTestId("algo-compare-section").textContent).toContain("heuristic");
-    expect(screen.getByTestId("algo-compare-section").textContent).toContain("cpsat");
+    expect(screen.getByTestId("algo-compare-section").textContent).toContain("启发式（最快排充）");
+    expect(screen.getByTestId("algo-compare-section").textContent).toContain(
+      "OR-Tools CP-SAT（综合约束优化）",
+    );
 
     // 8. Assemble from scenario, keep scenario when switching algorithm, show stale banner when draft changes, assemble from run state, and validate bad JSON
     fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));
@@ -571,7 +575,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
       .getByTestId("playground-source-select")
       .querySelector("input[role='combobox']")!;
     fireEvent.mouseDown(sourceCombo);
-    const scenOpts = await screen.findAllByText("从场景装配");
+    const scenOpts = await screen.findAllByText("从场景加载");
     fireEvent.click(scenOpts[scenOpts.length - 1]!);
     fireEvent.click(screen.getByTestId("load-scenario-problem-btn"));
     await waitFor(() =>
@@ -585,7 +589,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
       .getByTestId("playground-algo-select")
       .querySelector("input[role='combobox']")!;
     fireEvent.mouseDown(algoCombo);
-    const heurOpt = await screen.findAllByText("启发式 (heuristic)");
+    const heurOpt = await screen.findAllByText("启发式（最快排充）");
     fireEvent.click(heurOpt[heurOpt.length - 1]!);
     expect((screen.getByLabelText("ChargingProblem JSON") as HTMLTextAreaElement).value).toContain(
       '"algorithm": "heuristic"',
@@ -593,7 +597,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     expect(screen.getByTestId("playground-stale-banner")).toBeDefined();
 
     fireEvent.mouseDown(sourceCombo);
-    const runOpts = await screen.findAllByText("从运行状态装配");
+    const runOpts = await screen.findAllByText("从运行状态加载");
     fireEvent.click(runOpts[runOpts.length - 1]!);
     fireEvent.click(screen.getByTestId("load-run-problem-btn"));
     await waitFor(() =>
@@ -725,14 +729,14 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
       .getByTestId("playground-source-select")
       .querySelector("input[role='combobox']")!;
     fireEvent.mouseDown(sourceCombo);
-    const runOpt = await screen.findAllByText("从运行状态装配");
+    const runOpt = await screen.findAllByText("从运行状态加载");
     fireEvent.click(runOpt[runOpt.length - 1]!);
     fireEvent.click(screen.getByTestId("load-run-problem-btn"));
     await waitFor(() => expect(screen.getByText(/当前没有可用的历史或实时运行/)).toBeDefined());
 
     // Switch back to sample, solve with empty station_load + validation violation
     fireEvent.mouseDown(sourceCombo);
-    const sampleOpt = await screen.findAllByText("内置 S003 样例");
+    const sampleOpt = await screen.findAllByText("内置 S003 示例");
     fireEvent.click(sampleOpt[sampleOpt.length - 1]!);
     fireEvent.click(screen.getByTestId("run-optimize-btn"));
     await waitFor(() => expect(screen.getByText(/独立校验失败/)).toBeDefined());
@@ -747,7 +751,9 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     fireEvent.click(screen.getByTestId("async-mode-checkbox"));
     failMode = "http_422";
     fireEvent.click(screen.getByTestId("run-optimize-btn"));
-    await waitFor(() => expect(screen.getByText(/Infeasible station limit/)).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByText(/提交的数据未通过校验.*Infeasible station limit/)).toBeDefined(),
+    );
   });
 
   it("handles async pending/failed banners without false completion, validates malformed JSON safely, and reflects actual JSON algorithm", async () => {
@@ -871,8 +877,8 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
       expect(screen.getByTestId("problem-json-error")).toBeDefined();
     }
 
-    // Recover via 恢复自动装配 button
-    fireEvent.click(screen.getByRole("button", { name: "恢复自动装配" }));
+    // Recover via 恢复自动加载 button
+    fireEvent.click(screen.getByRole("button", { name: "恢复自动加载" }));
     expect(screen.queryByTestId("problem-json-error")).toBeNull();
 
     // Valid JSON with algorithm = "cpsat" while form dropdown stays "auto" -> summary MUST show "cpsat"
@@ -886,25 +892,25 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
       target: { value: JSON.stringify(customProblem, null, 2) },
     });
     await waitFor(() =>
-      expect(screen.getByTestId("playground-input-summary").textContent).toContain("cpsat"),
+      expect(screen.getByTestId("playground-input-summary").textContent).toContain("CP-SAT"),
     );
     expect(screen.queryByTestId("problem-json-error")).toBeNull();
 
-    // Enable 202 async mode while job stays running -> must NOT say "完成求解"
+    // Enable 202 async mode while job stays running -> must NOT say "已完成"
     fireEvent.click(screen.getByTestId("async-mode-checkbox"));
     fireEvent.click(screen.getByTestId("run-optimize-btn"));
     await waitFor(() =>
       expect(screen.getByTestId("async-job-banner").textContent).toContain("CHG-MOCK"),
     );
-    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("完成求解");
+    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("已完成");
 
-    // Next async job fails -> error alert shown, NO "完成求解" success banner simultaneously
+    // Next async job fails -> error alert shown, NO "已完成" success banner simultaneously
     asyncBehavior = "failed";
     fireEvent.click(screen.getByTestId("run-optimize-btn"));
     await waitFor(() =>
       expect(screen.getByTestId("async-job-banner").textContent).toContain("失败"),
     );
-    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("完成求解");
+    expect(screen.getByTestId("async-job-banner").textContent).not.toContain("已完成");
 
     // Trigger compare-algos then change input to verify stale compare tag
     fireEvent.click(screen.getByTestId("compare-algos-btn"));
@@ -1057,7 +1063,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     expect(screen.queryByTestId("algo-compare-stale-tag")).toBeNull();
 
     // Switching back to auto-assembled mode (using form timeLimitMs=3500) then changing to 4200ms MUST mark compare stale
-    fireEvent.click(screen.getByRole("button", { name: "恢复自动装配" }));
+    fireEvent.click(screen.getByRole("button", { name: "恢复自动加载" }));
     fireEvent.click(screen.getByTestId("compare-algos-btn"));
     await waitFor(() => expect(compareLimits.slice(-3)).toEqual([3500, 3500, 3500]));
     expect(screen.queryByTestId("algo-compare-stale-tag")).toBeNull();

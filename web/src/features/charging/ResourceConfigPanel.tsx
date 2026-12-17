@@ -29,6 +29,7 @@ import type {
   ConfigDiffEntry,
   ConfigVersionResponse,
 } from "@/shared/api/client";
+import { configDiffFieldLabel, formatUserError } from "@/shared/labels";
 
 import {
   chargersToCsvClient,
@@ -175,12 +176,12 @@ export function ResourceConfigPanel({
       });
       setCsvStatus({
         type: "success",
-        msg: `已通过前后端双重校验并导入 ${validated.length} 台充电桩（仅更新本地草稿的桩与站点清单，未自动保存版本）。`,
+        msg: `已通过前后端双重校验并导入 ${validated.length} 台充电桩（仅更新本地草稿，未自动保存新版本）。`,
       });
     } catch (err) {
       setCsvStatus({
         type: "error",
-        msg: err instanceof Error ? err.message : String(err),
+        msg: formatUserError(err, "CSV 导入校验失败，请检查文件格式与数值范围。"),
       });
     }
   };
@@ -205,11 +206,11 @@ export function ResourceConfigPanel({
       <Card
         size="small"
         data-testid="config-version-bar"
-        title="不可变配置版本管理（保存自动生成新 config_version_id，旧版本永不覆盖）"
+        title="配置版本管理（每次保存自动生成新版本编号，旧版本永久保留、互不覆盖）"
         extra={
           <Space wrap>
             <Button size="small" icon={<CopyOutlined />} onClick={onResetDefault}>
-              重置默认模板
+              恢复默认设置
             </Button>
             <Button
               size="small"
@@ -219,7 +220,7 @@ export function ResourceConfigPanel({
               data-testid="save-config-btn"
               onClick={() => void onSaveVersion()}
             >
-              保存为不可变新版本
+              保存新配置版本
             </Button>
           </Space>
         }
@@ -231,20 +232,20 @@ export function ResourceConfigPanel({
             data-testid="config-version-select"
             size="small"
             showSearch
-            style={{ width: "min(280px, 100%)", minWidth: 0 }}
-            placeholder="选择已保存的不可变版本"
+            style={{ width: "min(300px, 100%)", minWidth: 0 }}
+            placeholder="选择已保存的配置版本"
             value={selectedVersionId ?? undefined}
             onChange={onSelectVersion}
             options={versions.map((v) => ({
               value: v.config_version_id,
-              label: `${v.config_version_id} (v${v.version} · ${v.chargers.length}桩 · ${v.tariff.length}时段)`,
+              label: `${v.config_version_id} (v${v.version} · ${v.chargers.length} 台桩 · ${v.tariff.length} 时段)`,
             }))}
           />
           <Input
             aria-label="版本备注"
             size="small"
             style={{ width: "min(260px, 100%)", minWidth: 0 }}
-            placeholder="版本变更说明（可选）"
+            placeholder="版本变更说明（选填）"
             value={draft.notes}
             onChange={(e) => onChangeDraft((prev) => ({ ...prev, notes: e.target.value }))}
           />
@@ -269,7 +270,7 @@ export function ResourceConfigPanel({
           type="error"
           showIcon
           data-testid="config-validation-alert"
-          title={`配置校验拦截（共 ${issues.length} 项问题）`}
+          title={`配置校验未通过（共 ${issues.length} 项问题）`}
           description={issues.map((i) => i.message).join("；")}
         />
       )}
@@ -281,7 +282,7 @@ export function ResourceConfigPanel({
           type="success"
           showIcon
           data-testid="config-saved-banner"
-          title={`已保存不可变配置版本 ${lastSavedVersion.config_version_id} (v${lastSavedVersion.version})`}
+          title={`已保存新配置版本 ${lastSavedVersion.config_version_id} (v${lastSavedVersion.version})`}
           description={
             lastSavedDiffs.length > 0 ? (
               <div data-testid="config-diff-list">
@@ -290,12 +291,12 @@ export function ResourceConfigPanel({
                 </Typography.Text>
                 {lastSavedDiffs.map((d) => (
                   <Tag key={d.field} color="blue" style={{ marginLeft: 6 }}>
-                    {d.field}
+                    {configDiffFieldLabel(d.field)}
                   </Tag>
                 ))}
               </div>
             ) : (
-              "已创建首个配置基线版本，可在调度台创建运行时引用。"
+              "已创建首个配置版本，可在「调度台」创建模拟运行时填入该版本号使用。"
             )
           }
         />
@@ -304,11 +305,11 @@ export function ResourceConfigPanel({
       <Card
         size="small"
         data-testid="chargers-table-card"
-        title={`充电桩清单 (${draft.chargers.length} 台) 与批量生成`}
+        title={`充电桩清单 (${draft.chargers.length} 台) 与批量添加`}
         extra={
           <Space wrap size={6}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              批量生成：
+              批量添加：
             </Typography.Text>
             <Input
               size="small"
@@ -349,7 +350,7 @@ export function ResourceConfigPanel({
               data-testid="batch-generate-btn"
               onClick={handleBatchGenerate}
             >
-              批量生成充电桩
+              批量添加充电桩
             </Button>
             <Button size="small" icon={<PlusOutlined />} onClick={handleAddCharger}>
               新增单桩
@@ -361,7 +362,7 @@ export function ResourceConfigPanel({
           rowKey="_key"
           size="small"
           pagination={false}
-          scroll={{ x: 760 }}
+          scroll={{ x: 820 }}
           dataSource={draft.chargers}
           columns={[
             {
@@ -384,8 +385,8 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "所属站",
-              width: 100,
+              title: "所属充电站",
+              width: 112,
               render: (_v, _r, idx) => (
                 <Input
                   size="small"
@@ -403,7 +404,7 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "节点",
+              title: "所在节点",
               width: 96,
               render: (_v, _r, idx) => (
                 <Select
@@ -424,8 +425,8 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "功率 (kW)",
-              width: 110,
+              title: "充电功率 (kW)",
+              width: 120,
               render: (_v, _r, idx) => (
                 <InputNumber
                   size="small"
@@ -444,7 +445,7 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "可用时段 (min)",
+              title: "可用时段 (分钟)",
               width: 170,
               render: (_v, _r, idx) => (
                 <Space.Compact size="small">
@@ -502,7 +503,7 @@ export function ResourceConfigPanel({
       <Card
         size="small"
         data-testid="stations-table-card"
-        title={`充电站容量约束 (${draft.stations.length} 座)`}
+        title={`充电站功率上限设置 (${draft.stations.length} 座)`}
       >
         <Table<DraftStation>
           rowKey="_key"
@@ -512,7 +513,7 @@ export function ResourceConfigPanel({
           dataSource={draft.stations}
           columns={[
             {
-              title: "站编号",
+              title: "充电站编号",
               render: (_v, _r, idx) => (
                 <Input
                   size="small"
@@ -530,7 +531,7 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "节点",
+              title: "所在节点",
               render: (_v, _r, idx) => (
                 <Select
                   size="small"
@@ -550,12 +551,12 @@ export function ResourceConfigPanel({
               ),
             },
             {
-              title: "最大允许功率 (kW)",
+              title: "最大允许总功率 (kW)",
               render: (_v, _r, idx) => (
                 <InputNumber
                   size="small"
                   aria-label={`站功率上限-${idx}`}
-                  style={{ width: 120 }}
+                  style={{ width: 130 }}
                   value={draft.stations[idx]!.max_power_kw}
                   onChange={(val) =>
                     onChangeDraft((prev) => ({
@@ -576,7 +577,7 @@ export function ResourceConfigPanel({
         size="small"
         data-testid="csv-io-card"
         style={{ minWidth: 0, overflow: "hidden" }}
-        title="CSV 导入 / 导出（前后端双重校验）"
+        title="CSV 批量导入 / 导出（自动检查格式与参数合法性）"
         extra={
           <Space wrap size={6}>
             <Button
@@ -595,7 +596,7 @@ export function ResourceConfigPanel({
               data-testid="import-csv-btn"
               onClick={() => void handleCsvImport()}
             >
-              校验并导入 CSV
+              检查并导入 CSV
             </Button>
           </Space>
         }
@@ -609,6 +610,13 @@ export function ResourceConfigPanel({
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
             />
+            <Typography.Text
+              type="secondary"
+              style={{ display: "block", fontSize: 11, marginTop: 4 }}
+            >
+              列顺序：桩编号, 所属充电站, 节点, 功率(kW), 可用起(分钟),
+              可用止(分钟)；也可先点「导出当前 CSV」作为模板修改。
+            </Typography.Text>
           </Col>
           <Col xs={24} md={6} style={{ minWidth: 0 }}>
             <Space orientation="vertical" size={8} style={{ width: "100%", minWidth: 0 }}>

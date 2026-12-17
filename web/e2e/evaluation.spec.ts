@@ -19,7 +19,7 @@ test("launches a leased batch evaluation from Evaluation Lab, polls to completio
   await page.getByTestId("eval-launch-btn").click();
 
   // Wait for completion (real background trials on S001 & S003 for fcfs_baseline + rolling_heuristic).
-  await expect(page.getByTestId("eval-status-tag")).toHaveText("completed", { timeout: 30000 });
+  await expect(page.getByTestId("eval-status-tag")).toHaveText("已完成", { timeout: 30000 });
   await expect(page.getByTestId("eval-progress-section")).toContainText("4 / 4");
   await expect(page.getByTestId("eval-lease-text")).toContainText("无活动租约");
   await expect(page.getByTestId("eval-fingerprints")).toBeVisible();

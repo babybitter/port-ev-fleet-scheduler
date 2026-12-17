@@ -304,9 +304,11 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
     );
     expect(screen.getByTestId("eval-progress-section").textContent).toContain("6 / 6");
     expect(screen.getByTestId("eval-report-scope-bar").textContent).toContain(
-      "实际基线：fcfs_baseline",
+      "实际基准：先到先服务（基础对照）",
     );
-    expect(screen.getByTestId("eval-group-sample-counts").textContent).toContain("常态：1 场景");
+    expect(screen.getByTestId("eval-group-sample-counts").textContent).toContain(
+      "常规负荷：1 场景",
+    );
     expect(screen.getByTestId("eval-regime-chart")).toBeDefined();
     expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain(
       "rolling_heuristic-vs-fcfs_baseline",
@@ -367,7 +369,9 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
     );
 
     fireEvent.click(screen.getByTestId("eval-launch-btn"));
-    await waitFor(() => expect(screen.getByText(/Unknown policy requested/)).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByText(/提交的数据未通过校验.*Unknown policy requested/)).toBeDefined(),
+    );
   });
 
   it("covers custom seed mode, failed job state, metric switching, and job row selection", async () => {
@@ -451,7 +455,7 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
 
     // Click second row (failed job) -> shows exception progress bar, then click back to completed job.
     fireEvent.click(screen.getByText("EV-FAILED-1"));
-    await waitFor(() => expect(screen.getByTestId("eval-status-tag").textContent).toBe("failed"));
+    await waitFor(() => expect(screen.getByTestId("eval-status-tag").textContent).toBe("执行失败"));
     fireEvent.click(screen.getByText("EV-DONE-2"));
     await waitFor(() => expect(screen.getByTestId("eval-fingerprints")).toBeDefined());
 
@@ -460,7 +464,7 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
     const input =
       metricCombo.querySelector("input[role='combobox']") ?? screen.getByLabelText("图表指标");
     fireEvent.mouseDown(input);
-    const energyOpt = await screen.findAllByText(/单任务能耗/);
+    const energyOpt = await screen.findAllByText(/单任务耗电量/);
     fireEvent.click(energyOpt[energyOpt.length - 1]!);
 
     // Click baseline select, toggle custom seed, and clear suite to test fallback
@@ -545,9 +549,7 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
 
     fireEvent.click(screen.getByTestId("eval-launch-btn"));
     await waitFor(() => expect(postTries).toBe(2));
-    await waitFor(() =>
-      expect(screen.getByTestId("eval-status-tag").textContent).toBe("completed"),
-    );
+    await waitFor(() => expect(screen.getByTestId("eval-status-tag").textContent).toBe("已完成"));
     fireEvent.click(screen.getByRole("button", { name: /刷新作业状态/ }));
   });
 
