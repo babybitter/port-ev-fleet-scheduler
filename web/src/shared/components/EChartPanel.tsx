@@ -72,7 +72,13 @@ export function EChartPanel({ option, height = 240, style, testId }: EChartPanel
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Apply option changes only after the initial mount has already applied it once (avoids double setOption).
+  const isFirstOptionRef = useRef(true);
   useEffect(() => {
+    if (isFirstOptionRef.current) {
+      isFirstOptionRef.current = false;
+      return;
+    }
     if (chartRef.current) {
       chartRef.current.setOption(option, true);
     }

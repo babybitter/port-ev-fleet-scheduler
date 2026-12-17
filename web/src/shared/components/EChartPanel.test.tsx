@@ -42,10 +42,11 @@ describe("EChartPanel", () => {
     );
     expect(screen.getByTestId("test-chart")).toBeDefined();
     expect(initMock).toHaveBeenCalledTimes(1);
-    expect(setOptionMock).toHaveBeenCalledTimes(2);
+    // Single initial setOption on mount (no redundant double render); subsequent option updates apply once each.
+    expect(setOptionMock).toHaveBeenCalledTimes(1);
 
     rerender(<EChartPanel testId="test-chart" option={{ series: [{ data: [1] }] }} />);
-    expect(setOptionMock).toHaveBeenCalledTimes(3);
+    expect(setOptionMock).toHaveBeenCalledTimes(2);
 
     cbHolder.fn?.();
     expect(resizeMock).toHaveBeenCalledTimes(1);
