@@ -1,4 +1,14 @@
-import { Button, Descriptions, Drawer, Segmented, Space, Table, Tag, Typography } from "antd";
+import {
+  Button,
+  Descriptions,
+  Drawer,
+  Segmented,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
 import type * as echarts from "echarts/core";
 import { useMemo } from "react";
 
@@ -72,13 +82,11 @@ export function EntityInspectorDrawer({
     [kind, activeId, events, state],
   );
 
-  const entityEvents = useMemo(
-    () =>
-      activeId
-        ? filterReplayEvents(events, { entityQuery: activeId, upToMin: null }).slice(-30).reverse()
-        : [],
+  const allEntityEvents = useMemo(
+    () => (activeId ? filterReplayEvents(events, { entityQuery: activeId, upToMin: null }) : []),
     [activeId, events],
   );
+  const entityEvents = useMemo(() => allEntityEvents.slice(-30).reverse(), [allEntityEvents]);
 
   const socChartOption = useMemo<echarts.EChartsCoreOption>(() => {
     const maxShift = Math.max(480, state.shiftLengthMin);
@@ -234,8 +242,26 @@ export function EntityInspectorDrawer({
                 {id}
               </Button>
             ))}
+            {idList.length > 12 && (
+              <Select
+                size="small"
+                showSearch
+                aria-label="切换实体完整编号"
+                data-testid="drawer-entity-full-select"
+                style={{ width: 150 }}
+                placeholder={`全部 ${idList.length} 项`}
+                value={activeId || undefined}
+                onChange={(id) => onSelectEntity({ kind, id })}
+                options={idList.map((id) => ({ value: id, label: id }))}
+              />
+            )}
           </Space>
         </Space>
+        {idList.length > 12 && (
+          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            快捷按钮展示前 12 / 共 {idList.length} 项（完整编号可通过右侧下拉框搜索切换）
+          </Typography.Text>
+        )}
 
         {kind === "vehicle" && vehicle && (
           <>
@@ -243,7 +269,15 @@ export function EntityInspectorDrawer({
               <Descriptions.Item label="状态">
                 <Tag color="blue">{vehicle.activity}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="当前电量">{vehicle.socPct.toFixed(1)}%</Descriptions.Item>
+              <Descriptions.Item label="当前电量">
+                {vehicle.socUnknown ? (
+                  <Tag color="default" data-testid="drawer-soc-unknown">
+                    未知（缺少电池容量）
+                  </Tag>
+                ) : (
+                  `${vehicle.socPct.toFixed(1)}%`
+                )}
+              </Descriptions.Item>
               <Descriptions.Item label="所在节点">{vehicle.nodeId}</Descriptions.Item>
               <Descriptions.Item label="当前任务">
                 {vehicle.currentTaskId ?? "无"}
@@ -260,6 +294,11 @@ export function EntityInspectorDrawer({
 
             <div>
               <Typography.Text strong>车辆 SOC 轨迹</Typography.Text>
+              {socPoints.length === 0 && vehicle.socUnknown ? (
+                <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
+                  当前无有效 SOC 事件且缺少电池容量上下文，不绘制占位 50% 曲线。
+                </Typography.Text>
+              ) : null}
               <EChartPanel option={socChartOption} height={220} testId="vehicle-soc-chart" />
             </div>
 
@@ -406,7 +445,12 @@ export function EntityInspectorDrawer({
         )}
 
         <div>
-          <Typography.Text strong>实体近期事件 ({entityEvents.length})</Typography.Text>
+          <Typography.Text strong>
+            实体近期事件
+            {allEntityEvents.length > entityEvents.length
+              ? `（展示最近 ${entityEvents.length} / 共 ${allEntityEvents.length} 条）`
+              : `（共 ${entityEvents.length} 条）`}
+          </Typography.Text>
           <Table<SimEvent>
             rowKey="seq"
             size="small"

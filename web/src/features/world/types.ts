@@ -43,6 +43,8 @@ export interface VehicleWorld {
   chargingPlannedEndMin: number | null;
   updatedSeq: number;
   batteryCapacityKwh: number | null;
+  /** True when snapshot hydration lacked battery capacity or soc_kwh (socPct is only a placeholder). */
+  socUnknown?: boolean;
 }
 
 export type TaskStatus =

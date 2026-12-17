@@ -5,6 +5,7 @@ import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
 
 import {
   apply,
+  buildHydrateContextFromScenario,
   createInitialWorldState,
   formatShiftClock,
   hydrateFromSnapshot,
@@ -474,5 +475,84 @@ describe("apply(state, event)", () => {
     });
     expect(minHydrated.status).toBe("failed");
     expect(minHydrated.outcome).toBe("failed");
+  });
+
+  it("marks snapshot vehicle SOC as unknown when capacity or soc_kwh is missing and computes exact 80% for 120/150 kWh", () => {
+    const snap = {
+      run_id: "R-SOC",
+      snapshot_seq: 1,
+      sim_time_min: 25.5,
+      last_event_seq: 9,
+      state: {
+        world: {
+          vehicles: [
+            {
+              vehicle_id: "S006-V01",
+              activity: "idle",
+              stands: { node_id: "N00", soc_kwh: 120 },
+              when_free: { from_min: 25.5 },
+              quality: "valid",
+            },
+          ],
+          tasks: [],
+          chargers: [],
+        },
+      },
+    };
+    const withoutCap = hydrateFromSnapshot(createInitialWorldState("R-SOC"), snap);
+    expect(withoutCap.vehicles["S006-V01"]?.socUnknown).toBe(true);
+
+    const ctx = buildHydrateContextFromScenario({
+      shift_length_min: 480,
+      vehicles: [
+        {
+          vehicle_id: "S006-V01",
+          battery_capacity_kwh: 150,
+        },
+      ],
+    });
+    const withCap = hydrateFromSnapshot(createInitialWorldState("R-SOC"), snap, ctx);
+    expect(withCap.vehicles["S006-V01"]?.socPct).toBe(80);
+    expect(withCap.vehicles["S006-V01"]?.socUnknown).toBe(false);
+
+    // Valid SOC events (charge.started, soc.low, soc.critical) clear socUnknown while soc.invalid preserves quality fault
+    const afterChargeStart = apply(withoutCap, {
+      seq: 10,
+      t: 26,
+      type: "charge.started",
+      entity: "S006-V01",
+      payload: {
+        vehicle_id: "S006-V01",
+        charger_id: "S006-C01",
+        start_min: 26,
+        wait_min: 0,
+        soc_before_pct: 31.5,
+        planned_end_min: 45,
+      },
+    });
+    expect(afterChargeStart.vehicles["S006-V01"]?.socPct).toBe(31.5);
+    expect(afterChargeStart.vehicles["S006-V01"]?.socUnknown).toBe(false);
+
+    const afterSocLow = apply(withoutCap, {
+      seq: 10,
+      t: 26,
+      type: "soc.low",
+      entity: "S006-V01",
+      payload: { soc_pct: 28, threshold_pct: 30 },
+    });
+    expect(afterSocLow.vehicles["S006-V01"]?.socPct).toBe(28);
+    expect(afterSocLow.vehicles["S006-V01"]?.socUnknown).toBe(false);
+    expect(afterSocLow.vehicles["S006-V01"]?.socAlert).toBe("low");
+
+    const afterSocCritical = apply(withoutCap, {
+      seq: 10,
+      t: 26,
+      type: "soc.critical",
+      entity: "S006-V01",
+      payload: { soc_pct: 12, reserve_pct: 15 },
+    });
+    expect(afterSocCritical.vehicles["S006-V01"]?.socPct).toBe(12);
+    expect(afterSocCritical.vehicles["S006-V01"]?.socUnknown).toBe(false);
+    expect(afterSocCritical.vehicles["S006-V01"]?.socAlert).toBe("critical");
   });
 });

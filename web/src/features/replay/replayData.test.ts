@@ -154,6 +154,20 @@ describe("replayData & cachedFetcher", () => {
     expect(soc.map((p) => p.socPct)).toEqual([80, 78, 64, 64, 80]);
     expect(buildVehicleSocSeries([], "V01", state)).toHaveLength(1);
 
+    // Unknown SOC vehicle must NOT emit fake 50% point in single-vehicle series
+    const unknownState = {
+      ...state,
+      vehicles: {
+        "V-UNK": {
+          ...state.vehicles["V01"]!,
+          vehicleId: "V-UNK",
+          socPct: 50,
+          socUnknown: true,
+        },
+      },
+    };
+    expect(buildVehicleSocSeries([], "V-UNK", unknownState)).toHaveLength(0);
+
     expect(tasksForVehicle(state, "V01").map((t) => t.taskId)).toEqual(["T001"]);
     expect(sessionsForEntity(state, SAMPLE_EVENTS, { vehicleId: "V01" })).toHaveLength(1);
 
@@ -243,5 +257,100 @@ describe("replayData & cachedFetcher", () => {
 
     fetcher.clear("R-CACHE");
     fetcher.clear();
+  });
+
+  it("never reuses a future same-minute snapshot when scrubbing backward (25.8 -> 25.2) and never caches 500 errors as null", async () => {
+    let snapCalls = 0;
+    let fail500 = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname.endsWith("/snapshots")) {
+          snapCalls++;
+          const atMin = Number(url.searchParams.get("at_min") ?? "0");
+          if (atMin >= 25.5 && atMin < 26) {
+            if (fail500) {
+              return new Response(
+                JSON.stringify({
+                  error: { code: "internal", message: "db hiccup", request_id: "r" },
+                }),
+                { status: 500, headers: { "Content-Type": "application/json" } },
+              );
+            }
+            return new Response(
+              JSON.stringify({
+                run_id: "R-BACK",
+                snapshot_seq: 9,
+                sim_time_min: 25.5,
+                last_event_seq: 9,
+                state: { world: { vehicles: [], tasks: [], chargers: [] } },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              run_id: "R-BACK",
+              snapshot_seq: 5,
+              sim_time_min: 20,
+              last_event_seq: 5,
+              state: { world: { vehicles: [], tasks: [], chargers: [] } },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ run_id: "R-BACK", after_seq: 0, last_seq: 0, events: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    const fetcher = createCachedReplayFetcher();
+    // Transient 500 error must reject and NOT poison cache with null.
+    await expect(fetcher.readRunSnapshot("R-BACK", { atMin: 25.8 })).rejects.toThrow("db hiccup");
+
+    // Retry recovers cleanly and returns the 25.5m snapshot.
+    fail500 = false;
+    const snap258 = await fetcher.readRunSnapshot("R-BACK", { atMin: 25.8 });
+    expect(snap258?.sim_time_min).toBe(25.5);
+    expect(snap258?.snapshot_seq).toBe(9);
+    expect(snapCalls).toBe(2);
+
+    // Scrubbing backward within the same minute (25.2 < 25.5) MUST NOT reuse the future 25.5m snapshot.
+    const snap252 = await fetcher.readRunSnapshot("R-BACK", { atMin: 25.2 });
+    expect(snapCalls).toBe(3);
+    expect(snap252?.sim_time_min).toBeLessThanOrEqual(25.2);
+    expect(snap252?.snapshot_seq).toBe(5);
+
+    // Latest and snapshotSeq paths + 404 caching + non-404 error propagation
+    const latestSnap = await fetcher.readRunSnapshot("R-BACK");
+    expect(latestSnap?.snapshot_seq).toBe(5);
+    expect((await fetcher.readRunSnapshot("R-BACK"))?.snapshot_seq).toBe(5);
+
+    const seqSnap = await fetcher.readRunSnapshot("R-BACK", { snapshotSeq: 5 });
+    expect(seqSnap?.snapshot_seq).toBe(5);
+    expect((await fetcher.readRunSnapshot("R-BACK", { snapshotSeq: 5 }))?.snapshot_seq).toBe(5);
+
+    // Non-404 failure on latest & snapshotSeq rejects instead of caching null
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(
+          JSON.stringify({ error: { code: "internal", message: "boom", request_id: "r2" } }),
+          { status: 500, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+    const errFetcher = createCachedReplayFetcher();
+    await expect(errFetcher.readRunSnapshot("R-ERR")).rejects.toThrow("boom");
+    await expect(errFetcher.readRunSnapshot("R-ERR", { snapshotSeq: 1 })).rejects.toThrow("boom");
   });
 });

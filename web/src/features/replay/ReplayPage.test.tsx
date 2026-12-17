@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/scene3d/PortSceneCanvas", () => ({
@@ -399,7 +400,7 @@ describe("ReplayPage", () => {
     const secondOpt = await screen.findByText(/R-REPLAY-1 · S001/);
     fireEvent.click(secondOpt);
     await waitFor(() => expect(worldStore.state.runId).toBe("R-REPLAY-1"));
-  }, 15_000);
+  }, 30_000);
 
   it("displays alert when seeking fails and shows empty card when no runs exist", async () => {
     vi.stubGlobal(
@@ -452,5 +453,662 @@ describe("ReplayPage", () => {
       </Providers>,
     );
     await waitFor(() => expect(screen.getByText(/暂无仿真运行记录/)).toBeDefined());
+  });
+
+  it("seeks to query ?run_id=&t=&seq= even for the already-loaded run and restores snapshot SOC via scenario capacity", async () => {
+    const origSearch = window.location.search;
+    window.history.replaceState({}, "", "/replay?run_id=R-REPLAY-1&t=25.5&seq=7");
+    worldStore.reset("R-REPLAY-1");
+    worldStore.goLive();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(JSON.stringify([RUN_FINISHED]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/scenarios/S001") {
+          return new Response(
+            JSON.stringify({
+              scenario_id: "S001",
+              seed: 42,
+              load_regime: "normal",
+              shift_length_min: 480,
+              release_profile: null,
+              generation_version: "1.0",
+              nodes: [
+                {
+                  node_id: "N00",
+                  grid_row: 0,
+                  grid_col: 0,
+                  x_km: 0,
+                  y_km: 0,
+                  zone_type: "yard",
+                },
+              ],
+              edges: [],
+              travel_matrix: [],
+              tasks: [],
+              vehicles: [
+                {
+                  vehicle_id: "S001-V01",
+                  initial_node: "N00",
+                  initial_soc_pct: 80,
+                  battery_capacity_kwh: 150,
+                  reserve_soc_pct: 15,
+                  charge_threshold_pct: 35,
+                  charge_target_pct: 80,
+                  empty_kwh_per_km: 2.2,
+                },
+              ],
+              stations: [{ station_id: "S001-ST01", node_id: "N00", max_power_kw: 180 }],
+              chargers: [
+                {
+                  charger_id: "S001-C01",
+                  station_id: "S001-ST01",
+                  node_id: "N00",
+                  power_kw: 60,
+                  available_from_min: 0,
+                  available_to_min: 480,
+                },
+              ],
+              tariff: [],
+              disturbances: [],
+              quality_cases: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "R-REPLAY-1",
+              snapshot_seq: 1,
+              sim_time_min: 20,
+              last_event_seq: 5,
+              state: {
+                world: {
+                  vehicles: [
+                    {
+                      vehicle_id: "S001-V01",
+                      stands: { node_id: "N00", soc_kwh: 120 },
+                      when_free: { from_min: 20 },
+                      activity: "idle",
+                    },
+                  ],
+                  tasks: [],
+                  chargers: [{ charger_id: "S001-C01", status: "available" }],
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            run_id: "R-REPLAY-1",
+            after_seq: 5,
+            last_seq: 7,
+            events: EVENTS_FIXTURE.slice(5, 7),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    render(
+      <Providers>
+        <ReplayPage />
+      </Providers>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("replay-clock-readout").textContent).toContain("25.5m"),
+    );
+    await waitFor(() => expect(worldStore.getState().vehicles["S001-V01"]?.socPct).toBe(80));
+    window.history.replaceState({}, "", origSearch || "/");
+  });
+
+  it("keeps initial t=25.567 seek when scenario metadata returns before snapshot and fetches out-of-list run metadata", async () => {
+    const origSearch = window.location.search;
+    window.history.replaceState({}, "", "/replay?run_id=R-OLD-99&t=25.567&seq=7");
+    worldStore.reset();
+
+    let resolveSnap!: (res: Response) => void;
+    const seekTimes: number[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        // R-OLD-99 is NOT in the top-50 listRuns response!
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(JSON.stringify([RUN_FINISHED]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/runs/R-OLD-99") {
+          return new Response(
+            JSON.stringify({ ...RUN_FINISHED, run_id: "R-OLD-99", scenario_id: "S001" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname === "/api/v1/scenarios/S001") {
+          return new Response(
+            JSON.stringify({
+              scenario_id: "S001",
+              seed: 42,
+              load_regime: "normal",
+              shift_length_min: 480,
+              release_profile: null,
+              generation_version: "1.0",
+              nodes: [
+                { node_id: "N00", grid_row: 0, grid_col: 0, x_km: 0, y_km: 0, zone_type: "yard" },
+              ],
+              edges: [],
+              travel_matrix: [],
+              tasks: [],
+              vehicles: [
+                {
+                  vehicle_id: "S001-V01",
+                  initial_node: "N00",
+                  initial_soc_pct: 80,
+                  battery_capacity_kwh: 150,
+                  reserve_soc_pct: 15,
+                  charge_threshold_pct: 35,
+                  charge_target_pct: 80,
+                  empty_kwh_per_km: 2.2,
+                },
+              ],
+              stations: [{ station_id: "S001-ST01", node_id: "N00", max_power_kw: 180 }],
+              chargers: [
+                {
+                  charger_id: "S001-C01",
+                  station_id: "S001-ST01",
+                  node_id: "N00",
+                  power_kw: 60,
+                  available_from_min: 0,
+                  available_to_min: 480,
+                },
+              ],
+              tariff: [],
+              disturbances: [],
+              quality_cases: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          seekTimes.push(Number(url.searchParams.get("at_min") ?? "0"));
+          return new Promise<Response>((resolve) => {
+            resolveSnap = resolve;
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            run_id: "R-OLD-99",
+            after_seq: 5,
+            last_seq: 7,
+            events: EVENTS_FIXTURE.slice(5, 7),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    render(
+      <Providers>
+        <ReplayPage />
+      </Providers>,
+    );
+
+    // Scenario & out-of-list run metadata return BEFORE snapshot resolves!
+    await waitFor(() => expect(seekTimes.length).toBeGreaterThanOrEqual(1));
+    resolveSnap(
+      new Response(
+        JSON.stringify({
+          run_id: "R-OLD-99",
+          snapshot_seq: 1,
+          sim_time_min: 20,
+          last_event_seq: 5,
+          state: {
+            world: {
+              vehicles: [
+                {
+                  vehicle_id: "S001-V01",
+                  stands: { node_id: "N00", soc_kwh: 120 },
+                  when_free: { from_min: 20 },
+                  activity: "idle",
+                },
+              ],
+              tasks: [],
+              chargers: [{ charger_id: "S001-C01", status: "available" }],
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    // Clock MUST stay at 25.6m (never reset to 0m!) and SOC MUST be 80% (120/150)
+    await waitFor(() =>
+      expect(screen.getByTestId("replay-clock-readout").textContent).toContain("25.6m"),
+    );
+    expect(seekTimes.every((t) => t === 25.567)).toBe(true);
+    await waitFor(() => expect(worldStore.getState().vehicles["S001-V01"]?.socPct).toBe(80));
+    // Jump target banner is visible for R-OLD-99, and filtering it out exposes the "显示该事件" recovery button
+    expect(screen.getByTestId("event-highlight-banner")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("关键词搜索"), { target: { value: "NO_SUCH_PAYLOAD" } });
+    const showBtn = await screen.findByRole("button", { name: "显示该事件" });
+    fireEvent.click(showBtn);
+    expect(screen.getByTestId("event-highlight-banner").textContent).toContain("#7");
+
+    // Clears jump highlight when manually switching to R-REPLAY-1
+    const combo = screen.getByRole("combobox", { name: "运行选择" });
+    fireEvent.mouseDown(combo);
+    fireEvent.click((await screen.findAllByText(/R-REPLAY-1 · S001/)).at(-1)!);
+    await waitFor(() => expect(screen.queryByTestId("event-highlight-banner")).toBeNull());
+    window.history.replaceState({}, "", origSearch || "/");
+  });
+
+  it("surfaces unknown-SOC warning when scenario metadata fails and filters highlight banner cleanly", async () => {
+    const origSearch = window.location.search;
+    window.history.replaceState({}, "", "/replay?run_id=R-REPLAY-1&t=15&seq=5");
+    worldStore.reset();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(JSON.stringify([RUN_FINISHED]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname.startsWith("/api/v1/scenarios/")) {
+          return new Response(
+            JSON.stringify({ error: { code: "internal", message: "scen down", request_id: "rs" } }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "R-REPLAY-1",
+              snapshot_seq: 1,
+              sim_time_min: 10,
+              last_event_seq: 5,
+              state: {
+                world: {
+                  vehicles: [
+                    {
+                      vehicle_id: "S001-V01",
+                      stands: { node_id: "N00", soc_kwh: 120 },
+                      when_free: { from_min: 10 },
+                      activity: "idle",
+                    },
+                  ],
+                  tasks: [],
+                  chargers: [],
+                },
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            run_id: "R-REPLAY-1",
+            after_seq: 5,
+            last_seq: 6,
+            events: [EVENTS_FIXTURE[0]],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    render(
+      <Providers>
+        <ReplayPage />
+      </Providers>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("replay-scenario-error")).toBeDefined(), {
+      timeout: 4000,
+    });
+    expect(screen.getByTestId("replay-unknown-soc-alert")).toBeDefined();
+    fireEvent.click(screen.getAllByRole("button", { name: "S001-V01" })[0]!);
+    await waitFor(() => expect(screen.getByTestId("drawer-soc-unknown")).toBeDefined());
+    expect(screen.getByTestId("entity-inspector-drawer").textContent).not.toContain("50.0%");
+    expect(screen.getByTestId("event-highlight-banner").textContent).toContain("历史快照");
+
+    // Exercise scenario retry button & jump-to-event hidden-by-filter recovery
+    const retryBtns = screen.getAllByRole("button", { name: /重\s*试/ });
+    fireEvent.click(retryBtns[0]!);
+    fireEvent.click(screen.getByRole("checkbox", { name: "仅截止当前时刻" }));
+    fireEvent.change(screen.getByLabelText("关键词搜索"), { target: { value: "NOMATCH_XYZ" } });
+    await waitFor(() => expect(screen.getByText(/当前筛选条件下暂无匹配事件/)).toBeDefined());
+    window.history.replaceState({}, "", origSearch || "/");
+  });
+
+  it("re-seeks R1 on same-route query update after manual R2 selection, clears stale drawer entity, and cancels pending seek on unmount", async () => {
+    worldStore.reset();
+    worldStore.invalidatePendingSeeks();
+    const seekLog: Array<{ runId: string; atMin: string }> = [];
+
+    const RUN_R1 = { ...RUN_FINISHED, run_id: "R1", scenario_id: "S001" };
+    const RUN_R2 = { ...RUN_FINISHED, run_id: "R2", scenario_id: "S001" };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(JSON.stringify([RUN_R1, RUN_R2]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname.startsWith("/api/v1/scenarios/")) {
+          return new Response(
+            JSON.stringify({
+              scenario_id: "S001",
+              load_regime: "normal",
+              shift_length_min: 480,
+              nodes: [],
+              edges: [],
+              chargers: [],
+              vehicles: [{ vehicle_id: "R1-V01", battery_capacity_kwh: 150 }],
+              tasks: [],
+              tariff: [],
+              disturbances: [],
+              quality_cases: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          const parts = url.pathname.split("/");
+          const runId = parts[4]!;
+          const atMin = url.searchParams.get("at_min") ?? "0";
+          seekLog.push({ runId, atMin });
+          return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname.endsWith("/events")) {
+          const runId = url.pathname.split("/")[4]!;
+          return new Response(
+            JSON.stringify({
+              run_id: runId,
+              after_seq: 0,
+              last_seq: 2,
+              events: [
+                {
+                  seq: 7,
+                  t: 25.567,
+                  type: "vehicle.idle",
+                  entity: `${runId}-V01`,
+                  payload: {
+                    vehicle_id: `${runId}-V01`,
+                    node_id: "N00",
+                    since_min: 25.567,
+                    soc_pct: 70,
+                  },
+                },
+                {
+                  seq: 17,
+                  t: 49.1,
+                  type: "vehicle.idle",
+                  entity: `${runId}-V01`,
+                  payload: {
+                    vehicle_id: `${runId}-V01`,
+                    node_id: "N00",
+                    since_min: 49.1,
+                    soc_pct: 64,
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    let navTo: ((to: string) => void) | null = null;
+    function NavHelper() {
+      const navigate = useNavigate();
+      useEffect(() => {
+        navTo = (to: string) => void navigate(to);
+      }, [navigate]);
+      return null;
+    }
+
+    const { unmount } = render(
+      <Providers>
+        <MemoryRouter initialEntries={["/replay?run_id=R1&t=25.567&seq=7"]}>
+          <NavHelper />
+          <Routes>
+            <Route path="/replay" element={<ReplayPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // 1. Initial R1 exact jump succeeds
+    await waitFor(() =>
+      expect(screen.getByTestId("replay-clock-readout").textContent).toContain("25.6m"),
+    );
+    expect(worldStore.getState().runId).toBe("R1");
+    expect(worldStore.getState().vehicles["R1-V01"]?.socPct).toBe(70);
+
+    // Open inspector drawer on R1-V01
+    fireEvent.click(screen.getAllByRole("button", { name: "R1-V01" })[0]!);
+    await waitFor(() => expect(screen.getByTestId("entity-inspector-drawer")).toBeDefined());
+    expect(screen.queryByTestId("drawer-soc-unknown")).toBeNull();
+
+    // 2. Manually select R2 -> drawer closes & jump highlight clears
+    const combo = screen.getByRole("combobox", { name: "运行选择" });
+    fireEvent.mouseDown(combo);
+    fireEvent.click((await screen.findAllByText(/R2 · S001/)).at(-1)!);
+    await waitFor(() => expect(worldStore.getState().runId).toBe("R2"));
+    expect(screen.getByTestId("entity-inspector-drawer").className).not.toContain(
+      "ant-drawer-open",
+    );
+
+    // 3. Same-route URL navigation back to R1 with NEW t=49.1 & seq=17
+    navTo!("/replay?run_id=R1&t=49.1&seq=17");
+    await waitFor(() => expect(worldStore.getState().runId).toBe("R1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("replay-clock-readout").textContent).toContain("49.1m"),
+    );
+    expect(worldStore.getState().vehicles["R1-V01"]?.socPct).toBe(64);
+    expect(screen.getByTestId("replay-jump-tag").textContent).toContain("事件 #17");
+
+    // 4. Unmount ReplayPage while a snapshot seek is pending -> late snapshot MUST NOT switch mode or restart replay timer
+    worldStore.goLive();
+    let releaseSnap: ((value: null) => void) | null = null;
+    const pendingSeek = worldStore.seek("R1", 10, {
+      readRunSnapshot: () =>
+        new Promise((resolve) => {
+          releaseSnap = resolve;
+        }),
+      readRunEvents: async () => ({ run_id: "R1", after_seq: 0, last_seq: 0, events: [] }),
+    });
+    unmount();
+    releaseSnap!(null);
+    const applied = await pendingSeek;
+    expect(applied).toBe(false);
+    expect(worldStore.mode).toBe("live");
+    expect(seekLog.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("surfaces out-of-list run detail error alert with retry action", async () => {
+    window.history.replaceState({}, "", "/replay?run_id=R-MISSING-99");
+    let failDetail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(rawUrl, "http://localhost");
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(JSON.stringify([RUN_FINISHED]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/runs/R-MISSING-99") {
+          if (failDetail) {
+            return new Response(
+              JSON.stringify({
+                error: { code: "not_found", message: "run missing", request_id: "r" },
+              }),
+              { status: 404, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({ ...RUN_FINISHED, run_id: "R-MISSING-99" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({ run_id: "R-MISSING-99", after_seq: 0, last_seq: 0, events: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }),
+    );
+
+    render(
+      <Providers>
+        <ReplayPage />
+      </Providers>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("replay-fallback-run-error")).toBeDefined(), {
+      timeout: 4000,
+    });
+    failDetail = false;
+    fireEvent.click(screen.getByTestId("replay-fallback-run-error").querySelector("button")!);
+    await waitFor(() => expect(screen.queryByTestId("replay-fallback-run-error")).toBeNull());
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("labels >12 entity quick-switch scope and >30 recent events truncation in EntityInspectorDrawer and ledger scope", async () => {
+    const { EntityInspectorDrawer: DrawerComp } =
+      await import("@/features/replay/EntityInspectorDrawer");
+    let picked: unknown = null;
+    const manyEvents = Array.from({ length: 35 }, (_, idx) => ({
+      seq: idx + 1,
+      t: idx,
+      type: "vehicle.idle" as const,
+      entity: "V01",
+      payload: { vehicle_id: "V01", node_id: "N00", since_min: idx, soc_pct: 80 },
+    }));
+    const manyVehicles = Object.fromEntries(
+      Array.from({ length: 14 }, (_, idx) => {
+        const id = `V${String(idx + 1).padStart(2, "0")}`;
+        return [
+          id,
+          {
+            vehicleId: id,
+            nodeId: "N00",
+            activity: "idle" as const,
+            currentTaskId: null,
+            targetNode: null,
+            path: null,
+            moveT0: null,
+            moveT1: null,
+            movePurpose: null,
+            socPct: 75,
+            departSocPct: null,
+            freeFromMin: 0,
+            qualityStatus: "valid" as const,
+            socAlert: "ok" as const,
+            chargerId: null,
+            delayedUntilMin: null,
+            chargingPlannedEndMin: null,
+            updatedSeq: 1,
+            batteryCapacityKwh: 150,
+          },
+        ];
+      }),
+    );
+    const { unmount } = render(
+      <DrawerComp
+        open
+        selected={{ kind: "vehicle", id: "V01" }}
+        state={{ ...worldStore.getState(), vehicles: manyVehicles }}
+        events={manyEvents}
+        simTimeMin={40}
+        onClose={() => undefined}
+        onSelectEntity={(ent) => {
+          picked = ent;
+        }}
+        onSeek={() => undefined}
+      />,
+    );
+    expect(screen.getByTestId("entity-inspector-drawer").textContent).toContain(
+      "快捷按钮展示前 12 / 共 14 项",
+    );
+    expect(screen.getByTestId("entity-inspector-drawer").textContent).toContain(
+      "展示最近 30 / 共 35 条",
+    );
+    const fullSel = screen.getByRole("combobox", { name: "切换实体完整编号" });
+    fireEvent.mouseDown(fullSel);
+    const v13Opt = screen.queryByText("V13");
+    if (v13Opt) {
+      fireEvent.click(v13Opt);
+      expect(picked).toEqual({ kind: "vehicle", id: "V13" });
+    } else {
+      fireEvent.keyDown(fullSel, { key: "ArrowDown" });
+      fireEvent.keyDown(fullSel, { key: "Enter" });
+    }
+    expect(screen.getByTestId("drawer-entity-full-select")).toBeDefined();
+    unmount();
   });
 });

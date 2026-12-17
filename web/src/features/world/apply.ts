@@ -412,6 +412,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
           movePurpose: p.purpose,
           socPct: p.soc_pct,
           departSocPct: p.soc_pct,
+          socUnknown: false,
           chargerId: p.purpose === "to_charger" ? prev.chargerId : null,
           updatedSeq: event.seq,
         })),
@@ -434,6 +435,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
           movePurpose: null,
           socPct: p.soc_pct,
           departSocPct: null,
+          socUnknown: false,
           currentTaskId: stillAssigned ? p.task_id : null,
           updatedSeq: event.seq,
         })),
@@ -456,6 +458,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
           movePurpose: null,
           socPct: p.soc_pct,
           departSocPct: null,
+          socUnknown: false,
           freeFromMin: p.since_min,
           chargerId: null,
           updatedSeq: event.seq,
@@ -526,6 +529,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
           activity: "charging",
           chargerId: p.charger_id,
           socPct: p.soc_before_pct,
+          socUnknown: false,
           chargingPlannedEndMin: p.planned_end_min,
           updatedSeq: event.seq,
         })),
@@ -565,6 +569,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
           activity: "idle",
           chargerId: null,
           socPct: p.soc_after_pct,
+          socUnknown: false,
           socAlert: prev.qualityStatus === "valid" ? "ok" : "invalid",
           chargingPlannedEndMin: null,
           updatedSeq: event.seq,
@@ -663,6 +668,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
         vehicles: withVehicle(base, event.entity, (prev) => ({
           ...prev,
           socPct: p.soc_pct,
+          socUnknown: false,
           socAlert: prev.socAlert === "critical" ? "critical" : "low",
           updatedSeq: event.seq,
         })),
@@ -682,6 +688,7 @@ export function apply(state: WorldState, event: SimEvent): WorldState {
         vehicles: withVehicle(base, event.entity, (prev) => ({
           ...prev,
           socPct: p.soc_pct,
+          socUnknown: false,
           socAlert: "critical",
           updatedSeq: event.seq,
         })),
@@ -979,10 +986,21 @@ export function hydrateFromSnapshot(
     const quality = (asString(raw.quality, "valid") as QualityStatus) || "valid";
     const capacity = context.batteryCapacities?.[vehicleId] ?? existing?.batteryCapacityKwh ?? null;
     const socKwh = asNullableNumber(stands.soc_kwh);
-    const socPct =
-      capacity !== null && capacity > 0 && socKwh !== null
-        ? Number(((socKwh / capacity) * 100).toFixed(3))
-        : (existing?.socPct ?? 50);
+    let socPct: number;
+    let socUnknown: boolean;
+    if (socKwh === null) {
+      socPct = existing?.socPct ?? 50;
+      socUnknown = existing?.socUnknown ?? true;
+    } else if (capacity !== null && capacity > 0) {
+      socPct = Number(((socKwh / capacity) * 100).toFixed(3));
+      socUnknown = false;
+    } else if (existing && !existing.socUnknown) {
+      socPct = existing.socPct;
+      socUnknown = false;
+    } else {
+      socPct = 50;
+      socUnknown = true;
+    }
 
     const activity = (asString(raw.activity, "idle") as VehicleActivity) || "idle";
     const targetNode = onTheWay ? asNullableString(onTheWay.to_node) : null;
@@ -1010,6 +1028,7 @@ export function hydrateFromSnapshot(
       chargingPlannedEndMin: existing?.chargingPlannedEndMin ?? null,
       updatedSeq: seq,
       batteryCapacityKwh: capacity,
+      socUnknown,
     };
   }
 
@@ -1173,5 +1192,55 @@ export function hydrateFromSnapshot(
     tasks: Object.keys(tasks).length > 0 ? tasks : prevState.tasks,
     chargers: Object.keys(chargers).length > 0 ? chargers : prevState.chargers,
     disturbances: Object.keys(disturbances).length > 0 ? disturbances : prevState.disturbances,
+  };
+}
+
+/** Build a `SnapshotHydrateContext` from scenario master data (vehicle capacities & task metadata). */
+export function buildHydrateContextFromScenario(scenario: {
+  shift_length_min?: number | null;
+  vehicles?: ReadonlyArray<{ vehicle_id: string; battery_capacity_kwh: number }>;
+  tasks?: ReadonlyArray<{
+    task_id: string;
+    origin_node: string;
+    destination_node: string;
+    release_min: number;
+    deadline_min: number;
+    priority: number;
+  }>;
+}): SnapshotHydrateContext {
+  const batteryCapacities: Record<string, number> = {};
+  for (const v of scenario.vehicles ?? []) {
+    if (v.vehicle_id && Number.isFinite(v.battery_capacity_kwh) && v.battery_capacity_kwh > 0) {
+      batteryCapacities[v.vehicle_id] = v.battery_capacity_kwh;
+    }
+  }
+  const taskMeta: Record<
+    string,
+    {
+      originNode: string;
+      destinationNode: string;
+      releaseMin: number;
+      deadlineMin: number;
+      priority: number;
+    }
+  > = {};
+  for (const t of scenario.tasks ?? []) {
+    if (t.task_id) {
+      taskMeta[t.task_id] = {
+        originNode: t.origin_node,
+        destinationNode: t.destination_node,
+        releaseMin: t.release_min,
+        deadlineMin: t.deadline_min,
+        priority: t.priority,
+      };
+    }
+  }
+  return {
+    shiftLengthMin:
+      typeof scenario.shift_length_min === "number" && Number.isFinite(scenario.shift_length_min)
+        ? scenario.shift_length_min
+        : undefined,
+    batteryCapacities,
+    taskMeta,
   };
 }

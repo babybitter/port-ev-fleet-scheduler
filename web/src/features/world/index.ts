@@ -1,5 +1,6 @@
 export {
   apply,
+  buildHydrateContextFromScenario,
   createInitialWorldState,
   DEFAULT_SHIFT_LENGTH_MIN,
   formatShiftClock,

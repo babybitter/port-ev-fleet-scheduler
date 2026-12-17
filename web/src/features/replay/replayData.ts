@@ -162,12 +162,14 @@ export function buildVehicleSocSeries(
 
   if (points.length === 0 && state?.vehicles[vehicleId]) {
     const v = state.vehicles[vehicleId]!;
-    points.push({
-      t: state.simTimeMin,
-      socPct: v.socPct,
-      seq: v.updatedSeq,
-      label: v.activity,
-    });
+    if (!v.socUnknown) {
+      points.push({
+        t: state.simTimeMin,
+        socPct: v.socPct,
+        seq: v.updatedSeq,
+        label: v.activity,
+      });
+    }
   }
 
   return points.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.seq - b.seq));

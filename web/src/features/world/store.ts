@@ -93,7 +93,7 @@ export class WorldStore {
   private floorSeq = 0;
   private contiguousSeq = 0;
   private reorderBuffer = new Map<number, BufferedReorder>();
-  private eventLog: SimEvent[] = [];
+  private eventLog: readonly SimEvent[] = [];
 
   private readonly replay: ReplayState = {
     queue: [],
@@ -123,6 +123,7 @@ export class WorldStore {
 
   /** Reset store for a new run. */
   reset(runId: string | null = null, shiftLengthMin?: number): void {
+    const switchingRun = runId !== this.state.runId;
     this.stopReplayTimer();
     this.replay.gen++;
     this.replay.queue = [];
@@ -137,6 +138,9 @@ export class WorldStore {
     this.eventLog = [];
     this.lastStats = null;
     this.lastError = null;
+    if (switchingRun) {
+      this.hydrateContext = {};
+    }
     this.mode = "live";
     this.liveT = 0;
     this.state = createInitialWorldState(runId, shiftLengthMin);
@@ -272,7 +276,9 @@ export class WorldStore {
 
       case "events": {
         const events = frame.events as unknown as SimEvent[];
-        this.recordToEventLog(events);
+        if (events.length > 0) {
+          this.eventLog = appendImmutableEventLog(this.eventLog, events);
+        }
         if (this.mode === "live") {
           this.ingestEvents(events);
         }
@@ -346,7 +352,7 @@ export class WorldStore {
         continue;
       }
       this.seenSeqs.add(event.seq);
-      this.recordSingleEventLog(event);
+      this.eventLog = appendImmutableEventLog(this.eventLog, [event]);
 
       if (event.type === "run.started" || event.type === "run.resumed") {
         if (event.payload.speed > 0) {
@@ -462,10 +468,12 @@ export class WorldStore {
       this.hydrateContext = context;
     }
 
-    const snap = await fetcher.readRunSnapshot(runId, { atMin: tMin });
+    const rawSnap = await fetcher.readRunSnapshot(runId, { atMin: tMin });
     if (gen !== this.replay.gen) {
       return false;
     }
+    // Never hydrate from a snapshot newer than the requested replay timestamp.
+    const snap = rawSnap !== null && rawSnap.sim_time_min <= tMin ? rawSnap : null;
 
     const snapSeq = snap ? snap.last_event_seq : 0;
     const page = await fetcher.readRunEvents(runId, snapSeq, 2000);
@@ -499,7 +507,7 @@ export class WorldStore {
     for (const ev of incoming) {
       this.seenSeqs.add(ev.seq);
     }
-    this.recordToEventLog(incoming);
+    this.eventLog = appendImmutableEventLog(this.eventLog, incoming);
 
     const lastFetchedSeq = incoming.length > 0 ? incoming[incoming.length - 1]!.seq : snapSeq;
     this.replay.queue = tail;
@@ -538,7 +546,7 @@ export class WorldStore {
           if (events.length > 0) {
             this.replay.queue.push(...events);
             this.replay.fetchedSeq = events[events.length - 1]!.seq;
-            this.recordToEventLog(events);
+            this.eventLog = appendImmutableEventLog(this.eventLog, events);
           }
           this.replay.hasMore = this.replay.fetchedSeq < page.last_seq && events.length > 0;
         }
@@ -585,6 +593,17 @@ export class WorldStore {
     this.mode = "live";
     this.onGoLiveCallback?.(this.state.runId);
     this.changed();
+  }
+
+  /** Invalidate any in-flight `seek()` promises and stop the replay timer without resetting live subscriptions. */
+  invalidatePendingSeeks(): void {
+    this.replay.gen++;
+    this.stopReplayTimer();
+  }
+
+  /** Inspect current replay generation so callers can detect stale async follow-ups. */
+  getReplayGen(): number {
+    return this.replay.gen;
   }
 
   dispose(): void {
@@ -648,36 +667,59 @@ export class WorldStore {
       this.enqueueDue(next.event);
     }
   }
+}
 
-  private recordToEventLog(events: readonly SimEvent[]): void {
-    for (const event of events) {
-      this.recordSingleEventLog(event);
+function insertImmutableEvent(log: readonly SimEvent[], event: SimEvent): readonly SimEvent[] {
+  const len = log.length;
+  if (len === 0 || log[len - 1]!.seq < event.seq) {
+    return [...log, event];
+  }
+  let lo = 0;
+  let hi = len - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const midSeq = log[mid]!.seq;
+    if (midSeq === event.seq) {
+      return log;
+    }
+    if (midSeq < event.seq) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
   }
+  return [...log.slice(0, lo), event, ...log.slice(lo)];
+}
 
-  private recordSingleEventLog(event: SimEvent): void {
-    const len = this.eventLog.length;
-    if (len === 0 || this.eventLog[len - 1]!.seq < event.seq) {
-      this.eventLog.push(event);
-      return;
-    }
-    // Binary search for deduplicated insertion on out-of-order replay/catchup.
-    let lo = 0;
-    let hi = len - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const midSeq = this.eventLog[mid]!.seq;
-      if (midSeq === event.seq) {
-        return;
-      }
-      if (midSeq < event.seq) {
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    this.eventLog.splice(lo, 0, event);
+function appendImmutableEventLog(
+  existing: readonly SimEvent[],
+  incoming: readonly SimEvent[],
+): readonly SimEvent[] {
+  if (incoming.length === 0) {
+    return existing;
   }
+  if (incoming.length === 1) {
+    return insertImmutableEvent(existing, incoming[0]!);
+  }
+  // Fast path: batch is strictly newer and strictly ascending in `seq`.
+  const lastExistingSeq = existing.length > 0 ? existing[existing.length - 1]!.seq : -1;
+  let strictlyNewer = incoming[0]!.seq > lastExistingSeq;
+  if (strictlyNewer) {
+    for (let i = 1; i < incoming.length; i++) {
+      if (incoming[i]!.seq <= incoming[i - 1]!.seq) {
+        strictlyNewer = false;
+        break;
+      }
+    }
+  }
+  if (strictlyNewer) {
+    return [...existing, ...incoming];
+  }
+  let next: readonly SimEvent[] = existing;
+  for (const event of incoming) {
+    next = insertImmutableEvent(next, event);
+  }
+  return next;
 }
 
 export const worldStore = new WorldStore();

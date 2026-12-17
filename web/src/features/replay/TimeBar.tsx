@@ -101,12 +101,14 @@ export function TimeBar({
           gap: 8,
         }}
       >
-        <Space wrap size={8}>
-          <Typography.Text strong>运行选择：</Typography.Text>
+        <Space wrap size={8} style={{ width: "100%" }}>
+          <Typography.Text strong style={{ flexShrink: 0 }}>
+            运行选择：
+          </Typography.Text>
           <Select
             aria-label="运行选择"
             data-testid="run-selector"
-            style={{ minWidth: 340 }}
+            style={{ width: "min(340px, 100%)", minWidth: 0 }}
             loading={runsLoading}
             placeholder="请选择仿真运行"
             value={selectedRunId ?? undefined}
@@ -163,8 +165,10 @@ export function TimeBar({
         </Space>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Tag color={isLive ? "green" : "blue"}>{isLive ? "实时直播" : "历史回放"}</Tag>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <Tag color={isLive ? "green" : "blue"} style={{ marginInlineEnd: 0 }}>
+          {isLive ? "实时直播" : "历史回放"}
+        </Tag>
         <input
           type="range"
           aria-label="时间轴拖动"
@@ -179,12 +183,16 @@ export function TimeBar({
           onMouseUp={() => commitDrag(dragT)}
           onKeyUp={() => commitDrag(dragT)}
           onBlur={() => commitDrag(dragT)}
-          style={{ flex: 1, cursor: selectedRunId ? "pointer" : "not-allowed" }}
+          style={{
+            flex: "1 1 160px",
+            minWidth: 120,
+            cursor: selectedRunId ? "pointer" : "not-allowed",
+          }}
         />
         <Typography.Text
           code
           data-testid="replay-clock-readout"
-          style={{ minWidth: 140, textAlign: "right" }}
+          style={{ minWidth: 120, textAlign: "right" }}
         >
           T+{currentT.toFixed(1)}m / {maxT.toFixed(0)}m
         </Typography.Text>

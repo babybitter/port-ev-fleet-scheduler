@@ -1,21 +1,28 @@
 import type { ReplayFetcher } from "@/features/world";
-import { readRunEvents, readRunSnapshot } from "@/shared/api/client";
+import { ApiError, readRunEvents, readRunSnapshot } from "@/shared/api/client";
 import type { EventPage } from "@/shared/api/generated/event-page.v1";
 import type { Snapshot } from "@/shared/api/generated/snapshot.v1";
 
 /**
  * Client-side caching wrapper over snapshot + event endpoints so timeline scrubbing across
  * completed runs resolves in single-digit milliseconds while still honoring generation drops.
+ *
+ * - Never reuses a cached snapshot whose `sim_time_min > requested atMin` (prevents backward
+ *   scrub within the same minute bucket from pulling future state).
+ * - Caches explicit HTTP 404 ("no snapshot at or before t") as `null`, while rethrowing
+ *   transient 5xx/network errors so failures are never cached as "no snapshot".
  */
 export function createCachedReplayFetcher(): ReplayFetcher & { clear: (runId?: string) => void } {
   const fullEventPages = new Map<string, EventPage>();
-  const snapshotCache = new Map<string, Snapshot | null>();
+  const snapshotBucketCache = new Map<string, Snapshot | null>();
+  const latestSnapshotSeqCache = new Map<string, Snapshot>();
 
   return {
     clear(runId?: string) {
       if (runId === undefined) {
         fullEventPages.clear();
-        snapshotCache.clear();
+        snapshotBucketCache.clear();
+        latestSnapshotSeqCache.clear();
         return;
       }
       for (const key of fullEventPages.keys()) {
@@ -23,26 +30,87 @@ export function createCachedReplayFetcher(): ReplayFetcher & { clear: (runId?: s
           fullEventPages.delete(key);
         }
       }
-      for (const key of snapshotCache.keys()) {
+      for (const key of snapshotBucketCache.keys()) {
         if (key.startsWith(`${runId}:`)) {
-          snapshotCache.delete(key);
+          snapshotBucketCache.delete(key);
+        }
+      }
+      for (const key of latestSnapshotSeqCache.keys()) {
+        if (key.startsWith(`${runId}:`)) {
+          latestSnapshotSeqCache.delete(key);
         }
       }
     },
 
     async readRunSnapshot(runId, options) {
-      const bucket = options?.atMin !== undefined ? Math.floor(options.atMin) : "latest";
-      const key = `${runId}:snap:${options?.snapshotSeq ?? bucket}`;
-      if (snapshotCache.has(key)) {
-        return snapshotCache.get(key) ?? null;
+      if (options?.snapshotSeq !== undefined) {
+        const seqKey = `${runId}:snap:seq:${options.snapshotSeq}`;
+        if (snapshotBucketCache.has(seqKey)) {
+          return snapshotBucketCache.get(seqKey) ?? null;
+        }
+        try {
+          const snap = await readRunSnapshot(runId, options);
+          snapshotBucketCache.set(seqKey, snap);
+          return snap;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            snapshotBucketCache.set(seqKey, null);
+            return null;
+          }
+          throw err;
+        }
+      }
+
+      if (options?.atMin !== undefined) {
+        const atMin = options.atMin;
+        const bucket = Math.floor(atMin);
+        const key = `${runId}:snap:min:${bucket}`;
+        if (snapshotBucketCache.has(key)) {
+          const cached = snapshotBucketCache.get(key) ?? null;
+          // Reuse only when cached snapshot is valid for every timestamp in this bucket <= cached.sim_time_min
+          // (or when cached is null, meaning no snapshot exists at or before the earlier query in this minute).
+          if (cached === null || cached.sim_time_min <= atMin) {
+            return cached;
+          }
+        }
+        try {
+          const snap = await readRunSnapshot(runId, options);
+          // Guard against a backend returning a snapshot strictly after requested atMin.
+          const safeSnap = snap.sim_time_min <= atMin ? snap : null;
+          const prev = snapshotBucketCache.get(key);
+          // Keep the earliest safe upper bound if multiple queries hit the same minute bucket.
+          if (prev === undefined) {
+            snapshotBucketCache.set(key, safeSnap);
+          } else if (
+            prev !== null &&
+            safeSnap !== null &&
+            safeSnap.sim_time_min < prev.sim_time_min
+          ) {
+            snapshotBucketCache.set(key, safeSnap);
+          }
+          return safeSnap;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) {
+            snapshotBucketCache.set(key, null);
+            return null;
+          }
+          throw err;
+        }
+      }
+
+      const latestKey = `${runId}:snap:latest`;
+      if (latestSnapshotSeqCache.has(latestKey)) {
+        return latestSnapshotSeqCache.get(latestKey) ?? null;
       }
       try {
         const snap = await readRunSnapshot(runId, options);
-        snapshotCache.set(key, snap);
+        latestSnapshotSeqCache.set(latestKey, snap);
         return snap;
-      } catch {
-        snapshotCache.set(key, null);
-        return null;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          return null;
+        }
+        throw err;
       }
     },
 

@@ -1,14 +1,16 @@
 // Ported and adapted from port-logic (优秀开源项目/port-logic/frontend/src/Evidence.tsx), Apache-2.0.
 // Filterable simulation event ledger with one-click seek to event time and entity inspection.
 
-import { Button, Card, Checkbox, Input, Select, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Checkbox, Empty, Input, Select, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState } from "react";
 
+import { eventInfo, type EventType } from "@/shared/api/generated/event-catalog";
 import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
 
 import { filterReplayEvents } from "./replayData";
 
+// Preserve original 8 filter choices (including "all"); exact event type codes remain searchable via keyword box.
 const EVENT_FAMILY_OPTIONS = [
   { value: "all", label: "全部事件" },
   { value: "task.", label: "任务 (task.*)" },
@@ -23,6 +25,7 @@ const EVENT_FAMILY_OPTIONS = [
 export interface EventLedgerPanelProps {
   events: readonly SimEvent[];
   simTimeMin: number;
+  highlightSeq?: number | null;
   onSeek: (tMin: number) => void;
   onInspectEntity: (entityId: string) => void;
 }
@@ -51,16 +54,23 @@ function summarizePayload(ev: SimEvent): string {
 
 function eventTagColor(type: string): string {
   if (type.startsWith("disturbance.") || type.startsWith("quality.")) return "purple";
-  if (type.startsWith("charge.")) return "cyan";
+  if (type.startsWith("charge.") || type.startsWith("charger.")) return "cyan";
   if (type.startsWith("task.")) return "blue";
   if (type.startsWith("vehicle.")) return "gold";
   if (type.startsWith("plan.")) return "geekblue";
+  if (type.startsWith("soc.")) return "orange";
   return "default";
+}
+
+function eventLabelZh(type: string): string {
+  const info = eventInfo(type as EventType);
+  return info ? info.label : type;
 }
 
 export function EventLedgerPanel({
   events,
   simTimeMin,
+  highlightSeq = null,
   onSeek,
   onInspectEntity,
 }: EventLedgerPanelProps) {
@@ -68,6 +78,16 @@ export function EventLedgerPanel({
   const [entityQuery, setEntityQuery] = useState("");
   const [textQuery, setTextQuery] = useState("");
   const [cutoffOnly, setCutoffOnly] = useState(true);
+  const [manualPage, setManualPage] = useState<{ forHighlight: number | null; page: number }>({
+    forHighlight: null,
+    page: 1,
+  });
+  const pageSize = 10;
+
+  const highlightedEvent = useMemo(
+    () => (highlightSeq !== null ? (events.find((e) => e.seq === highlightSeq) ?? null) : null),
+    [events, highlightSeq],
+  );
 
   const filtered = useMemo(
     () =>
@@ -79,6 +99,15 @@ export function EventLedgerPanel({
       }),
     [events, prefix, entityQuery, textQuery, cutoffOnly, simTimeMin],
   );
+
+  const highlightedIndex = useMemo(
+    () => (highlightSeq !== null ? filtered.findIndex((e) => e.seq === highlightSeq) : -1),
+    [filtered, highlightSeq],
+  );
+  const autoTargetPage = highlightedIndex >= 0 ? Math.floor(highlightedIndex / pageSize) + 1 : 1;
+  const effectivePage = manualPage.forHighlight === highlightSeq ? manualPage.page : autoTargetPage;
+
+  const hiddenByFilter = highlightSeq !== null && highlightedEvent !== null && highlightedIndex < 0;
 
   const columns: ColumnsType<SimEvent> = [
     {
@@ -100,13 +129,22 @@ export function EventLedgerPanel({
     {
       title: "事件类型",
       dataIndex: "type",
-      width: 170,
-      render: (type: string) => <Tag color={eventTagColor(type)}>{type}</Tag>,
+      width: 210,
+      render: (type: string) => (
+        <Space size={4} wrap>
+          <Tag color={eventTagColor(type)} style={{ marginInlineEnd: 0 }}>
+            {eventLabelZh(type)}
+          </Tag>
+          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            {type}
+          </Typography.Text>
+        </Space>
+      ),
     },
     {
       title: "主实体",
       dataIndex: "entity",
-      width: 100,
+      width: 110,
       render: (entity: string) => (
         <Button size="small" type="link" onClick={() => onInspectEntity(entity)}>
           {entity}
@@ -131,9 +169,12 @@ export function EventLedgerPanel({
           <Select
             aria-label="事件类型筛选"
             size="small"
-            style={{ width: 170 }}
+            style={{ width: 175 }}
             value={prefix}
-            onChange={setPrefix}
+            onChange={(v) => {
+              setPrefix(v);
+              setManualPage({ forHighlight: highlightSeq, page: 1 });
+            }}
             options={EVENT_FAMILY_OPTIONS}
           />
           <Input
@@ -143,7 +184,10 @@ export function EventLedgerPanel({
             style={{ width: 150 }}
             placeholder="实体 ID（如 V01）"
             value={entityQuery}
-            onChange={(e) => setEntityQuery(e.target.value)}
+            onChange={(e) => {
+              setEntityQuery(e.target.value);
+              setManualPage({ forHighlight: highlightSeq, page: 1 });
+            }}
           />
           <Input
             aria-label="关键词搜索"
@@ -152,22 +196,109 @@ export function EventLedgerPanel({
             style={{ width: 160 }}
             placeholder="搜索载荷关键词"
             value={textQuery}
-            onChange={(e) => setTextQuery(e.target.value)}
+            onChange={(e) => {
+              setTextQuery(e.target.value);
+              setManualPage({ forHighlight: highlightSeq, page: 1 });
+            }}
           />
-          <Checkbox checked={cutoffOnly} onChange={(e) => setCutoffOnly(e.target.checked)}>
+          <Checkbox
+            checked={cutoffOnly}
+            onChange={(e) => {
+              setCutoffOnly(e.target.checked);
+              setManualPage({ forHighlight: highlightSeq, page: 1 });
+            }}
+          >
             仅截止当前时刻
           </Checkbox>
         </Space>
       }
     >
-      <Table<SimEvent>
-        rowKey="seq"
-        size="small"
-        columns={columns}
-        dataSource={filtered}
-        pagination={{ pageSize: 10, showSizeChanger: false }}
-        scroll={{ x: 640 }}
-      />
+      <Typography.Text
+        type="secondary"
+        data-testid="ledger-scope-hint"
+        style={{ display: "block", fontSize: 11, marginBottom: 8 }}
+      >
+        筛选范围：按事件类型前缀、实体完整编号（含载荷关联实体）与载荷关键词过滤；charger.*、soc.*
+        等扩展事件保留在「全部事件」中，可通过实体或关键词检索。
+      </Typography.Text>
+      {highlightSeq !== null && (
+        <div
+          data-testid="event-highlight-banner"
+          style={{
+            marginBottom: 8,
+            padding: "6px 10px",
+            borderRadius: 6,
+            background: "#ECFDF5",
+            border: "1px solid #A7F3D0",
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          {highlightedEvent ? (
+            <>
+              <Typography.Text>
+                定位目标事件 <Typography.Text code>#{highlightedEvent.seq}</Typography.Text> ·{" "}
+                {highlightedEvent.t.toFixed(3)}m · {eventLabelZh(highlightedEvent.type)} (
+                {highlightedEvent.type}) · 实体 {highlightedEvent.entity}
+                {hiddenByFilter ? "（当前筛选条件隐藏了该行）" : ""}
+              </Typography.Text>
+              {hiddenByFilter && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    setPrefix("all");
+                    setEntityQuery("");
+                    setTextQuery("");
+                    setCutoffOnly(false);
+                  }}
+                >
+                  显示该事件
+                </Button>
+              )}
+            </>
+          ) : (
+            <Typography.Text type="secondary">
+              目标事件 #{highlightSeq}{" "}
+              暂未出现在当前已加载事件流中（可能已包含在历史快照内或尚未加载）。
+            </Typography.Text>
+          )}
+        </div>
+      )}
+
+      {filtered.length === 0 ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={
+            events.length === 0
+              ? "当前运行尚无事件记录，可先在调度台推进运行。"
+              : "当前筛选条件下暂无匹配事件，可取消勾选「仅截止当前时刻」或清空筛选词。"
+          }
+        />
+      ) : (
+        <Table<SimEvent>
+          rowKey="seq"
+          size="small"
+          columns={columns}
+          dataSource={filtered}
+          pagination={{
+            current: effectivePage,
+            pageSize,
+            showSizeChanger: false,
+            onChange: (nextPage) => setManualPage({ forHighlight: highlightSeq, page: nextPage }),
+          }}
+          scroll={{ x: "max-content" }}
+          onRow={(record) => ({
+            style:
+              highlightSeq !== null && record.seq === highlightSeq
+                ? { background: "#ECFDF5" }
+                : undefined,
+          })}
+        />
+      )}
     </Card>
   );
 }
