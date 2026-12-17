@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { useWorldSelect, worldStore } from "@/features/world";
 import type { Run } from "@/shared/api/generated/run.v1";
+import { policyLabel, runStatusLabel as formatRunStatus } from "@/shared/labels";
 
 import { REPLAY_SPEEDS } from "./replayData";
 
@@ -25,7 +26,7 @@ export interface TimeBarProps {
 }
 
 function runStatusLabel(run: Run): string {
-  return `${run.run_id} · ${run.scenario_id} · ${run.policy} (${run.sim_time_min.toFixed(0)}/${run.shift_length_min}m)`;
+  return `${run.run_id} · ${run.scenario_id} · ${policyLabel(run.policy)} (${run.sim_time_min.toFixed(0)}/${run.shift_length_min} 分钟)`;
 }
 
 export function TimeBar({
@@ -110,7 +111,7 @@ export function TimeBar({
             data-testid="run-selector"
             style={{ width: "min(340px, 100%)", minWidth: 0 }}
             loading={runsLoading}
-            placeholder="请选择仿真运行"
+            placeholder="请选择模拟运行"
             value={selectedRunId ?? undefined}
             onChange={(value) => onSelectRun(value)}
             options={runs.map((r) => ({
@@ -128,7 +129,7 @@ export function TimeBar({
           </Button>
           {selectedRun && (
             <Tag color={selectedRun.running ? "processing" : "default"}>
-              {selectedRun.status} · seq {lastSeq}
+              {formatRunStatus(selectedRun.status)} · 已记录 {lastSeq} 条事件
             </Tag>
           )}
         </Space>
@@ -141,7 +142,7 @@ export function TimeBar({
             disabled={!selectedRunId || (!canGoLive && !isLive)}
             onClick={onGoLive}
           >
-            LIVE 直播
+            实时跟踪 (LIVE)
           </Button>
           <Button
             size="small"

@@ -14,6 +14,15 @@ import {
 import { useState } from "react";
 
 import type { PlanDecisionRequest, PlanItem, RunPlansResponse } from "@/shared/api/client";
+import { policyLabel } from "@/shared/labels";
+
+const PLAN_STATUS_META: Record<string, { color: string; label: string }> = {
+  proposed: { color: "gold", label: "待审批" },
+  approved: { color: "green", label: "已采纳" },
+  executing: { color: "green", label: "执行中" },
+  rejected: { color: "red", label: "已拒绝" },
+  superseded: { color: "default", label: "已被新版本替代" },
+};
 
 export interface PlanApprovalPanelProps {
   plans: RunPlansResponse | null;
@@ -73,7 +82,11 @@ export function PlanApprovalPanel({
       });
       setActivePlan(null);
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : String(err));
+      setModalError(
+        err instanceof Error && err.message.trim()
+          ? `提交审批失败：${err.message}。请核对当前状态版本后重试。`
+          : "提交审批失败，请稍后重试。",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -97,7 +110,7 @@ export function PlanApprovalPanel({
       <Card
         size="small"
         data-testid="plan-approval-panel"
-        title={`调度计划审批确认流（共 ${items.length} 版 · 运行 rev ${plans?.run_revision ?? 0}）`}
+        title={`调度方案人工审批（共 ${items.length} 版 · 状态版本 v${plans?.run_revision ?? 0}）`}
         extra={
           onPropose && (
             <Button
@@ -109,7 +122,7 @@ export function PlanApprovalPanel({
               data-testid="propose-plan-btn"
               onClick={handleProposeClick}
             >
-              生成待审批计划
+              提交方案审批
             </Button>
           )
         }
@@ -120,7 +133,7 @@ export function PlanApprovalPanel({
             showIcon
             style={{ marginBottom: 10 }}
             data-testid="propose-plan-error"
-            title="生成待审批计划失败"
+            title="提交审批方案失败"
             description={proposeError}
             closable={{ onClose: () => setProposeError(null) }}
           />
@@ -134,35 +147,26 @@ export function PlanApprovalPanel({
           dataSource={items}
           columns={[
             {
-              title: "版本",
+              title: "方案版本",
               dataIndex: "plan_version",
-              width: 68,
+              width: 76,
               render: (v: number) => <Tag color="blue">v{v}</Tag>,
             },
-            { title: "计划编号", dataIndex: "plan_id", ellipsis: true },
+            { title: "方案编号", dataIndex: "plan_id", ellipsis: true },
             {
-              title: "基线版本",
+              title: "基于状态版本",
               dataIndex: "base_revision",
-              width: 90,
-              render: (r: number) => <Tag>rev {r}</Tag>,
+              width: 100,
+              render: (r: number) => <Tag>v{r}</Tag>,
             },
             {
-              title: "状态",
+              title: "审批状态",
               dataIndex: "status",
-              width: 100,
-              render: (s: string) => (
-                <Tag
-                  color={
-                    s === "approved" || s === "executing"
-                      ? "green"
-                      : s === "rejected"
-                        ? "red"
-                        : "gold"
-                  }
-                >
-                  {s}
-                </Tag>
-              ),
+              width: 112,
+              render: (s: string) => {
+                const meta = PLAN_STATUS_META[s] ?? { color: "gold", label: s };
+                return <Tag color={meta.color}>{meta.label}</Tag>;
+              },
             },
             {
               title: "决策数",
@@ -192,7 +196,7 @@ export function PlanApprovalPanel({
 
       <Modal
         open={activePlan !== null}
-        title={`计划审批确认 · ${activePlan?.plan_id ?? ""}`}
+        title={`方案审批确认 · ${activePlan?.plan_id ?? ""}`}
         okText="提交审批"
         cancelText="取消"
         confirmLoading={submitting}
@@ -203,11 +207,15 @@ export function PlanApprovalPanel({
         {activePlan && (
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
             <Descriptions size="small" bordered column={2}>
-              <Descriptions.Item label="策略">{activePlan.policy_id}</Descriptions.Item>
-              <Descriptions.Item label="基线版本">rev {activePlan.base_revision}</Descriptions.Item>
-              <Descriptions.Item label="决策条数" span={2}>
-                {activePlan.decisions.length} 条（
-                {activePlan.decisions[0]?.rationale ?? "无决策摘要"}）
+              <Descriptions.Item label="调度策略">
+                {policyLabel(activePlan.policy_id)}
+              </Descriptions.Item>
+              <Descriptions.Item label="基于状态版本">
+                v{activePlan.base_revision}
+              </Descriptions.Item>
+              <Descriptions.Item label="决策摘要" span={2}>
+                共 {activePlan.decisions.length} 条（
+                {activePlan.decisions[0]?.rationale ?? "暂无决策摘要"}）
               </Descriptions.Item>
             </Descriptions>
 
@@ -225,7 +233,7 @@ export function PlanApprovalPanel({
             {action === "modify" && (
               <div>
                 <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  调整参数差异 (JSON diff)：
+                  调整参数差异（JSON 格式，如目标充电电量百分比）：
                 </Typography.Text>
                 <Input.TextArea
                   rows={3}

@@ -1,10 +1,12 @@
 import type * as echarts from "echarts/core";
 
 import type { KpiEventRef, KpiSummary, RunKpiResponse } from "@/shared/api/client";
+import { LOAD_REGIME_ZH, POLICY_LABEL_MAP } from "@/shared/labels";
 
 export interface KpiCardItem {
   key: string;
   label: string;
+  tooltip: string;
   valueText: string;
   subtitle: string;
   baselineDelta: string | null;
@@ -13,19 +15,9 @@ export interface KpiCardItem {
   refs: readonly KpiEventRef[];
 }
 
-export const LOAD_REGIME_LABELS: Record<string, string> = {
-  normal: "常规负荷 (Normal)",
-  peak: "高峰负荷 (Peak)",
-  stress: "压力负荷 (Stress)",
-};
+export const LOAD_REGIME_LABELS: Record<string, string> = LOAD_REGIME_ZH;
 
-export const POLICY_LABELS: Record<string, string> = {
-  fcfs_baseline: "FCFS 固定基线",
-  rolling_heuristic: "20m 滚动启发式",
-  joint_rolling: "联合滚动调度",
-  cpsat_rolling: "CP-SAT 滚动协同",
-  rl_policy: "MAPPO 强化学习",
-};
+export const POLICY_LABELS: Record<string, string> = POLICY_LABEL_MAP;
 
 function formatDelta(
   current: number,
@@ -54,12 +46,13 @@ export function buildKpiCards(kpi: RunKpiResponse): KpiCardItem[] {
     {
       key: "on_time",
       label: "准时完成率",
+      tooltip: "在截止时间前完成的任务占全部任务的比例，越高越好。",
       valueText: `${s.on_time_completion_rate_pct.toFixed(1)}%`,
       subtitle: `${s.on_time_tasks} / ${s.task_count} 项准时`,
       baselineDelta: formatDelta(
         s.on_time_completion_rate_pct,
         b?.on_time_completion_rate_pct,
-        " pp",
+        " 个百分点",
         true,
         1,
       ),
@@ -70,8 +63,9 @@ export function buildKpiCards(kpi: RunKpiResponse): KpiCardItem[] {
     {
       key: "completed",
       label: "任务完成数",
+      tooltip: "已完成任务数占本班次总任务数的比例；未分配表示当前暂无满足电量或时间条件的车辆。",
       valueText: `${s.completed_tasks} / ${s.task_count}`,
-      subtitle: `完成率 ${s.completion_rate_pct.toFixed(1)}% · 未指派 ${s.unassigned_tasks}`,
+      subtitle: `完成率 ${s.completion_rate_pct.toFixed(1)}% · 未分配 ${s.unassigned_tasks} 项`,
       baselineDelta: formatDelta(s.completed_tasks, b?.completed_tasks, " 项", true, 0),
       statusColor: s.unassigned_tasks === 0 ? "#2563EB" : "#DC2626",
       refCategory: "completed_tasks",
@@ -79,23 +73,26 @@ export function buildKpiCards(kpi: RunKpiResponse): KpiCardItem[] {
     },
     {
       key: "tardiness",
-      label: "平均 / P90 逾期",
-      valueText: `${s.mean_tardiness_min.toFixed(2)}m`,
-      subtitle: `P90 ${s.p90_tardiness_min.toFixed(2)}m`,
-      baselineDelta: formatDelta(s.mean_tardiness_min, b?.mean_tardiness_min, "m", false, 2),
+      label: "平均 / 高分位逾期",
+      tooltip:
+        "任务超出截止时间的平均延迟时长；高分位逾期（P90）表示 90% 的任务逾期不超过该值，越低越好。",
+      valueText: `${s.mean_tardiness_min.toFixed(2)} 分钟`,
+      subtitle: `高分位逾期（P90）${s.p90_tardiness_min.toFixed(2)} 分钟`,
+      baselineDelta: formatDelta(s.mean_tardiness_min, b?.mean_tardiness_min, " 分钟", false, 2),
       statusColor: s.mean_tardiness_min <= 3 ? "#0D9488" : "#D97706",
       refCategory: "tardiness",
       refs: refs.tardiness ?? [],
     },
     {
       key: "charging",
-      label: "充电会话与排队",
+      label: "充电次数与排队",
+      tooltip: "本班次累计充电次数、每次充电平均排队等待时间，以及站点同时充电的最高功率（kW）。",
       valueText: `${s.charging_sessions} 次`,
-      subtitle: `平均等待 ${s.mean_charge_wait_min_per_session.toFixed(2)}m · 峰值 ${s.peak_charge_power_kw.toFixed(0)} kW`,
+      subtitle: `平均等待 ${s.mean_charge_wait_min_per_session.toFixed(2)} 分钟 · 最高功率 ${s.peak_charge_power_kw.toFixed(0)} kW`,
       baselineDelta: formatDelta(
         s.mean_charge_wait_min_per_session,
         b?.mean_charge_wait_min_per_session,
-        "m",
+        " 分钟",
         false,
         2,
       ),
@@ -105,9 +102,10 @@ export function buildKpiCards(kpi: RunKpiResponse): KpiCardItem[] {
     },
     {
       key: "energy",
-      label: "单任务能耗与电费",
+      label: "单任务耗电与电费",
+      tooltip: "平均完成一项运输任务消耗的电量（kWh，即度），以及按分时电价计算的总充电费用。",
       valueText: `${s.energy_per_completed_task_kwh.toFixed(2)} kWh`,
-      subtitle: `总耗电 ${s.total_energy_used_kwh.toFixed(1)} kWh · 电费 ¥${s.energy_cost.toFixed(1)}`,
+      subtitle: `总耗电 ${s.total_energy_used_kwh.toFixed(1)} kWh（度）· 电费 ¥${s.energy_cost.toFixed(1)}`,
       baselineDelta: formatDelta(
         s.energy_per_completed_task_kwh,
         b?.energy_per_completed_task_kwh,
@@ -121,9 +119,11 @@ export function buildKpiCards(kpi: RunKpiResponse): KpiCardItem[] {
     },
     {
       key: "safety",
-      label: "安全余量与质量治理",
-      valueText: `${s.reserve_violations} 违规`,
-      subtitle: `质量处理 ${s.quality_handling_rate_pct.toFixed(0)}% · 重排 P95 ${s.replan_latency_ms.p95?.toFixed(1) ?? "-"} ms`,
+      label: "安全余量与数据质量",
+      tooltip:
+        "监测车辆电量是否低于最低安全余量红线，以及缺失、跳变、过时等异常数据的正确处理比例。",
+      valueText: `${s.reserve_violations} 次违规`,
+      subtitle: `异常处理率 ${s.quality_handling_rate_pct.toFixed(0)}% · 调度响应 P95 ${s.replan_latency_ms.p95?.toFixed(1) ?? "-"} ms`,
       baselineDelta: null,
       statusColor: s.reserve_violations === 0 ? "#16A34A" : "#DC2626",
       refCategory: s.reserve_violations > 0 ? "reserve_violations" : "quality_handling",
@@ -149,44 +149,44 @@ interface BaselineMetricMeta {
 const BASELINE_TOOLTIP_META: Record<string, BaselineMetricMeta> = {
   准时完成率: {
     axisUnit: "%",
-    deltaUnit: "pp",
-    directionNote: "越高越优",
+    deltaUnit: "个百分点",
+    directionNote: "越高越好",
     higherIsBetter: true,
     current: (s) => s.on_time_completion_rate_pct,
     baseline: (s) => s.on_time_completion_rate_pct,
-    denominator: (s) => `${s.task_count} 项任务（准时 ${s.on_time_tasks}）`,
+    denominator: (s) => `${s.task_count} 项任务（准时 ${s.on_time_tasks} 项）`,
   },
-  完成率: {
+  任务完成率: {
     axisUnit: "%",
-    deltaUnit: "pp",
-    directionNote: "越高越优",
+    deltaUnit: "个百分点",
+    directionNote: "越高越好",
     higherIsBetter: true,
     current: (s) => s.completion_rate_pct,
     baseline: (s) => s.completion_rate_pct,
-    denominator: (s) => `${s.task_count} 项任务（完成 ${s.completed_tasks}）`,
+    denominator: (s) => `${s.task_count} 项任务（完成 ${s.completed_tasks} 项）`,
   },
   平均逾期: {
-    axisUnit: "min",
-    deltaUnit: "min",
-    directionNote: "越低越优",
+    axisUnit: "分钟",
+    deltaUnit: "分钟",
+    directionNote: "越低越好",
     higherIsBetter: false,
     current: (s) => s.mean_tardiness_min,
     baseline: (s) => s.mean_tardiness_min,
     denominator: (s) => `${s.task_count} 项任务`,
   },
   单次充电排队: {
-    axisUnit: "min",
-    deltaUnit: "min",
-    directionNote: "越低越优",
+    axisUnit: "分钟",
+    deltaUnit: "分钟",
+    directionNote: "越低越好",
     higherIsBetter: false,
     current: (s) => s.mean_charge_wait_min_per_session,
     baseline: (s) => s.mean_charge_wait_min_per_session,
-    denominator: (s) => `${s.charging_sessions} 次充电会话`,
+    denominator: (s) => `${s.charging_sessions} 次充电`,
   },
-  单任务能耗: {
+  单任务耗电量: {
     axisUnit: "kWh",
     deltaUnit: "kWh",
-    directionNote: "越低越优",
+    directionNote: "越低越好",
     higherIsBetter: false,
     current: (s) => s.energy_per_completed_task_kwh,
     baseline: (s) => s.energy_per_completed_task_kwh,
@@ -201,12 +201,12 @@ function deltaDirectionLabel(
   higherIsBetter: boolean,
   digits = 2,
 ): string {
-  if (baseline === undefined) return "无基线对比";
+  if (baseline === undefined) return "无基础方案对比";
   const diff = current - baseline;
   if (Math.abs(diff) < 1e-9) return `持平 (0 ${unit})`;
   const good = higherIsBetter ? diff > 0 : diff < 0;
   const sign = diff > 0 ? "+" : "";
-  return `${good ? "优" : "劣"} (${sign}${diff.toFixed(digits)} ${unit})`;
+  return `${good ? "优于基础方案" : "劣于基础方案"} (${sign}${diff.toFixed(digits)} ${unit})`;
 }
 
 /** Build ECharts baseline comparison separated by unit scale (%, min, kWh) to prevent cross-unit distortion. */
@@ -214,9 +214,9 @@ export function buildBaselineChartOption(
   summary: KpiSummary,
   baseline: KpiSummary | null,
 ): echarts.EChartsCoreOption {
-  const pctCategories = ["准时完成率", "完成率"];
+  const pctCategories = ["准时完成率", "任务完成率"];
   const timeCategories = ["平均逾期", "单次充电排队"];
-  const energyCategories = ["单任务能耗"];
+  const energyCategories = ["单任务耗电量"];
 
   const curPct = [
     Number(summary.on_time_completion_rate_pct.toFixed(2)),
@@ -260,8 +260,8 @@ export function buildBaselineChartOption(
     const baseVal = baseline ? meta.baseline(baseline) : undefined;
     const delta = deltaDirectionLabel(curVal, baseVal, meta.deltaUnit, meta.higherIsBetter, 2);
     return [
-      `<b>${name} (${meta.axisUnit})</b> · ${meta.directionNote} · 分母 ${meta.denominator(summary)}`,
-      `当前运行：${curVal.toFixed(2)} ${meta.axisUnit}${baseline ? ` · 基线：${baseVal!.toFixed(2)} ${meta.axisUnit} · ${delta}` : ""}`,
+      `<b>${name} (${meta.axisUnit})</b> · ${meta.directionNote} · 统计范围：${meta.denominator(summary)}`,
+      `当前方案：${curVal.toFixed(2)} ${meta.axisUnit}${baseline ? ` · 基础方案：${baseVal!.toFixed(2)} ${meta.axisUnit} · ${delta}` : ""}`,
     ].join("<br/>");
   };
 
@@ -272,7 +272,7 @@ export function buildBaselineChartOption(
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: tooltipFormatter },
     legend: {
       top: 2,
-      data: baseline ? ["当前运行", "FCFS 固定基线"] : ["当前运行"],
+      data: baseline ? ["当前方案", "基础对照方案（先到先服务）"] : ["当前方案"],
     },
     grid: [
       { left: "5%", width: "30%", top: 44, bottom: 28 },
@@ -285,13 +285,13 @@ export function buildBaselineChartOption(
       { type: "category", gridIndex: 2, data: energyCategories, axisLabel: { fontSize: 11 } },
     ],
     yAxis: [
-      { type: "value", gridIndex: 0, name: "百分率 (%)", min: 0, max: 100 },
-      { type: "value", gridIndex: 1, name: "时长 (min)", min: 0 },
-      { type: "value", gridIndex: 2, name: "能耗 (kWh)", min: 0 },
+      { type: "value", gridIndex: 0, name: "比例 (%)", min: 0, max: 100 },
+      { type: "value", gridIndex: 1, name: "时长 (分钟)", min: 0 },
+      { type: "value", gridIndex: 2, name: "耗电量 (kWh)", min: 0 },
     ],
     series: [
       {
-        name: "当前运行",
+        name: "当前方案",
         type: "bar",
         xAxisIndex: 0,
         yAxisIndex: 0,
@@ -300,7 +300,7 @@ export function buildBaselineChartOption(
         data: curPct,
       },
       {
-        name: "当前运行",
+        name: "当前方案",
         type: "bar",
         xAxisIndex: 1,
         yAxisIndex: 1,
@@ -309,7 +309,7 @@ export function buildBaselineChartOption(
         data: curTime,
       },
       {
-        name: "当前运行",
+        name: "当前方案",
         type: "bar",
         xAxisIndex: 2,
         yAxisIndex: 2,
@@ -320,7 +320,7 @@ export function buildBaselineChartOption(
       ...(baseline
         ? [
             {
-              name: "FCFS 固定基线",
+              name: "基础对照方案（先到先服务）",
               type: "bar",
               xAxisIndex: 0,
               yAxisIndex: 0,
@@ -329,7 +329,7 @@ export function buildBaselineChartOption(
               data: basePct,
             },
             {
-              name: "FCFS 固定基线",
+              name: "基础对照方案（先到先服务）",
               type: "bar",
               xAxisIndex: 1,
               yAxisIndex: 1,
@@ -338,7 +338,7 @@ export function buildBaselineChartOption(
               data: baseTime,
             },
             {
-              name: "FCFS 固定基线",
+              name: "基础对照方案（先到先服务）",
               type: "bar",
               xAxisIndex: 2,
               yAxisIndex: 2,

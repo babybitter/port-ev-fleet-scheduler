@@ -7,10 +7,16 @@ import {
   StepForwardOutlined,
   StopOutlined,
 } from "@ant-design/icons";
-import { Button, Card, Input, InputNumber, Select, Space, Tag, Typography } from "antd";
+import { Button, Card, Input, InputNumber, Select, Space, Tag, Tooltip, Typography } from "antd";
 import { useState } from "react";
 
-import { POLICY_LABELS } from "@/features/kpi/kpiTrace";
+import {
+  JOB_OP_LABEL,
+  JOB_STATUS_LABEL,
+  loadRegimeLabel,
+  POLICY_LABEL_MAP,
+  RUN_STATUS_LABEL,
+} from "@/shared/labels";
 import type { Capabilities, Run, ScenarioSummary } from "@/shared/api/client";
 
 export interface RunControlBarProps {
@@ -49,15 +55,6 @@ const STATUS_COLOR: Record<string, string> = {
   failed: "error",
 };
 
-const STATUS_LABEL_ZH: Record<string, string> = {
-  created: "已创建 (created)",
-  running: "运行中 (running)",
-  paused: "已暂停 (paused)",
-  finished: "已完成 (finished)",
-  cancelled: "已取消 (cancelled)",
-  failed: "异常终止 (failed)",
-};
-
 export function RunControlBar({
   scenarios,
   capabilities,
@@ -94,48 +91,52 @@ export function RunControlBar({
     <Card size="small" data-testid="run-control-bar">
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <Space wrap size={8} align="center">
-          <Typography.Text strong>新建仿真运行：</Typography.Text>
+          <Typography.Text strong>新建模拟运行：</Typography.Text>
           <Select
             aria-label="场景选择"
             data-testid="scenario-select"
             size="small"
             showSearch
-            style={{ flex: "1 1 160px", maxWidth: 210, minWidth: 0 }}
+            style={{ flex: "1 1 180px", maxWidth: 230, minWidth: 0 }}
             value={scenarioId}
             onChange={setScenarioId}
             options={scenarios.map((s) => ({
               value: s.scenario_id,
-              label: `${s.scenario_id} · ${s.load_regime} (${s.task_count}任务)`,
+              label: `${s.scenario_id} · ${loadRegimeLabel(s.load_regime)} (${s.task_count} 项任务)`,
             }))}
           />
           <Select
             aria-label="调度策略选择"
             data-testid="policy-select"
             size="small"
-            style={{ width: 170 }}
+            style={{ width: 215 }}
             value={policy}
             onChange={setPolicy}
             options={availablePolicies.map((name) => ({
               value: name,
-              label: POLICY_LABELS[name] ?? name,
+              label: POLICY_LABEL_MAP[name] ?? name,
             }))}
           />
-          <Input
-            aria-label="配置版本"
-            size="small"
-            style={{ width: 145 }}
-            placeholder="配置版本(可选)"
-            value={configVersionId}
-            onChange={(e) => setConfigVersionId(e.target.value)}
-          />
-          <InputNumber
-            aria-label="随机种子"
-            size="small"
-            min={0}
-            style={{ width: 92 }}
-            value={seed}
-            onChange={(val) => setSeed(typeof val === "number" ? val : 42)}
-          />
+          <Tooltip title="选填：在「充电配置」保存版本后，可在此填入版本号以应用自定义充电桩与电价">
+            <Input
+              aria-label="配置版本"
+              size="small"
+              style={{ width: 155 }}
+              placeholder="配置版本号（选填）"
+              value={configVersionId}
+              onChange={(e) => setConfigVersionId(e.target.value)}
+            />
+          </Tooltip>
+          <Tooltip title="随机种子（相同数值可复现一致的模拟结果，便于对比策略）">
+            <InputNumber
+              aria-label="随机种子"
+              size="small"
+              min={0}
+              style={{ width: 92 }}
+              value={seed}
+              onChange={(val) => setSeed(typeof val === "number" ? val : 42)}
+            />
+          </Tooltip>
           <Button
             type="primary"
             size="small"
@@ -151,7 +152,7 @@ export function RunControlBar({
               })
             }
           >
-            创建运行
+            创建模拟运行
           </Button>
         </Space>
 
@@ -171,89 +172,104 @@ export function RunControlBar({
               data-testid="console-run-select"
               size="small"
               showSearch
-              style={{ width: "min(340px, 100%)", minWidth: 0 }}
-              placeholder="选择历史或运行中实例"
+              style={{ width: "min(380px, 100%)", minWidth: 0 }}
+              placeholder="选择已有或进行中的模拟运行"
               value={selectedRunId ?? undefined}
               onChange={onSelectRun}
               options={runs.map((r) => ({
                 value: r.run_id,
-                label: `${r.run_id} · ${r.scenario_id} · ${POLICY_LABELS[r.policy] ?? r.policy} (${r.sim_time_min.toFixed(0)}/${r.shift_length_min.toFixed(0)}m)`,
+                label: `${r.run_id} · ${r.scenario_id} · ${POLICY_LABEL_MAP[r.policy] ?? r.policy} (${r.sim_time_min.toFixed(0)}/${r.shift_length_min.toFixed(0)} 分钟)`,
               }))}
             />
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              aria-label="刷新控制台"
-              onClick={onRefresh}
-            />
+            <Tooltip title="刷新当前运行数据">
+              <Button
+                size="small"
+                icon={<ReloadOutlined />}
+                aria-label="刷新控制台"
+                onClick={onRefresh}
+              />
+            </Tooltip>
             {selectedRun ? (
               <>
                 <Tag color={STATUS_COLOR[selectedRun.status] ?? "default"}>
-                  {STATUS_LABEL_ZH[selectedRun.status] ?? selectedRun.status}
+                  {RUN_STATUS_LABEL[selectedRun.status] ?? selectedRun.status}
                 </Tag>
-                <Tag>版本 rev {selectedRun.revision}</Tag>
+                <Tooltip title="每次调度或变更后状态版本号自动递增，用于防止并发覆盖">
+                  <Tag>状态版本 v{selectedRun.revision}</Tag>
+                </Tooltip>
                 <Tag>
-                  进度 {selectedRun.sim_time_min.toFixed(1)} /{" "}
-                  {selectedRun.shift_length_min.toFixed(0)}m
+                  班次进度 {selectedRun.sim_time_min.toFixed(1)} /{" "}
+                  {selectedRun.shift_length_min.toFixed(0)} 分钟
                 </Tag>
                 {selectedRun.job && (
                   <Tag color={selectedRun.job.status === "failed" ? "red" : "cyan"}>
-                    后台作业 {selectedRun.job.op}: {selectedRun.job.status}
+                    后台任务（{JOB_OP_LABEL[selectedRun.job.op] ?? selectedRun.job.op}）：
+                    {JOB_STATUS_LABEL[selectedRun.job.status] ?? selectedRun.job.status}
                   </Tag>
                 )}
               </>
             ) : (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                尚无选中运行，请先选择历史运行或点击上方「创建运行」。
+                尚未选中模拟运行，请从左侧选择已有运行，或点击上方「创建模拟运行」。
               </Typography.Text>
             )}
           </Space>
 
           <Space wrap size={6}>
-            <Button
-              size="small"
-              icon={<StepForwardOutlined />}
-              disabled={!selectedRunId || isEnded || busy}
-              onClick={onStep}
-            >
-              单步决策
-            </Button>
-            <Button
-              size="small"
-              icon={<FastForwardOutlined />}
-              disabled={!selectedRunId || isEnded || busy}
-              onClick={onAdvanceSlice}
-            >
-              推进 +60m
-            </Button>
-            <Button
-              size="small"
-              type="primary"
-              ghost
-              icon={<FastForwardOutlined />}
-              disabled={!selectedRunId || isEnded || busy}
-              data-testid="advance-full-btn"
-              onClick={onAdvanceFull}
-            >
-              运行整班
-            </Button>
-            <Button
-              size="small"
-              icon={<CameraOutlined />}
-              disabled={!selectedRunId || isEnded || busy}
-              onClick={onSnapshot}
-            >
-              生成快照
-            </Button>
-            <Button
-              size="small"
-              danger
-              icon={<StopOutlined />}
-              disabled={!selectedRunId || isEnded || busy}
-              onClick={onCancel}
-            >
-              取消运行
-            </Button>
+            <Tooltip title="推进到下一个调度决策点，观察系统如何派单与安排充电">
+              <Button
+                size="small"
+                icon={<StepForwardOutlined />}
+                disabled={!selectedRunId || isEnded || busy}
+                onClick={onStep}
+              >
+                推进下一步
+              </Button>
+            </Tooltip>
+            <Tooltip title="向后连续模拟 60 分钟的作业与充电过程">
+              <Button
+                size="small"
+                icon={<FastForwardOutlined />}
+                disabled={!selectedRunId || isEnded || busy}
+                onClick={onAdvanceSlice}
+              >
+                推进 60 分钟
+              </Button>
+            </Tooltip>
+            <Tooltip title="一次运行至当前班次结束，生成完整的调度统计结果">
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<FastForwardOutlined />}
+                disabled={!selectedRunId || isEnded || busy}
+                data-testid="advance-full-btn"
+                onClick={onAdvanceFull}
+              >
+                运行完整班次
+              </Button>
+            </Tooltip>
+            <Tooltip title="保存当前模拟进度，用于后续回放或异常恢复">
+              <Button
+                size="small"
+                icon={<CameraOutlined />}
+                disabled={!selectedRunId || isEnded || busy}
+                onClick={onSnapshot}
+              >
+                保存进度快照
+              </Button>
+            </Tooltip>
+            <Tooltip title="提前终止当前模拟运行（终止后不可继续推进）">
+              <Button
+                size="small"
+                danger
+                icon={<StopOutlined />}
+                disabled={!selectedRunId || isEnded || busy}
+                onClick={onCancel}
+              >
+                取消运行
+              </Button>
+            </Tooltip>
             {failedJobId && (
               <Button
                 size="small"
@@ -263,7 +279,7 @@ export function RunControlBar({
                 disabled={busy}
                 onClick={() => onRetryJob(failedJobId)}
               >
-                重试失败作业
+                重试失败任务
               </Button>
             )}
           </Space>

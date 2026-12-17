@@ -61,7 +61,7 @@ test("creates and advances a run from Console, traces KPIs to events, toggles 2D
       { timeout: 30000, intervals: [300, 500] },
     )
     .toBe("finished");
-  await expect(page.getByTestId("run-control-bar")).toContainText("finished", { timeout: 15000 });
+  await expect(page.getByTestId("run-control-bar")).toContainText("已完成", { timeout: 15000 });
 
   // Verify clickable KPI strip opens event traceability table with concrete #seq event links.
   const kpiStrip = page.getByTestId("kpi-strip");
@@ -84,7 +84,7 @@ test("creates and advances a run from Console, traces KPIs to events, toggles 2D
   await expect(page.getByTestId("decision-rationale-panel")).toContainText("调度决策理由");
 
   // Toggle 3D -> 2D topology map and verify SVG renders with vehicles.
-  await page.getByText("2D 态势图").click();
+  await page.getByText("2D 平面图").click();
   const yard2d = page.getByTestId("yard-canvas-2d");
   await expect(yard2d).toBeVisible();
   await expect(yard2d.locator("svg")).toBeVisible();
@@ -99,10 +99,10 @@ test("creates and advances a run from Console, traces KPIs to events, toggles 2D
   await ganttCard.getByText(/充电桩占用甘特图/).click();
   await expect(ganttCard.getByTestId("charger-gantt-chart").locator("canvas")).toBeVisible();
 
-  await ganttCard.getByText("充电队列长度曲线").click();
+  await ganttCard.getByText("充电排队车辆曲线").click();
   await expect(ganttCard.getByTestId("charge-queue-chart").locator("canvas")).toBeVisible();
 
-  await ganttCard.getByText(/多车 SOC 轨迹对比/).click();
+  await ganttCard.getByText(/多车剩余电量曲线对比/).click();
   await expect(ganttCard.getByTestId("multi-vehicle-soc-chart").locator("canvas")).toBeVisible();
 
   expect(errors).toEqual([]);

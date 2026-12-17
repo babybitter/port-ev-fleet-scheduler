@@ -31,11 +31,11 @@ const BAR_COLOR: Record<VehicleBarKind, string> = {
 };
 
 const BAR_LABEL: Record<VehicleBarKind, string> = {
-  loaded: "载货",
-  empty: "空驶",
-  to_charger: "赴充",
-  charging: "充电",
-  delayed: "延迟",
+  loaded: "载货运输",
+  empty: "空载行驶",
+  to_charger: "前往充电",
+  charging: "充电中",
+  delayed: "临时延误",
 };
 
 export const ResourceGanttTabs = memo(function ResourceGanttTabs({
@@ -71,9 +71,9 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
       data-testid="resource-gantt-card"
       title={
         <span>
-          资源调度甘特与状态曲线{" "}
+          车辆任务与充电时间安排{" "}
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            （基于 {events.length} 条事件严格对齐生成）
+            （按当前 {events.length} 条模拟事件实时绘制）
           </Typography.Text>
         </span>
       }
@@ -84,7 +84,7 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
         items={[
           {
             key: "vehicles",
-            label: `车辆甘特图 (${vehicleGantt ? vehicleGantt.bars.length : events.length})`,
+            label: `车辆任务安排图（甘特图） (${vehicleGantt ? vehicleGantt.bars.length : events.length})`,
             children: vehicleGantt ? (
               <div data-testid="vehicle-gantt-chart" style={{ overflowX: "auto" }}>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
@@ -200,14 +200,14 @@ export const ResourceGanttTabs = memo(function ResourceGanttTabs({
           },
           {
             key: "queue",
-            label: "充电队列长度曲线",
+            label: "充电排队车辆曲线",
             children: queueCurve ? (
               <EChartPanel option={queueCurve.option} height={240} testId="charge-queue-chart" />
             ) : null,
           },
           {
             key: "soc",
-            label: "多车 SOC 轨迹对比",
+            label: "多车剩余电量曲线对比",
             children: multiSoc ? (
               <EChartPanel option={multiSoc.option} height={260} testId="multi-vehicle-soc-chart" />
             ) : null,

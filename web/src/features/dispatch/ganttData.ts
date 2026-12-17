@@ -36,10 +36,10 @@ const VEHICLE_BAR_COLORS: Record<VehicleBarKind, string> = {
 
 const VEHICLE_BAR_NAMES: Record<VehicleBarKind, string> = {
   loaded: "载货运输",
-  empty: "空驶调头",
+  empty: "空载行驶",
   to_charger: "前往充电",
   charging: "进站充电",
-  delayed: "延迟停滞",
+  delayed: "临时延误",
 };
 
 function makeGanttTooltip(labels: string[]) {
@@ -214,8 +214,8 @@ export function buildVehicleGanttData(
 
   const option: echarts.EChartsCoreOption = {
     tooltip: makeGanttTooltip(vehicleIds),
-    grid: { left: 60, right: 20, top: 24, bottom: 28 },
-    xAxis: { type: "value", min: 0, max: maxX, name: "min" },
+    grid: { left: 60, right: 28, top: 24, bottom: 28 },
+    xAxis: { type: "value", min: 0, max: maxX, name: "分钟" },
     yAxis: { type: "category", data: vehicleIds, inverse: true },
     series: [
       {
@@ -312,8 +312,8 @@ export function buildChargerGanttData(
 
   const option: echarts.EChartsCoreOption = {
     tooltip: makeGanttTooltip(chargerIds),
-    grid: { left: 60, right: 20, top: 24, bottom: 28 },
-    xAxis: { type: "value", min: 0, max: maxX, name: "min" },
+    grid: { left: 60, right: 28, top: 24, bottom: 28 },
+    xAxis: { type: "value", min: 0, max: maxX, name: "分钟" },
     yAxis: { type: "category", data: chargerIds, inverse: true },
     series: [
       {
@@ -388,12 +388,12 @@ export function buildQueueCurveData(
 
   const option: echarts.EChartsCoreOption = {
     tooltip: { trigger: "axis" },
-    grid: { left: 48, right: 20, top: 24, bottom: 28 },
-    xAxis: { type: "value", min: 0, max: endT, name: "min" },
-    yAxis: { type: "value", min: 0, minInterval: 1, name: "排队车辆" },
+    grid: { left: 48, right: 28, top: 28, bottom: 28 },
+    xAxis: { type: "value", min: 0, max: endT, name: "分钟" },
+    yAxis: { type: "value", min: 0, minInterval: 1, name: "排队车辆数" },
     series: [
       {
-        name: "充电队列长度",
+        name: "等待充电车辆数",
         type: "line",
         step: "end",
         showSymbol: false,
@@ -448,9 +448,9 @@ export function buildMultiVehicleSocOption(
   const option: echarts.EChartsCoreOption = {
     tooltip: { trigger: "axis" },
     legend: { type: "scroll", top: 2 },
-    grid: { left: 48, right: 20, top: 34, bottom: 28 },
-    xAxis: { type: "value", min: 0, max: maxX, name: "min" },
-    yAxis: { type: "value", min: 0, max: 100, name: "SOC %" },
+    grid: { left: 52, right: 28, top: 34, bottom: 28 },
+    xAxis: { type: "value", min: 0, max: maxX, name: "分钟" },
+    yAxis: { type: "value", min: 0, max: 100, name: "剩余电量 (%)" },
     series: vehicleIds.map((vid, idx) => ({
       name: vid,
       type: "line",
@@ -465,7 +465,7 @@ export function buildMultiVehicleSocOption(
                 {
                   yAxis: 20,
                   lineStyle: { color: "#DC2626", type: "dashed" },
-                  label: { formatter: "安全余量 20%" },
+                  label: { formatter: "安全余量参考线 20%" },
                 },
               ],
             },

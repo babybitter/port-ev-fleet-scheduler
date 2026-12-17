@@ -306,11 +306,11 @@ describe("ReplayPage", () => {
     fireEvent.change(screen.getByPlaceholderText("实体 ID（如 V01）"), {
       target: { value: "" },
     });
-    fireEvent.change(screen.getByPlaceholderText("搜索载荷关键词"), {
+    fireEvent.change(screen.getByPlaceholderText("搜索事件详情关键词"), {
       target: { value: "12.4" },
     });
     expect(screen.getByTestId("event-ledger-card").textContent).toContain("匹配 1 / 总计 11 条");
-    fireEvent.change(screen.getByPlaceholderText("搜索载荷关键词"), {
+    fireEvent.change(screen.getByPlaceholderText("搜索事件详情关键词"), {
       target: { value: "" },
     });
 
@@ -390,7 +390,7 @@ describe("ReplayPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("replay-clock-readout").textContent).toContain("10.0m"),
     );
-    fireEvent.click(screen.getByRole("button", { name: /LIVE 直播/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: /实时跟踪 \(LIVE\)/, hidden: true }));
     fireEvent.click(screen.getByRole("button", { name: /播放|暂停/, hidden: true }));
     fireEvent.click(screen.getByRole("button", { name: /实体检视抽屉/, hidden: true }));
     await waitFor(() => expect(screen.getByTestId("entity-inspector-drawer")).toBeDefined());
@@ -452,7 +452,7 @@ describe("ReplayPage", () => {
         <ReplayPage />
       </Providers>,
     );
-    await waitFor(() => expect(screen.getByText(/暂无仿真运行记录/)).toBeDefined());
+    await waitFor(() => expect(screen.getByText(/暂无模拟运行记录/)).toBeDefined());
   });
 
   it("seeks to query ?run_id=&t=&seq= even for the already-loaded run and restores snapshot SOC via scenario capacity", async () => {

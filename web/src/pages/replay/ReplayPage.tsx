@@ -21,6 +21,7 @@ import {
 } from "@/features/world";
 import { listRuns, readRun, readScenario } from "@/shared/api/client";
 import type { Run } from "@/shared/api/generated/run.v1";
+import { formatUserError } from "@/shared/labels";
 import { usePageTitle } from "@/shared/usePageTitle";
 
 interface ReplayQueryTarget {
@@ -210,7 +211,7 @@ function ReplayPageContent({ search }: { search: string }) {
           myGen === seekGenRef.current &&
           effectiveRunIdRef.current === runId
         ) {
-          setSeekError(err instanceof Error ? err.message : String(err));
+          setSeekError(formatUserError(err, "加载回放进度失败，请稍后重试。"));
         }
       }
     },
@@ -291,7 +292,7 @@ function ReplayPageContent({ search }: { search: string }) {
         },
         (err: unknown) => {
           if (effectiveRunIdRef.current === effectiveRunId) {
-            setSeekError(err instanceof Error ? err.message : String(err));
+            setSeekError(formatUserError(err, "加载回放进度失败，请稍后重试。"));
           }
         },
       );
@@ -332,7 +333,7 @@ function ReplayPageContent({ search }: { search: string }) {
     bridgeRef.current = bridge;
     void bridge.followRun(liveRunId, { catchup: true }).catch((err) => {
       if (mountedRef.current && effectiveRunIdRef.current === liveRunId) {
-        setSeekError(err instanceof Error ? err.message : String(err));
+        setSeekError(formatUserError(err, "连接实时数据流失败，请稍后重试。"));
       }
     });
   }, [effectiveRunId, fetcher]);
@@ -412,12 +413,11 @@ function ReplayPageContent({ search }: { search: string }) {
         <Alert
           type="error"
           showIcon
-          title="运行列表读取失败"
-          description={
-            runsQuery.error instanceof Error
-              ? runsQuery.error.message
-              : "无法读取历史或实时运行列表，请检查后端服务。"
-          }
+          title="模拟运行列表读取失败"
+          description={formatUserError(
+            runsQuery.error,
+            "无法读取历史或进行中的模拟运行列表，请检查后台服务后重试。",
+          )}
           action={
             <Button size="small" onClick={() => void runsQuery.refetch()}>
               重试
@@ -431,8 +431,8 @@ function ReplayPageContent({ search }: { search: string }) {
           type="warning"
           showIcon
           data-testid="replay-fallback-run-error"
-          title="列表外运行详情读取失败"
-          description={`运行 ${effectiveRunId} 不在最近 50 条列表中，且单条运行详情读取失败，暂无法获取场景电池容量与充电位布局。`}
+          title="历史运行详情读取失败"
+          description={`运行 ${effectiveRunId} 不在最近 50 条列表中，且单条详情读取失败，暂无法获取车辆电池容量与充电桩布局。`}
           action={
             <Button size="small" onClick={() => void fallbackRunQuery.refetch()}>
               重试
@@ -446,8 +446,8 @@ function ReplayPageContent({ search }: { search: string }) {
           type="warning"
           showIcon
           data-testid="replay-scenario-error"
-          title="场景主数据读取失败"
-          description="暂无法加载该运行的车辆电池容量与完整充电位布局，快照电量与设施状态可能显示为未知。"
+          title="场景基础信息读取失败"
+          description="暂无法加载该运行的车辆电池容量与完整充电桩布局，部分车辆电量与充电桩状态可能显示为未知。"
           action={
             <Button size="small" onClick={() => void scenarioDetailQuery.refetch()}>
               重试
@@ -462,7 +462,7 @@ function ReplayPageContent({ search }: { search: string }) {
           showIcon
           data-testid="replay-unknown-soc-alert"
           title="部分车辆电量尚待场景容量校验"
-          description="当前快照缺少对应车辆的电池容量上下文，暂无法核算精确剩余电量百分比（不将占位值作为实测电量）。"
+          description="当前进度快照缺少对应车辆的电池容量信息，暂无法换算精确剩余电量百分比（不将占位值作为实测电量）。"
         />
       )}
 
@@ -496,7 +496,7 @@ function ReplayPageContent({ search }: { search: string }) {
             onChangeSpeed={handleChangeSpeed}
           />
           <Card size="small">
-            <Empty description="暂无仿真运行记录，请先从 API 或调度台发起运行后再进行回放。" />
+            <Empty description="暂无模拟运行记录，请先前往「调度台」创建并运行班次后再来回放查看。" />
           </Card>
         </>
       ) : (
@@ -522,7 +522,7 @@ function ReplayPageContent({ search }: { search: string }) {
 
             <Card
               size="small"
-              title="三维回放态势（点击集卡或快捷标签打开检视抽屉）"
+              title="三维回放画面（点击集卡或下方快捷按钮查看车辆、充电桩与任务详情）"
               styles={{ header: { flexWrap: "wrap", gap: 8 } }}
               extra={
                 <Space wrap size={4} style={{ maxWidth: "100%" }}>

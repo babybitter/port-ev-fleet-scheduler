@@ -35,7 +35,7 @@ test("executes confirmation flow: stale revision rejection reason, valid disturb
     .toMatch(/running|finished/);
 
   // Step once to generate a proposed plan via the real worker.
-  await page.getByRole("button", { name: /单步决策/ }).click();
+  await page.getByRole("button", { name: /推进下一步/ }).click();
   await expect
     .poll(
       async () => {
@@ -56,13 +56,13 @@ test("executes confirmation flow: stale revision rejection reason, valid disturb
 
   const receiptBar = page.getByTestId("action-receipt-bar");
   await expect(receiptBar).toBeVisible({ timeout: 10000 });
-  await expect(receiptBar).toContainText("rejected");
+  await expect(receiptBar).toContainText("已拒绝");
   await expect(receiptBar).toContainText("拒绝原因：");
 
   // 2. Send a valid disturbance command at current revision -> verify acknowledged receipt.
   await page.getByTestId("toggle-stale-rev-btn").click();
   await page.getByTestId("submit-command-btn").click();
-  await expect(receiptBar).toContainText("acknowledged", { timeout: 15000 });
+  await expect(receiptBar).toContainText("已受理入队", { timeout: 15000 });
 
   // 3. Propose a reviewable plan snapshot at the new revision, approve it, and verify user_action audit.
   const planPanel = page.getByTestId("plan-approval-panel");
@@ -76,7 +76,7 @@ test("executes confirmation flow: stale revision rejection reason, valid disturb
 
   await page.getByLabel("审批原因").fill("Confirmed by Playwright E2E");
   await page.getByRole("button", { name: /提\s*交\s*审\s*批/ }).click();
-  await expect(receiptBar).toContainText("approved", { timeout: 10000 });
+  await expect(receiptBar).toContainText("已采纳", { timeout: 10000 });
 
   // 4. Verify AuditTrailPanel shows persisted command history and user_action record.
   const auditPanel = page.getByTestId("audit-trail-panel");

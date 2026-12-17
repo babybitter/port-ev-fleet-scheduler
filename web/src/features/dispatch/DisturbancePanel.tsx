@@ -10,11 +10,13 @@ import {
   Select,
   Space,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { useMemo, useRef, useState } from "react";
 
 import type { Command } from "@/shared/api/client";
+import { disturbanceUnitLabel, formatUserError } from "@/shared/labels";
 
 import {
   buildCommandPayload,
@@ -59,10 +61,10 @@ export interface DisturbancePanelProps {
 }
 
 const DISTURBANCE_EVENT_OPTIONS = [
-  { value: "charger_outage", label: "充电位停运 (charger_outage)" },
+  { value: "charger_outage", label: "充电桩停运 (charger_outage)" },
   { value: "travel_time_surge", label: "道路通行变慢 (travel_time_surge)" },
-  { value: "urgent_task_surge", label: "紧急任务波峰 (urgent_task_surge)" },
-  { value: "vehicle_delay", label: "车辆延迟不可用 (vehicle_delay)" },
+  { value: "urgent_task_surge", label: "紧急任务集中到达 (urgent_task_surge)" },
+  { value: "vehicle_delay", label: "车辆临时延误 (vehicle_delay)" },
 ];
 
 export function DisturbancePanel({
@@ -272,7 +274,7 @@ export function DisturbancePanel({
         });
       }
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : String(err));
+      setSubmitError(formatUserError(err, "模拟指令提交失败，请检查运行状态后重试。"));
     } finally {
       setSubmitting(false);
     }
@@ -285,7 +287,7 @@ export function DisturbancePanel({
       title={
         <Space wrap>
           <span>突发情况与异常数据模拟</span>
-          <Tag color="blue">当前版本 rev {currentRevision}</Tag>
+          <Tag color="blue">当前状态版本 v{currentRevision}</Tag>
           {scenarioId && <Tag>{scenarioId}</Tag>}
         </Space>
       }
@@ -362,7 +364,7 @@ export function DisturbancePanel({
           </Col>
           <Col xs={12} md={6}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              生效时刻 (≥{currentSimTimeMin.toFixed(1)}m)
+              生效时刻 (≥{currentSimTimeMin.toFixed(1)} 分钟)
             </Typography.Text>
             <InputNumber
               size="small"
@@ -380,7 +382,7 @@ export function DisturbancePanel({
           {kind === "disturbance" ? (
             <Col xs={12} md={6}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                时长(m) / 幅度 ({unit})
+                持续时长（分钟）/ 影响幅度（{disturbanceUnitLabel(unit)}）
               </Typography.Text>
               <Space.Compact style={{ width: "100%" }}>
                 <InputNumber
@@ -463,17 +465,19 @@ export function DisturbancePanel({
             data-testid="submit-command-btn"
             onClick={() => void handleSubmit()}
           >
-            提交模拟指令 ({kind === "disturbance" ? "扰动注入" : "异常数据"})
+            提交模拟指令 ({kind === "disturbance" ? "突发情况" : "异常数据"})
           </Button>
-          <Button
-            size="small"
-            danger={useStaleRevision}
-            disabled={disabled}
-            data-testid="toggle-stale-rev-btn"
-            onClick={() => setUseStaleRevision((prev) => !prev)}
-          >
-            {useStaleRevision ? "将发送过期版本号 (rev+99)" : "模拟版本号冲突"}
-          </Button>
+          <Tooltip title="测试用途：故意发送过期状态版本号，验证系统拦截并给出拒绝原因">
+            <Button
+              size="small"
+              danger={useStaleRevision}
+              disabled={disabled}
+              data-testid="toggle-stale-rev-btn"
+              onClick={() => setUseStaleRevision((prev) => !prev)}
+            >
+              {useStaleRevision ? "将发送过期版本号 (v+99)" : "模拟版本号冲突"}
+            </Button>
+          </Tooltip>
         </Space>
       </Space>
     </Card>

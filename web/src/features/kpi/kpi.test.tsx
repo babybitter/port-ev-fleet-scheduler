@@ -111,16 +111,16 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
     // Exercise tooltip formatter across all 5 metrics (with baseline, without baseline, and unknown fallback)
     const fmtWithBase = (optWithBase.tooltip as { formatter?: (p: unknown) => string })?.formatter;
     expect(fmtWithBase).toBeTypeOf("function");
-    for (const name of ["准时完成率", "完成率", "平均逾期", "单次充电排队", "单任务能耗"]) {
-      const html = fmtWithBase!([{ name, seriesName: "当前运行", value: 10 }]);
-      expect(html).toContain("当前运行");
-      expect(html).toContain("基线");
+    for (const name of ["准时完成率", "任务完成率", "平均逾期", "单次充电排队", "单任务耗电量"]) {
+      const html = fmtWithBase!([{ name, seriesName: "当前方案", value: 10 }]);
+      expect(html).toContain("当前方案");
+      expect(html).toContain("基础方案");
     }
-    expect(fmtWithBase!({ name: "其他", seriesName: "当前运行", value: 1 })).toContain(
-      "当前运行: 1",
+    expect(fmtWithBase!({ name: "其他", seriesName: "当前方案", value: 1 })).toContain(
+      "当前方案: 1",
     );
     const fmtNoBase = (optNoBase.tooltip as { formatter?: (p: unknown) => string })?.formatter;
-    expect(fmtNoBase!([{ name: "单任务能耗" }])).not.toContain("基线：");
+    expect(fmtNoBase!([{ name: "单任务耗电量" }])).not.toContain("基础方案：");
     const tiedOnTimeCards = buildKpiCards({
       ...KPI_RESPONSE,
       summary: { ...BASE_SUMMARY, run_id: "RUN-TIE", policy: "rolling_heuristic" },
@@ -170,9 +170,9 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "收起溯源" }));
     expect(screen.queryByTestId("kpi-trace-panel")).toBeNull();
 
-    expect(screen.getByTestId("baseline-comparison-card").textContent).toContain("基线 80.0%");
+    expect(screen.getByTestId("baseline-comparison-card").textContent).toContain("基础方案 80.0%");
     expect(screen.getByTestId("baseline-scale-legend").textContent).toContain("百分点 pp");
-    expect(screen.getByTestId("baseline-scale-legend").textContent).toContain("12 次会话");
+    expect(screen.getByTestId("baseline-scale-legend").textContent).toContain("12 次充电");
     expect(screen.getByTestId("baseline-comparison-chart")).toBeDefined();
 
     // Keyboard activation on KPI card toggles trace panel cleanly
@@ -190,8 +190,10 @@ describe("kpiTrace, KpiStrip & BaselineComparisonPanel", () => {
       </Providers>,
     );
     fireEvent.click(screen.getByTestId("kpi-card-on_time"));
-    expect(screen.getByTestId("kpi-trace-panel").textContent).toContain("暂无触发事件");
-    expect(screen.getByTestId("baseline-comparison-card").textContent).not.toContain("基线 80.0%");
+    expect(screen.getByTestId("kpi-trace-panel").textContent).toContain("暂无关联事件");
+    expect(screen.getByTestId("baseline-comparison-card").textContent).not.toContain(
+      "基础方案 80.0%",
+    );
 
     rerender(
       <Providers>

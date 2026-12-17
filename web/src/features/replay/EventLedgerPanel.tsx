@@ -30,23 +30,37 @@ export interface EventLedgerPanelProps {
   onInspectEntity: (entityId: string) => void;
 }
 
+const VEHICLE_PURPOSE_ZH: Record<string, string> = {
+  loaded: "载货运输",
+  empty: "空载行驶",
+  to_charger: "前往充电",
+};
+
+const CHARGE_REASON_ZH: Record<string, string> = {
+  target_reached: "已达目标电量",
+  need_covered: "已满足任务电量",
+  outage: "充电桩停运中断",
+  preempted: "被高优先任务调度调整",
+  shift_end: "班次结束",
+};
+
 function summarizePayload(ev: SimEvent): string {
   const p = ev.payload as unknown as Record<string, unknown>;
   switch (ev.type) {
     case "task.released":
-      return `${String(p.origin_node)} → ${String(p.destination_node)} (P${String(p.priority)}, 截止 ${String(p.deadline_min)}m)`;
+      return `${String(p.origin_node)} → ${String(p.destination_node)} (优先级 P${String(p.priority)}, 截止 ${String(p.deadline_min)} 分钟)`;
     case "task.assigned":
-      return `指派给 ${String(p.vehicle_id)} (计划 v${String(p.plan_version)})`;
+      return `指派给 ${String(p.vehicle_id)} (方案 v${String(p.plan_version)})`;
     case "task.completed":
-      return `完成 · 逾期 ${Number(p.tardiness_min ?? 0).toFixed(1)}m · 能耗 ${Number(p.energy_kwh ?? 0).toFixed(2)} kWh`;
+      return `完成 · 逾期 ${Number(p.tardiness_min ?? 0).toFixed(1)} 分钟 · 耗电 ${Number(p.energy_kwh ?? 0).toFixed(2)} kWh`;
     case "vehicle.departed":
-      return `${String(p.from_node)} → ${String(p.to_node)} (${String(p.purpose)}, SOC ${Number(p.soc_pct ?? 0).toFixed(1)}%)`;
+      return `${String(p.from_node)} → ${String(p.to_node)} (${VEHICLE_PURPOSE_ZH[String(p.purpose)] ?? String(p.purpose)}, 剩余电量 ${Number(p.soc_pct ?? 0).toFixed(1)}%)`;
     case "vehicle.arrived":
-      return `抵达 ${String(p.node_id)} (SOC ${Number(p.soc_pct ?? 0).toFixed(1)}%)`;
+      return `抵达 ${String(p.node_id)} (剩余电量 ${Number(p.soc_pct ?? 0).toFixed(1)}%)`;
     case "charge.started":
-      return `在 ${String(p.charger_id)} 开始充电 (SOC ${Number(p.soc_before_pct ?? 0).toFixed(1)}%)`;
+      return `在 ${String(p.charger_id)} 开始充电 (剩余电量 ${Number(p.soc_before_pct ?? 0).toFixed(1)}%)`;
     case "charge.ended":
-      return `在 ${String(p.charger_id)} 结束 (${String(p.reason)}, +${Number(p.energy_kwh ?? 0).toFixed(1)} kWh)`;
+      return `在 ${String(p.charger_id)} 结束 (${CHARGE_REASON_ZH[String(p.reason)] ?? String(p.reason)}, +${Number(p.energy_kwh ?? 0).toFixed(1)} kWh)`;
     default:
       return JSON.stringify(p);
   }
@@ -194,7 +208,7 @@ export function EventLedgerPanel({
             size="small"
             allowClear
             style={{ width: 160 }}
-            placeholder="搜索载荷关键词"
+            placeholder="搜索事件详情关键词"
             value={textQuery}
             onChange={(e) => {
               setTextQuery(e.target.value);
@@ -218,8 +232,8 @@ export function EventLedgerPanel({
         data-testid="ledger-scope-hint"
         style={{ display: "block", fontSize: 11, marginBottom: 8 }}
       >
-        筛选范围：按事件类型前缀、实体完整编号（含载荷关联实体）与载荷关键词过滤；charger.*、soc.*
-        等扩展事件保留在「全部事件」中，可通过实体或关键词检索。
+        筛选范围：按事件分类、对象完整编号（含事件关联对象）与详情关键词过滤；充电桩状态（charger.*）、电量告警（soc.*）
+        等扩展事件保留在「全部事件」中，可通过对象或关键词检索。
       </Typography.Text>
       {highlightSeq !== null && (
         <div

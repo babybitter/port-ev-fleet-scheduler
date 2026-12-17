@@ -458,7 +458,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     const { unmount } = render(
       <YardCanvas2D scenario={null} selectedVehicleId="V01" onSelectVehicle={onSelect} />,
     );
-    const svg = screen.getByRole("img", { name: "港区二维路网态势图" });
+    const svg = screen.getByRole("img", { name: "港区二维路网平面图" });
     // Verify occupied (C01), outage (C02), and stale (C03) are distinctly marked
     const chargerGroups = svg.querySelectorAll("g[data-charger-status]");
     const statuses = Array.from(chargerGroups).map((g) => g.getAttribute("data-charger-status"));
@@ -481,7 +481,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     render(<YardCanvas2D scenario={null} />);
     const emptyStatuses = Array.from(
       screen
-        .getByRole("img", { name: "港区二维路网态势图" })
+        .getByRole("img", { name: "港区二维路网平面图" })
         .querySelectorAll("g[data-charger-status]"),
     ).map((g) => g.getAttribute("data-charger-status"));
     expect(emptyStatuses).toEqual(["unknown", "unknown", "unknown"]);
@@ -868,12 +868,12 @@ describe("dispatch ganttData & ConsolePage", () => {
     await waitFor(() => expect(worldStore.state.vehicles.V01).toBeDefined());
 
     // Exercise config version input
-    fireEvent.change(screen.getByPlaceholderText("配置版本(可选)"), {
+    fireEvent.change(screen.getByPlaceholderText("配置版本号（选填）"), {
       target: { value: "CFG-V1" },
     });
 
     // Switch 3D -> 2D topology view and click a vehicle circle
-    const mode2dInput = screen.getByText("2D 态势图").closest("label")!.querySelector("input")!;
+    const mode2dInput = screen.getByText("2D 平面图").closest("label")!.querySelector("input")!;
     fireEvent.click(mode2dInput);
     await waitFor(() => expect(screen.getByTestId("yard-canvas-2d")).toBeDefined());
     const yardCircles = screen.getByTestId("yard-canvas-2d").querySelectorAll("circle");
@@ -897,7 +897,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     }
 
     // Filter decision rationale (matching and non-matching)
-    const filterInput = screen.getByPlaceholderText("筛选车号/任务/理由...");
+    const filterInput = screen.getByPlaceholderText("搜索车号/任务/理由...");
     fireEvent.change(filterInput, { target: { value: "V01" } });
     fireEvent.change(filterInput, { target: { value: "NO_MATCH_XYZ" } });
     fireEvent.change(filterInput, { target: { value: "" } });
@@ -905,13 +905,13 @@ describe("dispatch ganttData & ConsolePage", () => {
     // Switch resource Gantt tabs cleanly
     fireEvent.click(screen.getByText(/充电桩占用甘特图/));
     await waitFor(() => expect(screen.getByTestId("charger-gantt-chart")).toBeDefined());
-    fireEvent.click(screen.getByText("充电队列长度曲线"));
+    fireEvent.click(screen.getByText("充电排队车辆曲线"));
     await waitFor(() => expect(screen.getByTestId("charge-queue-chart")).toBeDefined());
-    fireEvent.click(screen.getByText(/多车 SOC 轨迹对比/));
+    fireEvent.click(screen.getByText(/多车剩余电量曲线对比/));
     await waitFor(() => expect(screen.getByTestId("multi-vehicle-soc-chart")).toBeDefined());
 
     // Click Retry Failed Job first while actionBusy=false, then sequentially trigger other run actions.
-    fireEvent.click(screen.getByRole("button", { name: /重试失败作业/ }));
+    fireEvent.click(screen.getByRole("button", { name: /重试失败任务/ }));
     await waitFor(() =>
       expect(requests.some((r) => r.includes("POST /api/v1/jobs/J-FAIL-1/retry"))).toBe(true),
     );
@@ -931,24 +931,24 @@ describe("dispatch ganttData & ConsolePage", () => {
     fireEvent.click(screen.getByTestId("advance-full-btn"));
     await waitFor(() => expect(requests.some((r) => r.includes("/advance"))).toBe(true));
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: /单步决策/ }) as HTMLButtonElement).disabled).toBe(
-        false,
-      ),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /单步决策/ }));
-    await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: /推进 \+60m/ }) as HTMLButtonElement).disabled,
+        (screen.getByRole("button", { name: /推进下一步/ }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: /推进 \+60m/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: /推进下一步/ }));
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: /生成快照/ }) as HTMLButtonElement).disabled).toBe(
-        false,
-      ),
+      expect(
+        (screen.getByRole("button", { name: /推进 60 分钟/ }) as HTMLButtonElement).disabled,
+      ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: /生成快照/ }));
+    fireEvent.click(screen.getByRole("button", { name: /推进 60 分钟/ }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /保存进度快照/ }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /保存进度快照/ }));
     await waitFor(() => expect(requests.some((r) => r.includes("/snapshot"))).toBe(true));
     await waitFor(() =>
       expect((screen.getByRole("button", { name: /取消运行/ }) as HTMLButtonElement).disabled).toBe(
@@ -1024,7 +1024,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     );
     fireEvent.click(screen.getByTestId("create-run-btn"));
     await waitFor(() => expect(screen.getByText("操作失败")).toBeDefined());
-    expect(screen.getByText("Run quota exceeded")).toBeDefined();
+    expect(screen.getByText(/Run quota exceeded/)).toBeDefined();
     const closeIcon = document.querySelector(".ant-alert-close-icon");
     if (closeIcon) {
       fireEvent.click(closeIcon);
@@ -1165,7 +1165,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     // Switch to RUN-C where initial event sync fails -> explicit error alert shown -> retry recovers
     fireEvent.mouseDown(runCombo);
     fireEvent.click((await screen.findAllByText(/RUN-C · S003/)).at(-1)!);
-    await waitFor(() => expect(screen.getByText(/C sync failed/)).toBeDefined());
+    await waitFor(() => expect(screen.getByText(/后台服务暂时无法完成操作.*rc/)).toBeDefined());
 
     failC = false;
     fireEvent.click(screen.getByTestId("retry-world-sync-btn"));
@@ -1298,7 +1298,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     await waitFor(() => expect(worldStore.getState().vehicles["DEF-A-V01"]).toBeDefined());
 
     // Trigger step on default run A while acceptance is delayed.
-    fireEvent.click(screen.getByRole("button", { name: /单步决策/ }));
+    fireEvent.click(screen.getByRole("button", { name: /推进下一步/ }));
     await waitFor(() => expect(stepCalls).toEqual(["RUN-DEF-A"]));
 
     // User manually switches to run B while A's step acceptance is still in flight.
@@ -1448,7 +1448,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     await waitFor(() => expect(worldStore.getState().runId).toBe("RUN-NEW"));
 
     // Trigger step on RUN-NEW so job polling starts, then switch away before poll resolves
-    fireEvent.click(screen.getByRole("button", { name: /单步决策/ }));
+    fireEvent.click(screen.getByRole("button", { name: /推进下一步/ }));
     const runCombo = screen
       .getByTestId("console-run-select")
       .querySelector("input[role='combobox']")!;

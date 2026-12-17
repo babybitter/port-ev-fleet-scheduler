@@ -1,5 +1,12 @@
 import { Card, Table, Tabs, Tag, Typography } from "antd";
 
+import {
+  COMMAND_ACTION_LABEL,
+  JOB_OP_LABEL,
+  JOB_STATUS_LABEL,
+  OBSERVATION_FIELD_LABEL,
+} from "@/shared/labels";
+
 import type {
   AuditCommandItem,
   AuditJobItem,
@@ -13,39 +20,30 @@ export interface AuditTrailPanelProps {
 }
 
 const COMMAND_STATUS_LABELS: Record<string, string> = {
-  queued: "排队中 (queued)",
-  acknowledged: "已确认入队 (acknowledged)",
-  rejected: "已拒绝 (rejected)",
-  failed: "投递失败 (failed)",
+  queued: "排队中",
+  acknowledged: "已受理入队",
+  rejected: "已拒绝",
+  failed: "投递失败",
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  approve: "采纳 (approve)",
-  modify: "修改 (modify)",
-  reject: "拒绝 (reject)",
+  approve: "采纳",
+  modify: "修改",
+  reject: "拒绝",
 };
 
 const OUTCOME_LABELS: Record<string, string> = {
-  applied: "已采信 (applied)",
-  quarantined: "已隔离 (quarantined)",
-  stale: "已标过期 (stale)",
-  duplicate: "已去重 (duplicate)",
-};
-
-const JOB_OP_LABELS: Record<string, string> = {
-  "run.start": "启动运行",
-  "run.advance": "推进仿真",
-  "run.inject": "执行扰动",
-  "run.observe": "处理异常观测",
-  "run.cancel": "取消运行",
-  "run.snapshot": "生成快照",
+  applied: "已采信",
+  quarantined: "已隔离",
+  stale: "已标过期",
+  duplicate: "已去重",
 };
 
 const JOB_STATUS_TAG = (s: string) => {
-  if (s === "completed") return { color: "green", text: "已完成 (completed)" };
-  if (s === "failed" || s === "abandoned") return { color: "red", text: `失败 (${s})` };
-  if (s === "running") return { color: "processing", text: "执行中 (running)" };
-  return { color: "default", text: s };
+  if (s === "completed") return { color: "green", text: "已完成" };
+  if (s === "failed" || s === "abandoned") return { color: "red", text: JOB_STATUS_LABEL[s] ?? s };
+  if (s === "running") return { color: "processing", text: "执行中" };
+  return { color: "default", text: JOB_STATUS_LABEL[s] ?? s };
 };
 
 type CommandOrJobRow =
@@ -106,22 +104,22 @@ export function AuditTrailPanel({ audit, loading = false }: AuditTrailPanelProps
                     width: 150,
                     render: (_v, r) =>
                       r.rowKind === "command"
-                        ? r.action
-                        : `后台作业 · ${JOB_OP_LABELS[r.op] ?? r.op} (${r.op})`,
+                        ? (COMMAND_ACTION_LABEL[r.action] ?? r.action)
+                        : `后台任务 · ${JOB_OP_LABEL[r.op] ?? r.op} (${r.op})`,
                   },
                   {
                     title: "版本 / 时刻",
                     key: "rev",
-                    width: 92,
+                    width: 96,
                     render: (_v, r) =>
                       r.rowKind === "command"
-                        ? `rev ${r.expected_revision}`
+                        ? `v${r.expected_revision}`
                         : `${r.sim_time_min.toFixed(1)}m`,
                   },
                   {
                     title: "状态",
                     key: "status",
-                    width: 165,
+                    width: 120,
                     render: (_v, r) => {
                       if (r.rowKind === "command") {
                         return (
@@ -159,8 +157,8 @@ export function AuditTrailPanel({ audit, loading = false }: AuditTrailPanelProps
                         }
                         return (
                           <Typography.Text type="secondary">
-                            命令已受理（rev {r.revision ?? r.expected_revision}
-                            ），后台执行与业务生效请核对同区作业与事件记录
+                            指令已受理（状态版本 v{r.revision ?? r.expected_revision}
+                            ），实际生效情况请结合下方作业与回放事件核对
                           </Typography.Text>
                         );
                       }
@@ -174,7 +172,7 @@ export function AuditTrailPanel({ audit, loading = false }: AuditTrailPanelProps
                       }
                       return (
                         <Typography.Text type="secondary">
-                          {r.finished_at ? "后台作业执行完成" : "后台执行中"}
+                          {r.finished_at ? "后台任务执行完成" : "后台执行中，请稍候…"}
                         </Typography.Text>
                       );
                     },
@@ -238,7 +236,12 @@ export function AuditTrailPanel({ audit, loading = false }: AuditTrailPanelProps
                   { title: "来源", dataIndex: "source", width: 120 },
                   { title: "事件号", dataIndex: "event_id", width: 140 },
                   { title: "实体", dataIndex: "entity_id", width: 110 },
-                  { title: "字段", dataIndex: "field", width: 100 },
+                  {
+                    title: "字段",
+                    dataIndex: "field",
+                    width: 120,
+                    render: (f: string) => OBSERVATION_FIELD_LABEL[f] ?? f,
+                  },
                   {
                     title: "处置结果",
                     dataIndex: "outcome",

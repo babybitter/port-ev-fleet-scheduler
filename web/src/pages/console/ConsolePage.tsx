@@ -53,7 +53,22 @@ import {
   snapshotRun,
 } from "@/shared/api/client";
 import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
+import { COMMAND_ACTION_LABEL, formatUserError } from "@/shared/labels";
 import { usePageTitle } from "@/shared/usePageTitle";
+
+const DISTURBANCE_TYPE_ZH: Record<string, string> = {
+  charger_outage: "充电桩停运",
+  travel_time_surge: "道路通行变慢",
+  urgent_task_surge: "紧急任务集中到达",
+  vehicle_delay: "车辆临时延误",
+};
+
+const QUALITY_FAULT_ZH: Record<string, string> = {
+  missing_soc: "电量缺失隔离",
+  soc_outlier: "电量异常跳变",
+  stale_charger_status: "充电桩状态过期",
+  duplicate_task: "重复任务去重",
+};
 
 type ScopedReceiptEntry = ActionReceiptEntry & { runId?: string };
 
@@ -317,7 +332,7 @@ export function ConsolePage() {
             return;
           }
           setWorldSyncing(false);
-          setWorldSyncError(err instanceof Error ? err.message : String(err));
+          setWorldSyncError(formatUserError(err, "读取实时运行事件失败，请点击重新同步。"));
         }
       };
       void runSync();
@@ -494,7 +509,7 @@ export function ConsolePage() {
         }
       } catch (err) {
         if (mountedRef.current && actionSeq === actionSeqRef.current) {
-          setActionError(err instanceof Error ? err.message : String(err));
+          setActionError(formatUserError(err, "操作未能完成，请检查当前运行状态后重试。"));
         }
       } finally {
         if (mountedRef.current && actionSeq === actionSeqRef.current) {
@@ -516,19 +531,20 @@ export function ConsolePage() {
   const handleCommandSubmission = useCallback(
     async (submission: CommandSubmission): Promise<Command> => {
       if (!effectiveRunId) {
-        throw new Error("请先选择运行");
+        throw new Error("请先选择模拟运行");
       }
       const targetRunId = effectiveRunId;
       let receipt = await runWithSession(() => sendCommand(targetRunId, submission));
+      const eventKey = String(submission.args.event_type ?? submission.args.fault_type ?? "");
       const title =
         submission.action === "disturbance.inject"
-          ? `扰动命令 · ${String(submission.args.event_type ?? "")} (${submission.command_id})`
-          : `观测命令 · ${String(submission.args.fault_type ?? "")} (${submission.command_id})`;
+          ? `突发情况指令 · ${DISTURBANCE_TYPE_ZH[eventKey] ?? eventKey} (${submission.command_id})`
+          : `异常数据指令 · ${QUALITY_FAULT_ZH[eventKey] ?? eventKey} (${submission.command_id})`;
 
       const formatDetail = (cmd: Command) =>
         cmd.status === "acknowledged"
-          ? `命令已受理入队（rev ${cmd.revision ?? cmd.expected_revision}），实际执行状态请查看审计轨迹`
-          : `期望 rev ${cmd.expected_revision}`;
+          ? `指令已受理（当前状态版本 v${cmd.revision ?? cmd.expected_revision}），实际执行结果请查看下方操作与执行记录`
+          : `提交时基于状态版本 v${cmd.expected_revision}`;
 
       const recordIfActive = (cmd: Command) => {
         if (activeRunIdRef.current !== targetRunId) {
@@ -597,17 +613,17 @@ export function ConsolePage() {
   const taskIds = useMemo(() => scenarioDetail?.tasks.map((t) => t.task_id), [scenarioDetail]);
 
   const queryFailureMessage = scenariosQuery.isError
-    ? `场景列表加载失败：${scenariosQuery.error instanceof Error ? scenariosQuery.error.message : "请检查 API 服务"}`
+    ? `场景列表加载失败：${formatUserError(scenariosQuery.error, "请稍后重试。")}`
     : capsQuery.isError
-      ? `策略能力读取失败：${capsQuery.error instanceof Error ? capsQuery.error.message : "请重试"}`
+      ? `调度策略列表读取失败：${formatUserError(capsQuery.error, "请点击重试。")}`
       : runsQuery.isError
-        ? `运行列表加载失败：${runsQuery.error instanceof Error ? runsQuery.error.message : "请检查 API 服务"}`
+        ? `模拟运行列表加载失败：${formatUserError(runsQuery.error, "请稍后重试。")}`
         : scenarioDetailQuery.isError
-          ? `场景主数据加载失败：${scenarioDetailQuery.error instanceof Error ? scenarioDetailQuery.error.message : "三维设施与 2D 拓扑可能退回默认布局"}`
+          ? `场景基础信息加载失败：${formatUserError(scenarioDetailQuery.error, "三维与平面视图将暂时使用默认港区布局。")}`
           : kpiQuery.isError
-            ? `指标数据读取失败：${kpiQuery.error instanceof Error ? kpiQuery.error.message : "请重试"}`
+            ? `核心指标读取失败：${formatUserError(kpiQuery.error, "请点击重试。")}`
             : decisionsQuery.isError || plansQuery.isError || auditQuery.isError
-              ? "部分调度决策、审批或审计数据读取失败，请点击重试刷新。"
+              ? "部分调度决策、审批或执行记录读取失败，请点击重试刷新。"
               : null;
 
   return (
@@ -618,12 +634,12 @@ export function ConsolePage() {
           {effectiveRunId && (
             <Tag color={worldSyncError ? "error" : wsConnected ? "green" : "default"}>
               {worldSyncError
-                ? "事件同步失败"
+                ? "实时同步失败"
                 : worldSyncing
-                  ? "正在同步事件流"
+                  ? "正在同步运行数据…"
                   : wsConnected
-                    ? "实时流已连接"
-                    : "静态/轮询模式"}
+                    ? "实时连接正常"
+                    : "定时刷新模式"}
             </Tag>
           )}
         </Space>
@@ -632,9 +648,38 @@ export function ConsolePage() {
           onChange={(v) => setViewMode(v as "2d" | "3d")}
           options={[
             { label: "3D 数字孪生", value: "3d" },
-            { label: "2D 态势图", value: "2d" },
+            { label: "2D 平面图", value: "2d" },
           ]}
         />
+      </div>
+
+      <div
+        data-testid="workflow-guide-bar"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "6px 12px",
+          padding: "8px 12px",
+          borderRadius: 6,
+          background: "#FFFFFF",
+          border: "1px solid #E2E8F0",
+          fontSize: 12,
+          color: "#475569",
+        }}
+      >
+        <Typography.Text strong style={{ fontSize: 12, color: "#0F172A" }}>
+          新手操作指引：
+        </Typography.Text>
+        <Tag color="teal" style={{ marginInlineEnd: 0 }}>
+          ① 调度台：创建并运行班次模拟
+        </Tag>
+        <span>→</span>
+        <Tag style={{ marginInlineEnd: 0 }}>② 回放台：回看过程与电量变化</Tag>
+        <span>→</span>
+        <Tag style={{ marginInlineEnd: 0 }}>③ 充电配置：设置充电桩、电价与试算</Tag>
+        <span>→</span>
+        <Tag style={{ marginInlineEnd: 0 }}>④ 评估实验室：批量对比不同调度方案</Tag>
       </div>
 
       {queryFailureMessage && (
@@ -665,8 +710,8 @@ export function ConsolePage() {
           type="error"
           showIcon
           data-testid="world-sync-error"
-          title="事件流同步失败"
-          description={`无法读取运行 ${effectiveRunId} 的实时事件流：${worldSyncError}。重试仅恢复事件读取与实时订阅，不会重复提交业务命令。`}
+          title="运行数据同步失败"
+          description={`无法读取运行 ${effectiveRunId} 的最新动态：${worldSyncError} 重试仅恢复画面同步，不会重复提交调度指令。`}
           action={
             <Button
               size="small"
@@ -677,7 +722,7 @@ export function ConsolePage() {
                 startWorldSync(effectiveRunId, gen, () => cancelled || gen !== syncGenRef.current);
               }}
             >
-              重新同步事件流
+              重新同步数据
             </Button>
           }
         />
@@ -778,9 +823,7 @@ export function ConsolePage() {
         loading={kpiQuery.isLoading}
         error={
           kpiQuery.isError
-            ? kpiQuery.error instanceof Error
-              ? kpiQuery.error.message
-              : "KPI 读取失败"
+            ? formatUserError(kpiQuery.error, "核心指标读取失败，请点击重试。")
             : null
         }
         onRetry={() => void kpiQuery.refetch()}
@@ -800,8 +843,8 @@ export function ConsolePage() {
             <Space>
               <span>
                 {viewMode === "3d"
-                  ? "港区三维数字孪生（12 节点 · 17 边 · 3 充电位）"
-                  : "港区二维态势拓扑图（12 节点 · 17 边 · 3 充电位）"}
+                  ? "港区三维实景监控（12 节点 · 17 路段 · 3 充电位）"
+                  : "港区二维平面分布图（12 节点 · 17 路段 · 3 充电位）"}
               </span>
               {selectedRun && <Tag>{selectedRun.scenario_id}</Tag>}
             </Space>
@@ -857,9 +900,9 @@ export function ConsolePage() {
                   id: `PROP-${proposed.plan_id}`,
                   runId: effectiveRunId,
                   kind: "plan_decision",
-                  title: `已生成待审批计划 · ${proposed.plan_id}`,
+                  title: `已生成待审批方案 · ${proposed.plan_id}`,
                   status: "queued",
-                  detail: `基线 rev ${proposed.base_revision}，请点击「审批确认」完成人工处置`,
+                  detail: `基于状态版本 v${proposed.base_revision}，请点击「审批确认」完成处理`,
                   revision: proposed.base_revision,
                 });
                 await refreshAll();
@@ -870,9 +913,9 @@ export function ConsolePage() {
                   id: res.action_id,
                   runId: effectiveRunId,
                   kind: "plan_decision",
-                  title: `计划审批 · ${res.action} (${res.plan_id})`,
+                  title: `方案审批 · ${COMMAND_ACTION_LABEL[res.action] ?? res.action} (${res.plan_id})`,
                   status: res.plan_status,
-                  detail: res.reason ?? `操作者 ${res.actor}`,
+                  detail: res.reason ?? `审批人：${res.actor}`,
                   revision: res.revision,
                 });
                 await refreshAll();

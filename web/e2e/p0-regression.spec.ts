@@ -237,7 +237,7 @@ test.describe("full-stack operational regression", () => {
         .toBe("completed");
     }
     await page.getByRole("button", { name: "刷新控制台" }).click();
-    await expect(page.getByTestId("run-control-bar")).toContainText("100.0 / 480m", {
+    await expect(page.getByTestId("run-control-bar")).toContainText("100.0 / 480 分钟", {
       timeout: 10_000,
     });
 
@@ -277,7 +277,7 @@ test.describe("full-stack operational regression", () => {
         .toBe("completed");
     }
     await page.getByRole("button", { name: "刷新控制台" }).click();
-    await expect(page.getByTestId("run-control-bar")).toContainText("480.0 / 480m", {
+    await expect(page.getByTestId("run-control-bar")).toContainText("480.0 / 480 分钟", {
       timeout: 10_000,
     });
 
@@ -382,18 +382,18 @@ test.describe("full-stack operational regression", () => {
     await dist.getByTestId("toggle-stale-rev-btn").click();
     await dist.getByLabel("事件编号").fill(`STALE-REV-${Date.now()}`);
     await dist.getByTestId("submit-command-btn").click();
-    await expect(page.getByTestId("action-receipt-bar")).toContainText("rejected", {
+    await expect(page.getByTestId("action-receipt-bar")).toContainText("已拒绝", {
       timeout: 10_000,
     });
 
     // Confirm AuditTrailPanel keeps original 3 tabs (命令回执 / 人工审批记录 / 观测回执) and shows real outcomes
     const auditPanel = page.getByTestId("audit-trail-panel");
     await expect(auditPanel.locator('[role="tab"]')).toHaveCount(3);
-    await expect(auditPanel).toContainText("观测回执 5");
+    await expect(auditPanel).toContainText("观测回执 (5)");
     await auditPanel.getByRole("tab", { name: /观测回执/ }).click();
-    await expect(auditPanel).toContainText("quarantined");
-    await expect(auditPanel).toContainText("stale");
-    await expect(auditPanel).toContainText("duplicate");
+    await expect(auditPanel).toContainText("已隔离");
+    await expect(auditPanel).toContainText("已标过期");
+    await expect(auditPanel).toContainText("已去重");
     expect(outageEventId).not.toBe(eventId1);
     expect(errors).toEqual([]);
   });

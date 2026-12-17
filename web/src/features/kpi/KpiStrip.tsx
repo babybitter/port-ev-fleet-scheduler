@@ -1,7 +1,7 @@
 // Ported and adapted from port-logic (优秀开源项目/port-logic/frontend/src/KpiStrip.tsx), Apache-2.0.
 // Clickable KPI cards linking each operational metric to underlying simulation event sequences.
 
-import { Button, Card, Col, Empty, Row, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Col, Empty, Row, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -54,8 +54,8 @@ export function KpiStrip({
       <Card size="small" loading={loading} data-testid="kpi-strip-empty">
         <Typography.Text type="secondary">
           {loading
-            ? "正在加载运行指标（KPI）与事件溯源数据…"
-            : "请选择或创建仿真运行后查看实时运行指标（KPI）与事件溯源。"}
+            ? "正在加载核心调度指标与事件记录，请稍候…"
+            : "请先选择已有模拟运行，或点击上方「创建模拟运行」查看核心调度指标。"}
         </Typography.Text>
       </Card>
     );
@@ -95,10 +95,15 @@ export function KpiStrip({
                 <div
                   style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
                 >
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {card.label}
-                  </Typography.Text>
-                  <Tag style={{ margin: 0, fontSize: 10 }}>{card.refs.length} 事件</Tag>
+                  <Tooltip title={card.tooltip}>
+                    <Typography.Text
+                      type="secondary"
+                      style={{ fontSize: 12, textDecoration: "underline dotted #94A3B8" }}
+                    >
+                      {card.label}
+                    </Typography.Text>
+                  </Tooltip>
+                  <Tag style={{ margin: 0, fontSize: 10 }}>{card.refs.length} 条事件</Tag>
                 </div>
                 <div
                   style={{
@@ -131,10 +136,10 @@ export function KpiStrip({
           title={
             <Space>
               <Typography.Text strong>
-                KPI 溯源：{activeCard.label}（关联 {activeCard.refs.length} 条事件）
+                指标事件追溯：{activeCard.label}（关联 {activeCard.refs.length} 条事件）
               </Typography.Text>
               <Tag color={kpi.source === "database" ? "blue" : "cyan"}>
-                {kpi.source === "database" ? "落库结算" : "实时事件核算"}
+                {kpi.source === "database" ? "班次汇总结果" : "实时动态统计"}
               </Tag>
             </Space>
           }
@@ -145,7 +150,7 @@ export function KpiStrip({
                 type="link"
                 onClick={() => void navigate(`/replay?run_id=${encodeURIComponent(kpi.run_id)}`)}
               >
-                去回放台深入查看
+                前往回放台查看
               </Button>
               <Button size="small" onClick={() => setSelectedKey(null)}>
                 收起溯源
@@ -155,7 +160,7 @@ export function KpiStrip({
         >
           {activeCard.refs.length === 0 ? (
             <Empty
-              description="当前时刻该指标暂无触发事件记录"
+              description="当前时刻该指标暂无关联事件记录"
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           ) : (
@@ -172,7 +177,7 @@ export function KpiStrip({
                   render: (seq: number) => <Typography.Text code>#{seq}</Typography.Text>,
                 },
                 {
-                  title: "时刻",
+                  title: "发生时刻",
                   dataIndex: "t",
                   width: 90,
                   render: (t: number, row) => (
@@ -207,8 +212,8 @@ export function KpiStrip({
                     );
                   },
                 },
-                { title: "主体", dataIndex: "entity", width: 100 },
-                { title: "明细", dataIndex: "detail" },
+                { title: "涉及对象", dataIndex: "entity", width: 100 },
+                { title: "事件说明", dataIndex: "detail" },
               ]}
             />
           )}

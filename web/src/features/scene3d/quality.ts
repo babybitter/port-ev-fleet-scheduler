@@ -83,7 +83,7 @@ export function useDetail(): boolean {
 }
 
 export const QUALITY_LABELS: Record<QualityTier, string> = {
-  0: "流畅 (无阴影)",
-  1: "均衡 (512 阴影)",
-  2: "高画质 (1024 阴影 · 1.5x DPR)",
+  0: "流畅画质（无阴影）",
+  1: "均衡画质（标准阴影）",
+  2: "高画质（高清阴影 · 1.5 倍像素）",
 };

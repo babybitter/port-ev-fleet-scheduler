@@ -14,7 +14,59 @@ import { useMemo } from "react";
 
 import type { ChargeSessionWorld, TaskWorld, WorldState } from "@/features/world";
 import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
+import { eventInfo, type EventType } from "@/shared/api/generated/event-catalog";
 import { EChartPanel } from "@/shared/components/EChartPanel";
+
+const VEHICLE_ACTIVITY_LABEL: Record<string, string> = {
+  idle: "空闲待命",
+  moving_empty: "空载行驶",
+  moving_loaded: "载货运输",
+  handling: "装卸作业",
+  queued: "排队等充",
+  charging: "充电中",
+  unavailable: "临时延误",
+  quarantined: "数据隔离",
+};
+
+const QUALITY_STATUS_LABEL: Record<string, string> = {
+  valid: "正常",
+  missing_soc: "电量缺失（隔离）",
+  soc_outlier: "电量异常跳变（隔离）",
+  stale: "数据已过期",
+};
+
+const SOC_ALERT_LABEL: Record<string, string> = {
+  ok: "正常",
+  low: "电量偏低",
+  critical: "电量告急",
+  invalid: "数据无效",
+};
+
+const TASK_STATUS_LABEL: Record<string, string> = {
+  pending: "待下达",
+  released: "待分配",
+  assigned: "已派车",
+  started: "执行中",
+  completed: "已完成",
+  completed_after_shift: "班后完成",
+  unassigned_no_feasible_vehicle: "无可用车辆",
+  cancelled: "已取消",
+};
+
+const CHARGER_STATUS_LABEL: Record<string, string> = {
+  available: "空闲可用",
+  occupied: "充电占用",
+  out_of_service: "停运维护",
+  stale: "状态过期",
+};
+
+const CHARGE_REASON_LABEL: Record<string, string> = {
+  target_reached: "已达目标电量",
+  need_covered: "已满足任务电量",
+  outage: "充电桩停运中断",
+  preempted: "调度调整",
+  shift_end: "班次结束",
+};
 
 import {
   buildChargerTimelineIntervals,
@@ -94,22 +146,22 @@ export function EntityInspectorDrawer({
       tooltip: {
         trigger: "axis",
       },
-      grid: { left: 44, right: 16, top: 24, bottom: 28 },
+      grid: { left: 52, right: 24, top: 24, bottom: 28 },
       xAxis: {
         type: "value",
         min: 0,
         max: maxShift,
-        name: "min",
+        name: "分钟",
       },
       yAxis: {
         type: "value",
         min: 0,
         max: 100,
-        name: "SOC%",
+        name: "剩余电量 (%)",
       },
       series: [
         {
-          name: `${activeId} SOC%`,
+          name: `${activeId} 剩余电量`,
           type: "line",
           smooth: false,
           showSymbol: true,
@@ -145,12 +197,12 @@ export function EntityInspectorDrawer({
       tooltip: {
         trigger: "item",
       },
-      grid: { left: 120, right: 18, top: 22, bottom: 28 },
+      grid: { left: 120, right: 24, top: 22, bottom: 28 },
       xAxis: {
         type: "value",
         min: 0,
         max: maxShift,
-        name: "min",
+        name: "分钟",
       },
       yAxis: {
         type: "category",
@@ -267,9 +319,11 @@ export function EntityInspectorDrawer({
           <>
             <Descriptions size="small" bordered column={3}>
               <Descriptions.Item label="状态">
-                <Tag color="blue">{vehicle.activity}</Tag>
+                <Tag color="blue">
+                  {VEHICLE_ACTIVITY_LABEL[vehicle.activity] ?? vehicle.activity}
+                </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="当前电量">
+              <Descriptions.Item label="剩余电量">
                 {vehicle.socUnknown ? (
                   <Tag color="default" data-testid="drawer-soc-unknown">
                     未知（缺少电池容量）
@@ -278,25 +332,27 @@ export function EntityInspectorDrawer({
                   `${vehicle.socPct.toFixed(1)}%`
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="所在节点">{vehicle.nodeId}</Descriptions.Item>
+              <Descriptions.Item label="所在位置">{vehicle.nodeId}</Descriptions.Item>
               <Descriptions.Item label="当前任务">
                 {vehicle.currentTaskId ?? "无"}
               </Descriptions.Item>
               <Descriptions.Item label="数据质量">
                 <Tag color={vehicle.qualityStatus === "valid" ? "green" : "purple"}>
-                  {vehicle.qualityStatus}
+                  {QUALITY_STATUS_LABEL[vehicle.qualityStatus] ?? vehicle.qualityStatus}
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="电量告警">
-                <Tag color={vehicle.socAlert === "ok" ? "green" : "red"}>{vehicle.socAlert}</Tag>
+                <Tag color={vehicle.socAlert === "ok" ? "green" : "red"}>
+                  {SOC_ALERT_LABEL[vehicle.socAlert] ?? vehicle.socAlert}
+                </Tag>
               </Descriptions.Item>
             </Descriptions>
 
             <div>
-              <Typography.Text strong>车辆 SOC 轨迹</Typography.Text>
+              <Typography.Text strong>车辆剩余电量变化曲线</Typography.Text>
               {socPoints.length === 0 && vehicle.socUnknown ? (
                 <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
-                  当前无有效 SOC 事件且缺少电池容量上下文，不绘制占位 50% 曲线。
+                  当前无有效电量事件且缺少电池容量信息，不绘制占位 50% 曲线。
                 </Typography.Text>
               ) : null}
               <EChartPanel option={socChartOption} height={220} testId="vehicle-soc-chart" />
@@ -316,11 +372,16 @@ export function EntityInspectorDrawer({
                     key: "route",
                     render: (_v, t) => `${t.originNode ?? "?"} → ${t.destinationNode ?? "?"}`,
                   },
-                  { title: "状态", dataIndex: "status", width: 110 },
                   {
-                    title: "逾期(m)",
+                    title: "状态",
+                    dataIndex: "status",
+                    width: 110,
+                    render: (st: string) => TASK_STATUS_LABEL[st] ?? st,
+                  },
+                  {
+                    title: "逾期 (分钟)",
                     dataIndex: "tardinessMin",
-                    width: 80,
+                    width: 88,
                     render: (v: number | null) => (v !== null ? v.toFixed(1) : "-"),
                   },
                 ]}
@@ -328,7 +389,7 @@ export function EntityInspectorDrawer({
             </div>
 
             <div>
-              <Typography.Text strong>充电会话明细 ({entitySessions.length})</Typography.Text>
+              <Typography.Text strong>充电记录明细 ({entitySessions.length})</Typography.Text>
               <Table<ChargeSessionWorld>
                 rowKey="sessionId"
                 size="small"
@@ -353,12 +414,17 @@ export function EntityInspectorDrawer({
                     render: (v: number | null) => (v !== null ? `${v.toFixed(1)}m` : "进行中"),
                   },
                   {
-                    title: "充电量(kWh)",
+                    title: "充电量 (kWh)",
                     dataIndex: "energyKwh",
                     width: 100,
                     render: (v: number | null) => (v !== null ? v.toFixed(1) : "-"),
                   },
-                  { title: "原因", dataIndex: "reason", width: 120 },
+                  {
+                    title: "结束原因",
+                    dataIndex: "reason",
+                    width: 120,
+                    render: (r: string) => CHARGE_REASON_LABEL[r] ?? r,
+                  },
                 ]}
               />
             </div>
@@ -370,7 +436,7 @@ export function EntityInspectorDrawer({
             <Descriptions size="small" bordered column={3}>
               <Descriptions.Item label="状态">
                 <Tag color={charger.status === "available" ? "green" : "blue"}>
-                  {charger.status}
+                  {CHARGER_STATUS_LABEL[charger.status] ?? charger.status}
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="当前占用车">
@@ -389,7 +455,7 @@ export function EntityInspectorDrawer({
             </div>
 
             <div>
-              <Typography.Text strong>充电会话明细 ({entitySessions.length})</Typography.Text>
+              <Typography.Text strong>充电记录明细 ({entitySessions.length})</Typography.Text>
               <Table<ChargeSessionWorld>
                 rowKey="sessionId"
                 size="small"
@@ -414,7 +480,7 @@ export function EntityInspectorDrawer({
                     render: (v: number | null) => (v !== null ? `${v.toFixed(1)}m` : "进行中"),
                   },
                   {
-                    title: "SOC变化",
+                    title: "电量变化",
                     key: "soc",
                     render: (_v, s) =>
                       `${s.socBeforePct.toFixed(0)}% → ${s.socAfterPct?.toFixed(0) ?? "?"}%`,
@@ -427,19 +493,22 @@ export function EntityInspectorDrawer({
 
         {kind === "task" && task && (
           <Descriptions size="small" bordered column={2}>
-            <Descriptions.Item label="状态">{task.status}</Descriptions.Item>
+            <Descriptions.Item label="状态">
+              {TASK_STATUS_LABEL[task.status] ?? task.status}
+            </Descriptions.Item>
             <Descriptions.Item label="执行车辆">{task.vehicleId ?? "未分配"}</Descriptions.Item>
             <Descriptions.Item label="起终点">
               {task.originNode ?? "?"} → {task.destinationNode ?? "?"}
             </Descriptions.Item>
-            <Descriptions.Item label="时间窗">
+            <Descriptions.Item label="允许执行时间窗">
               {task.releaseMin?.toFixed(1) ?? "?"}m – {task.deadlineMin?.toFixed(1) ?? "?"}m
             </Descriptions.Item>
             <Descriptions.Item label="实际起止">
               {task.actualStartMin?.toFixed(1) ?? "-"}m – {task.actualFinishMin?.toFixed(1) ?? "-"}m
             </Descriptions.Item>
-            <Descriptions.Item label="逾期 / 能耗">
-              {task.tardinessMin?.toFixed(1) ?? "0.0"}m / {task.energyKwh?.toFixed(2) ?? "-"} kWh
+            <Descriptions.Item label="逾期 / 耗电量">
+              {task.tardinessMin?.toFixed(1) ?? "0.0"} 分钟 / {task.energyKwh?.toFixed(2) ?? "-"}{" "}
+              kWh
             </Descriptions.Item>
           </Descriptions>
         )}
@@ -468,7 +537,11 @@ export function EntityInspectorDrawer({
                   </Button>
                 ),
               },
-              { title: "类型", dataIndex: "type" },
+              {
+                title: "事件类型",
+                dataIndex: "type",
+                render: (type: string) => eventInfo(type as EventType)?.label ?? type,
+              },
             ]}
           />
         </div>

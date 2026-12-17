@@ -9,11 +9,17 @@ export interface DecisionRationalePanelProps {
 }
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
-  assign: "派单 (assign)",
+  assign: "安排任务 (assign)",
   give_up: "未派单 (give_up)",
-  charge: "充电 (charge)",
-  rebalance: "调拨 (rebalance)",
-  hold: "暂缓 (hold)",
+  charge: "安排充电 (charge)",
+  rebalance: "空车调拨 (rebalance)",
+  hold: "暂缓等待 (hold)",
+};
+
+const CANDIDATE_OUTCOME_LABELS: Record<string, string> = {
+  selected: "已选中",
+  rejected: "未采用",
+  candidate: "备选方案",
 };
 
 export function DecisionRationalePanel({ page, loading = false }: DecisionRationalePanelProps) {
@@ -51,7 +57,7 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
           size="small"
           allowClear
           style={{ width: "100%", maxWidth: 190, minWidth: 0 }}
-          placeholder="筛选车号/任务/理由..."
+          placeholder="搜索车号/任务/理由..."
           value={filterText}
           onChange={(e) => setFilterText(e.target.value)}
         />
@@ -63,13 +69,13 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
         style={{ display: "block", fontSize: 11, marginBottom: 8 }}
       >
         筛选范围：仅在当前已加载的最近 {items.length} / 共 {total}{" "}
-        条决策内按完整对象编号（车号、任务号）或理由检索；展开行最多展示前 6 项候选对比。
+        条决策内按完整对象编号（车号、任务号）或理由检索；展开行最多展示前 6 项备选方案对比。
       </Typography.Text>
       {filtered.length === 0 && !loading ? (
         <Empty
           description={
             items.length === 0
-              ? "尚无派单与充电决策记录，可点击上方「单步决策」或「推进 +60m」推进至下一决策点。"
+              ? "尚无调度决策记录，可点击上方「推进下一步」或「推进 60 分钟」查看派单与充电安排。"
               : "当前筛选条件下暂无匹配决策，请清空筛选词后查看。"
           }
           image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -86,16 +92,19 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
             expandedRowRender: (rec) => (
               <div style={{ fontSize: 12, maxWidth: "100%", overflowX: "auto" }}>
                 <Typography.Text type="secondary">
-                  决策输入指纹 (inputs_hash)：<code>{rec.inputs_hash.slice(0, 16)}…</code> ·
-                  求解耗时 {rec.compute_ms.toFixed(2)} ms · 对比候选 ({rec.candidates.length}
+                  输入校验指纹 (inputs_hash)：<code>{rec.inputs_hash.slice(0, 16)}…</code> ·
+                  计算用时 {rec.compute_ms.toFixed(2)} ms · 备选方案对比 ({rec.candidates.length}
                   {rec.candidates.length > 6 ? "，仅展示前 6 项" : ""})
                 </Typography.Text>
                 {rec.candidates.length > 0 && (
                   <Space orientation="vertical" size={2} style={{ display: "flex", marginTop: 6 }}>
                     {rec.candidates.slice(0, 6).map((c, idx) => (
                       <Typography.Text key={idx} style={{ fontSize: 11 }}>
-                        <Tag>{String(c.outcome ?? "candidate")}</Tag>
-                        得分={typeof c.score === "number" ? c.score.toFixed(2) : "-"}{" "}
+                        <Tag>
+                          {CANDIDATE_OUTCOME_LABELS[String(c.outcome ?? "candidate")] ??
+                            String(c.outcome ?? "备选方案")}
+                        </Tag>
+                        综合评分={typeof c.score === "number" ? c.score.toFixed(2) : "-"}{" "}
                         <code>{JSON.stringify(c.action ?? c)}</code>
                       </Typography.Text>
                     ))}
@@ -118,7 +127,7 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
               render: (t: number) => `${t.toFixed(1)}m`,
             },
             {
-              title: "动作与主体",
+              title: "动作与对象",
               key: "subject",
               width: 170,
               render: (_v, r) => (

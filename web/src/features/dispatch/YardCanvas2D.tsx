@@ -121,13 +121,13 @@ export function YardCanvas2D({
       }}
     >
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <Tag color="blue">载货</Tag>
-        <Tag color="gold">空驶/赴充</Tag>
+        <Tag color="blue">载货行驶</Tag>
+        <Tag color="gold">空驶 / 赴充</Tag>
         <Tag color="cyan">充电中</Tag>
         <Tag color="purple">数据隔离</Tag>
-        <Tag color="red">延迟</Tag>
+        <Tag color="red">临时延误</Tag>
         <span style={{ marginLeft: "auto", fontSize: 12, color: "#64748B" }}>
-          时刻 {world.simTimeMin.toFixed(1)}m · {vehicles.length} 辆集卡
+          当前时刻 {world.simTimeMin.toFixed(1)} 分钟 · {vehicles.length} 辆集卡
         </span>
       </div>
 
@@ -135,7 +135,7 @@ export function YardCanvas2D({
         viewBox={`0 0 ${vbW} ${vbH}`}
         style={{ width: "100%", height: height - 46, display: "block" }}
         role="img"
-        aria-label="港区二维路网态势图"
+        aria-label="港区二维路网平面图"
       >
         {edges.map((e) => {
           const a = nodeCoords.get(e.from);
@@ -217,9 +217,9 @@ export function YardCanvas2D({
             : outage
               ? "停运"
               : busy
-                ? "占用"
+                ? "充电占用"
                 : stale
-                  ? "遥测过期"
+                  ? "状态过期"
                   : "空闲可用";
           return (
             <g key={c.id} data-charger-status={live?.status ?? "unknown"}>
@@ -263,9 +263,9 @@ export function YardCanvas2D({
           const cx = pt.sx + ox;
           const cy = pt.sy + oy;
           const selected = selectedVehicleId === v.vehicleId;
-          const socText = v.socUnknown ? "SOC未知" : `${v.socPct.toFixed(0)}%`;
+          const socText = v.socUnknown ? "电量未知" : `${v.socPct.toFixed(0)}%`;
           const stateCode = vehicleStateBadgeText(v);
-          const ariaDesc = `${v.vehicleId}，状态 ${stateCode}，电量 ${socText}`;
+          const ariaDesc = `${v.vehicleId}，状态 ${stateCode}，剩余电量 ${socText}`;
           return (
             <g
               key={v.vehicleId}

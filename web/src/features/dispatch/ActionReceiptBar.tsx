@@ -27,11 +27,11 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  queued: "已入队 (queued)",
-  acknowledged: "已受理入队 (acknowledged)",
-  approved: "已采纳 (approved)",
-  rejected: "已拒绝 (rejected)",
-  failed: "失败 (failed)",
+  queued: "排队处理中",
+  acknowledged: "已受理入队",
+  approved: "已采纳",
+  rejected: "已拒绝",
+  failed: "执行失败",
 };
 
 export function ActionReceiptBar({ receipts }: ActionReceiptBarProps) {
@@ -73,7 +73,7 @@ export function ActionReceiptBar({ receipts }: ActionReceiptBarProps) {
               <Typography.Text type={isErr ? "danger" : "secondary"} style={{ fontSize: 12 }}>
                 {r.error ? `拒绝原因：${r.error}` : r.detail}
               </Typography.Text>
-              {r.revision !== null && r.revision !== undefined && <Tag>rev {r.revision}</Tag>}
+              {r.revision !== null && r.revision !== undefined && <Tag>状态版本 v{r.revision}</Tag>}
             </Space>
             <Button
               size="small"

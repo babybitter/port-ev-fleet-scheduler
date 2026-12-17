@@ -235,16 +235,16 @@ export function PortSceneView({
           <Alert
             type="warning"
             showIcon
-            title="三维图形上下文已中断"
+            title="三维图形画面暂时中断"
             description={
               canSwitchTo2D
-                ? "浏览器 WebGL 上下文暂不可用，等待恢复中；也可切换「2D 态势图」继续查看调度状态。"
-                : "浏览器 WebGL 上下文暂不可用，正在等待恢复；时间轴与下方事件账本及实体检视抽屉仍可正常使用。"
+                ? "当前浏览器的三维渲染（WebGL）暂不可用，正在等待恢复；也可先切换「2D 平面图」继续查看调度状态。"
+                : "当前浏览器的三维渲染（WebGL）暂不可用，正在等待恢复；时间轴、下方事件账本及实体检视抽屉仍可正常使用。"
             }
             action={
               canSwitchTo2D && onSwitchTo2D ? (
                 <Button size="small" onClick={onSwitchTo2D}>
-                  切换 2D 态势图
+                  切换 2D 平面图
                 </Button>
               ) : undefined
             }
@@ -269,8 +269,8 @@ export function PortSceneView({
             y: e.clientY - rect.top,
             title: vid,
             detail: pose
-              ? `实时插值位置 (${pose.x.toFixed(1)}, ${pose.z.toFixed(1)})`
-              : "点击左侧预设可聚焦并跟随",
+              ? `实时位置 (${pose.x.toFixed(1)}, ${pose.z.toFixed(1)})`
+              : "点击左侧视角按钮可聚焦并跟随",
           });
         }}
         onPointerLeave={() => setHoverInfo(null)}
@@ -291,7 +291,8 @@ export function PortSceneView({
               }}
             >
               <div>
-                三维视图初始化失败：{error instanceof Error ? error.message : String(error)}
+                三维视图加载失败，请重试渲染：
+                {error instanceof Error ? error.message : String(error)}
               </div>
               <Button size="small" onClick={reset}>
                 重试渲染
@@ -313,7 +314,7 @@ export function PortSceneView({
                 }}
               >
                 <Spin size="small" />
-                <span>正在按需加载三维港区场景…</span>
+                <span>正在按需加载三维港区画面…</span>
               </div>
             }
           >

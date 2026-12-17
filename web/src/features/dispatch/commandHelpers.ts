@@ -3,7 +3,7 @@ import type { CommandSubmission, DisturbanceFormKind, DisturbancePreset } from "
 export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   {
     key: "charger_outage",
-    label: "扰动1 · 充电位停运",
+    label: "扰动1 · 充电桩停运",
     kind: "disturbance",
     eventType: "charger_outage",
     targetId: "C01",
@@ -23,7 +23,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   },
   {
     key: "urgent_task_surge",
-    label: "扰动3 · 紧急任务波峰",
+    label: "扰动3 · 紧急任务集中到达",
     kind: "disturbance",
     eventType: "urgent_task_surge",
     targetId: "task_arrival_stream",
@@ -33,7 +33,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   },
   {
     key: "vehicle_delay",
-    label: "扰动4 · 车辆延迟不可用",
+    label: "扰动4 · 车辆临时延误",
     kind: "disturbance",
     eventType: "vehicle_delay",
     targetId: "V01",
@@ -43,7 +43,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   },
   {
     key: "missing_soc",
-    label: "质量1 · SOC 缺失隔离",
+    label: "质量1 · 电量缺失隔离",
     kind: "quality",
     eventType: "missing_soc",
     targetId: "V01",
@@ -53,7 +53,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   },
   {
     key: "soc_outlier",
-    label: "质量2 · SOC 异常跳变",
+    label: "质量2 · 电量异常跳变",
     kind: "quality",
     eventType: "soc_outlier",
     targetId: "V01",
@@ -63,7 +63,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
   },
   {
     key: "stale_charger_status",
-    label: "质量3 · 充电桩过时遥测",
+    label: "质量3 · 充电桩状态过期",
     kind: "quality",
     eventType: "stale_charger_status",
     targetId: "C01",
@@ -188,48 +188,48 @@ export function validateCommandBeforeSubmit(params: {
     }
     if (!Number.isFinite(params.startMin) || params.startMin < params.currentSimTimeMin) {
       errors.push(
-        `生效时刻 (${params.startMin}m) 早于当前仿真时刻 (${params.currentSimTimeMin.toFixed(2)}m)，内核将拒绝该扰动。`,
+        `生效时刻 (${params.startMin} 分钟) 早于当前模拟时刻 (${params.currentSimTimeMin.toFixed(2)} 分钟)，请调大生效时刻。`,
       );
     } else if (params.startMin > params.currentSimTimeMin) {
       warnings.push(
-        `已预约在未来时刻 ${params.startMin}m 生效（当前 ${params.currentSimTimeMin.toFixed(1)}m），需推进仿真至该时刻后核对生效与重排。`,
+        `已预约在未来时刻 ${params.startMin} 分钟生效（当前 ${params.currentSimTimeMin.toFixed(1)} 分钟），需推进模拟至该时刻后查看生效与重排。`,
       );
     }
 
     if (params.eventType === "charger_outage") {
       if (!target) {
-        errors.push("充电位停运必须填写有效的充电位编号（如 S006-C01）。");
+        errors.push("充电桩停运必须填写有效的充电桩编号（如 S006-C01）。");
       } else if (params.chargerIds?.length && !params.chargerIds.includes(target)) {
-        errors.push(`充电位 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
+        errors.push(`充电桩 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
       }
     } else if (params.eventType === "vehicle_delay") {
       if (!target) {
-        errors.push("车辆延迟必须填写有效的车辆编号（如 S006-V01）。");
+        errors.push("车辆临时延误必须填写有效的车辆编号（如 S006-V01）。");
       } else if (params.vehicleIds?.length && !params.vehicleIds.includes(target)) {
-        errors.push(`车辆 ${target} 不在当前场景 (${sid ?? "当前"})的车队列表中。`);
+        errors.push(`车辆 ${target} 不在当前场景 (${sid ?? "当前"}) 的车队列表中。`);
       }
     } else if (params.eventType === "travel_time_surge") {
       if (target !== "" && target !== "all_edges") {
-        errors.push("道路通行变慢的目标必须为 all_edges 或留空（全路网生效）。");
+        errors.push("道路通行变慢的目标必须为 all_edges 或留空（全港区道路生效）。");
       }
     } else if (params.eventType === "urgent_task_surge") {
       if (target !== "" && target !== "task_arrival_stream") {
-        errors.push("紧急任务波峰的目标必须为 task_arrival_stream 或留空（任务到达流）。");
+        errors.push("紧急任务集中到达的目标必须为 task_arrival_stream 或留空（全局任务流）。");
       }
       if (Math.round(params.magnitude) < 1) {
-        errors.push("紧急任务波峰的新增任务数必须至少为 1。");
+        errors.push("紧急任务集中到达的新增任务数必须至少为 1 项。");
       }
     }
   } else {
     if (!target) {
-      errors.push("异常数据观测必须填写目标对象完整编号。");
+      errors.push("异常数据模拟必须填写目标对象完整编号。");
     } else if (params.eventType === "duplicate_task") {
       if (params.taskIds?.length && !params.taskIds.includes(target)) {
         errors.push(`任务 ${target} 不在当前场景 (${sid ?? "当前"}) 的任务列表中。`);
       }
     } else if (params.eventType === "stale_charger_status") {
       if (params.chargerIds?.length && !params.chargerIds.includes(target)) {
-        errors.push(`充电位 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
+        errors.push(`充电桩 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
       }
     } else if (params.eventType === "missing_soc" || params.eventType === "soc_outlier") {
       if (params.vehicleIds?.length && !params.vehicleIds.includes(target)) {

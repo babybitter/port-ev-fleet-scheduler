@@ -160,7 +160,7 @@ describe("PortSceneView & ConsolePage", () => {
       <PortSceneView canSwitchTo2D onSwitchTo2D={onSwitch2D} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "lose-context" }));
-    fireEvent.click(screen.getByRole("button", { name: "切换 2D 态势图" }));
+    fireEvent.click(screen.getByRole("button", { name: "切换 2D 平面图" }));
     expect(onSwitch2D).toHaveBeenCalledTimes(1);
     unmount2D();
   });
