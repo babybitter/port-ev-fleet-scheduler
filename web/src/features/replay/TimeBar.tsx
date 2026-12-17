@@ -142,7 +142,7 @@ export function TimeBar({
             disabled={!selectedRunId || (!canGoLive && !isLive)}
             onClick={onGoLive}
           >
-            实时跟踪 (LIVE)
+            实时跟踪
           </Button>
           <Button
             size="small"

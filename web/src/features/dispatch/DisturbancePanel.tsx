@@ -61,10 +61,10 @@ export interface DisturbancePanelProps {
 }
 
 const DISTURBANCE_EVENT_OPTIONS = [
-  { value: "charger_outage", label: "充电桩停运 (charger_outage)" },
-  { value: "travel_time_surge", label: "道路通行变慢 (travel_time_surge)" },
-  { value: "urgent_task_surge", label: "紧急任务集中到达 (urgent_task_surge)" },
-  { value: "vehicle_delay", label: "车辆临时延误 (vehicle_delay)" },
+  { value: "charger_outage", label: "充电桩停运" },
+  { value: "travel_time_surge", label: "道路通行变慢" },
+  { value: "urgent_task_surge", label: "紧急任务集中到达" },
+  { value: "vehicle_delay", label: "车辆临时延误" },
 ];
 
 export function DisturbancePanel({
@@ -325,7 +325,7 @@ export function DisturbancePanel({
         <Row gutter={[8, 8]}>
           <Col xs={12} md={6}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              事件编号 (event_id)
+              事件编号
             </Typography.Text>
             <Input
               size="small"
@@ -342,7 +342,7 @@ export function DisturbancePanel({
           </Col>
           <Col xs={12} md={6}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              目标对象 (target_id)
+              目标对象
             </Typography.Text>
             <Input
               size="small"
@@ -403,7 +403,7 @@ export function DisturbancePanel({
           ) : (
             <Col xs={12} md={6}>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                字段与观测值 ({field})
+                观测字段与模拟值（{field}）
               </Typography.Text>
               <Input
                 size="small"

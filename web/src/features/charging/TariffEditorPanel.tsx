@@ -34,10 +34,10 @@ export interface TariffEditorPanelProps {
 }
 
 const PERIOD_TYPE_OPTIONS: Array<{ value: TariffPeriodType; label: string }> = [
-  { value: "valley", label: "低谷时段 (valley)" },
-  { value: "flat", label: "平时时段 (flat)" },
-  { value: "peak", label: "高峰时段 (peak)" },
-  { value: "sharp", label: "尖峰时段 (sharp)" },
+  { value: "valley", label: "低谷时段" },
+  { value: "flat", label: "平时时段" },
+  { value: "peak", label: "高峰时段" },
+  { value: "sharp", label: "尖峰时段" },
 ];
 
 const SHIFT_OPTIONS = [

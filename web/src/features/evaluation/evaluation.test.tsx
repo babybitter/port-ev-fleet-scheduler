@@ -311,7 +311,7 @@ describe("EvaluationPage & EvaluationWorkbench", () => {
     );
     expect(screen.getByTestId("eval-regime-chart")).toBeDefined();
     expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain(
-      "rolling_heuristic-vs-fcfs_baseline",
+      "20 分钟滚动启发式 对比 先到先服务（基础对照）",
     );
     expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain("pp");
     expect(screen.getByTestId("eval-paired-delta-section").textContent).toContain("优");

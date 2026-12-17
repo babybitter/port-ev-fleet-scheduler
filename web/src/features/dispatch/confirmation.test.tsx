@@ -366,7 +366,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
 
     // Open modal -> test reject validation (blank reason blocked) -> then reject with reason
     fireEvent.click(screen.getByTestId("approve-plan-btn-R-CONF:P2"));
-    const rejectRadio = screen.getByText("拒绝 (Reject)").closest("label")!.querySelector("input")!;
+    const rejectRadio = screen.getByText("拒绝").closest("label")!.querySelector("input")!;
     fireEvent.click(rejectRadio);
     fireEvent.click(screen.getByRole("button", { name: /提\s*交\s*审\s*批/ }));
     await waitFor(() => expect(screen.getByText("拒绝计划必须填写原因。")).toBeDefined());
@@ -381,7 +381,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
 
     // Re-open -> test invalid JSON in modify -> then valid JSON modify
     fireEvent.click(screen.getByTestId("approve-plan-btn-R-CONF:P2"));
-    const modRadio = screen.getByText("修改 (Modify)").closest("label")!.querySelector("input")!;
+    const modRadio = screen.getByText("修改").closest("label")!.querySelector("input")!;
     fireEvent.click(modRadio);
     fireEvent.change(screen.getByLabelText("修改差异 JSON"), { target: { value: "{bad json" } });
     fireEvent.click(screen.getByRole("button", { name: /提\s*交\s*审\s*批/ }));
@@ -450,9 +450,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
         />
       </Providers>,
     );
-    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
-      "未派单 (give_up)",
-    );
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain("未派单");
   });
 
   it("renders AuditTrailPanel across Commands, User Actions, and Observation Receipts tabs", async () => {
@@ -499,7 +497,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
 
     const typeCombo = screen.getByRole("combobox", { name: "扰动类型" });
     fireEvent.mouseDown(typeCombo);
-    fireEvent.click(await screen.findByText("车辆临时延误 (vehicle_delay)"));
+    fireEvent.click(await screen.findByText("车辆临时延误"));
 
     rerender(
       <Providers>
@@ -598,7 +596,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
 
     const typeCombo = screen.getByRole("combobox", { name: "扰动类型" });
     fireEvent.mouseDown(typeCombo);
-    fireEvent.click(await screen.findByText("车辆临时延误 (vehicle_delay)"));
+    fireEvent.click(await screen.findByText("车辆临时延误"));
     fireEvent.click(screen.getByTestId("submit-command-btn"));
 
     await waitFor(() => expect(submittedCmds).toHaveLength(1));
@@ -607,7 +605,7 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
     expect(Number(submittedCmds[0]!.args.start_min)).toBeGreaterThanOrEqual(72.2);
 
     fireEvent.mouseDown(typeCombo);
-    fireEvent.click(await screen.findByText("紧急任务集中到达 (urgent_task_surge)"));
+    fireEvent.click(await screen.findByText("紧急任务集中到达"));
     fireEvent.change(screen.getByLabelText("目标实体"), { target: { value: "" } });
     fireEvent.click(screen.getByTestId("submit-command-btn"));
 

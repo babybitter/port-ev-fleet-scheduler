@@ -104,7 +104,7 @@ async function submitCommandAndSync(
       )
       .toBeGreaterThanOrEqual(expectedRev);
     await page.getByRole("button", { name: "刷新控制台" }).click();
-    await expect(dist).toContainText(`当前版本 rev ${expectedRev}`, { timeout: 10_000 });
+    await expect(dist).toContainText(`当前状态版本 v${expectedRev}`, { timeout: 10_000 });
   }
   return cmd.command_id;
 }
@@ -195,7 +195,7 @@ test.describe("full-stack operational regression", () => {
 
     // 1. Dropdown select vehicle_delay -> check auto event_id_1
     await dist.getByRole("combobox", { name: "扰动类型" }).click();
-    await page.locator(".ant-select-item-option", { hasText: "vehicle_delay" }).first().click();
+    await page.locator(".ant-select-item-option", { hasText: "车辆临时延误" }).first().click();
     await expect(dist.getByLabel("目标实体")).toHaveValue("S006-V01");
     const eventId1 = await dist.getByLabel("事件编号").inputValue();
 
@@ -243,7 +243,7 @@ test.describe("full-stack operational regression", () => {
 
     // 2. Dropdown switch to urgent_task_surge -> auto event_id MUST advance to a new distinct ID!
     await dist.getByRole("combobox", { name: "扰动类型" }).click();
-    await page.locator(".ant-select-item-option", { hasText: "urgent_task_surge" }).first().click();
+    await page.locator(".ant-select-item-option", { hasText: "紧急任务集中到达" }).first().click();
     await dist.getByLabel("目标实体").fill("");
     const eventId2 = await dist.getByLabel("事件编号").inputValue();
     expect(eventId2).not.toBe(eventId1);

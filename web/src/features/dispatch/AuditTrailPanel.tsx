@@ -105,7 +105,7 @@ export function AuditTrailPanel({ audit, loading = false }: AuditTrailPanelProps
                     render: (_v, r) =>
                       r.rowKind === "command"
                         ? (COMMAND_ACTION_LABEL[r.action] ?? r.action)
-                        : `后台任务 · ${JOB_OP_LABEL[r.op] ?? r.op} (${r.op})`,
+                        : `后台任务 · ${JOB_OP_LABEL[r.op] ?? r.op}`,
                   },
                   {
                     title: "版本 / 时刻",

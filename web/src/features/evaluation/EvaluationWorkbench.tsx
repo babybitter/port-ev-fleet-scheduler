@@ -21,6 +21,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { useMemo, useState } from "react";
@@ -138,6 +139,11 @@ export function EvaluationWorkbench() {
   }, [report]);
 
   const policyLabelOf = (pol: string) => POLICY_LABEL_LOOKUP[pol] ?? policyLabel(pol);
+  const formatPairLabel = (pair: string) =>
+    pair
+      .split("-vs-")
+      .map((part) => policyLabelOf(part))
+      .join(" 对比 ");
 
   const onTimeOption = useMemo(() => {
     if (!report) return null;
@@ -500,12 +506,14 @@ export function EvaluationWorkbench() {
                         进度：{detail.progress.completed_trials} / {detail.progress.total_trials}{" "}
                         试验
                       </Typography.Text>
-                      <Typography.Text type="secondary" data-testid="eval-lease-text">
-                        任务心跳状态：
-                        {detail.lease_until
-                          ? `后台计算中（续期至 ${new Date(detail.lease_until).toLocaleTimeString()}）`
-                          : "无活动租约"}
-                      </Typography.Text>
+                      <Tooltip title="后台计算期间通过租约维持任务心跳，避免多个节点重复执行同一评估任务">
+                        <Typography.Text type="secondary" data-testid="eval-lease-text">
+                          后台任务锁：
+                          {detail.lease_until
+                            ? `后台计算中（续期至 ${new Date(detail.lease_until).toLocaleTimeString()}）`
+                            : "无活动租约"}
+                        </Typography.Text>
+                      </Tooltip>
                     </Space>
                     {detail.status === "completed" && (
                       <Tag color="success" icon={<CheckCircleOutlined />}>
@@ -605,7 +613,12 @@ export function EvaluationWorkbench() {
                         pagination={{ pageSize: 6, size: "small", showSizeChanger: false }}
                         dataSource={pairedRows}
                         columns={[
-                          { title: "对比对", dataIndex: "pair", width: 170 },
+                          {
+                            title: "策略对比",
+                            dataIndex: "pair",
+                            width: 220,
+                            render: (pair: string) => formatPairLabel(pair),
+                          },
                           {
                             title: "分组",
                             dataIndex: "group",

@@ -224,9 +224,9 @@ export function PlanApprovalPanel({
               onChange={(e) => setAction(e.target.value as "approve" | "modify" | "reject")}
             >
               <Space>
-                <Radio value="approve">采纳 (Approve)</Radio>
-                <Radio value="modify">修改 (Modify)</Radio>
-                <Radio value="reject">拒绝 (Reject)</Radio>
+                <Radio value="approve">采纳</Radio>
+                <Radio value="modify">修改</Radio>
+                <Radio value="reject">拒绝</Radio>
               </Space>
             </Radio.Group>
 

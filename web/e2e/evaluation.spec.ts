@@ -25,7 +25,7 @@ test("launches a leased batch evaluation from Evaluation Lab, polls to completio
   await expect(page.getByTestId("eval-fingerprints")).toBeVisible();
   await expect(page.getByTestId("eval-regime-chart")).toBeVisible();
   await expect(page.getByTestId("eval-paired-delta-section")).toContainText(
-    "rolling_heuristic-vs-fcfs_baseline",
+    "20 分钟滚动启发式 对比 先到先服务（基础对照）",
   );
   await expect(page.getByTestId("eval-latency-section")).toContainText("P95=");
 

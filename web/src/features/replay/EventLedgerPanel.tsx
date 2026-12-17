@@ -1,7 +1,19 @@
 // Ported and adapted from port-logic (优秀开源项目/port-logic/frontend/src/Evidence.tsx), Apache-2.0.
 // Filterable simulation event ledger with one-click seek to event time and entity inspection.
 
-import { Button, Card, Checkbox, Empty, Input, Select, Space, Table, Tag, Typography } from "antd";
+import {
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState } from "react";
 
@@ -169,7 +181,14 @@ export function EventLedgerPanel({
       title: "事件详情",
       key: "summary",
       ellipsis: true,
-      render: (_val, record) => <Typography.Text>{summarizePayload(record)}</Typography.Text>,
+      render: (_val, record) => {
+        const text = summarizePayload(record);
+        return (
+          <Tooltip title={text}>
+            <Typography.Text>{text}</Typography.Text>
+          </Tooltip>
+        );
+      },
     },
   ];
 

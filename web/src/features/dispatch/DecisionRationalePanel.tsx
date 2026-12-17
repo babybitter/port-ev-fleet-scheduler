@@ -1,4 +1,4 @@
-import { Card, Empty, Input, Space, Table, Tag, Typography } from "antd";
+import { Card, Empty, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { useMemo, useState } from "react";
 
 import type { DispatchDecisionItem, DispatchDecisionPage } from "@/shared/api/client";
@@ -9,11 +9,11 @@ export interface DecisionRationalePanelProps {
 }
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
-  assign: "安排任务 (assign)",
-  give_up: "未派单 (give_up)",
-  charge: "安排充电 (charge)",
-  rebalance: "空车调拨 (rebalance)",
-  hold: "暂缓等待 (hold)",
+  assign: "安排任务",
+  give_up: "未派单",
+  charge: "安排充电",
+  rebalance: "空车调拨",
+  hold: "暂缓等待",
 };
 
 const CANDIDATE_OUTCOME_LABELS: Record<string, string> = {
@@ -143,6 +143,11 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
               title: "选择理由",
               dataIndex: "rationale",
               ellipsis: true,
+              render: (text: string) => (
+                <Tooltip title={text}>
+                  <span>{text}</span>
+                </Tooltip>
+              ),
             },
           ]}
         />

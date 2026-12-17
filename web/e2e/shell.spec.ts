@@ -19,7 +19,7 @@ function marked(page: Page): Locator {
 
 /** The page opens a session with the API when it is first shown, and says of what kind. */
 async function opened(page: Page) {
-  await expect(page.getByText("操作员会话")).toBeVisible();
+  await expect(page.getByText("调度操作员会话")).toBeVisible();
 }
 
 test.use({
@@ -87,7 +87,9 @@ test("says there is no such page at an address that is no page, and shows the wa
 
   expect(response?.status()).toBe(200);
   await expect(page.getByText("页面不存在")).toBeVisible();
-  await expect(page.getByText("没有 /nowhere 这一页。")).toBeVisible();
+  await expect(
+    page.getByText("未找到地址 /nowhere 对应的页面，请检查链接或返回调度台。"),
+  ).toBeVisible();
   await expect(page).toHaveTitle(`页面不存在 · ${APP}`);
   await expect(marked(page)).toHaveCount(0);
 
@@ -108,7 +110,7 @@ test("goes on showing the pages when the API cannot be reached, and asks again w
   await page.goto("/");
 
   // The page asks the API once more before it says so; that takes about a second.
-  await expect(page.getByText("连不上 API：页面可以看，改动无法提交。")).toBeVisible({
+  await expect(page.getByText(/会话未能建立：暂时无法连接后台服务/)).toBeVisible({
     timeout: 10_000,
   });
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("调度台");
@@ -118,5 +120,5 @@ test("goes on showing the pages when the API cannot be reached, and asks again w
   reachable = true;
   await page.getByRole("button", { name: /^重\s*试$/ }).click();
 
-  await expect(page.getByText("操作员会话")).toBeVisible();
+  await expect(page.getByText("调度操作员会话")).toBeVisible();
 });

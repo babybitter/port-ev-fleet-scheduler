@@ -390,7 +390,7 @@ describe("ReplayPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("replay-clock-readout").textContent).toContain("10.0m"),
     );
-    fireEvent.click(screen.getByRole("button", { name: /实时跟踪 \(LIVE\)/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: /实时跟踪/, hidden: true }));
     fireEvent.click(screen.getByRole("button", { name: /播放|暂停/, hidden: true }));
     fireEvent.click(screen.getByRole("button", { name: /实体检视抽屉/, hidden: true }));
     await waitFor(() => expect(screen.getByTestId("entity-inspector-drawer")).toBeDefined());
