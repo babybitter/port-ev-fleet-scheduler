@@ -35,7 +35,7 @@ describe("the shell", () => {
     }
     expect(screen.getByRole("link", { name: APP_TITLE }).getAttribute("href")).toBe("/");
     // The page opens a session with the API when it is first shown, and says of what kind.
-    expect(await screen.findByText("操作员会话")).toBeDefined();
+    expect(await screen.findByText("调度操作员会话")).toBeDefined();
   });
 
   it.each(PAGES.map((page) => [page.label, page] as const))(
@@ -43,7 +43,7 @@ describe("the shell", () => {
     async (_label, page: Page) => {
       stubApi();
       render(<App />);
-      await screen.findByText("操作员会话");
+      await screen.findByText("调度操作员会话");
 
       fireEvent.click(screen.getByRole("link", { name: page.label }));
 
@@ -53,14 +53,14 @@ describe("the shell", () => {
       expect((await screen.findByRole("link", { current: "page" })).textContent).toBe(page.label);
       // The name of the application stays, and so does the session.
       expect(heading(1)).toContain("港区电动集卡");
-      expect(screen.getByText("操作员会话")).toBeDefined();
+      expect(screen.getByText("调度操作员会话")).toBeDefined();
     },
   );
 
   it("says of a page that it is still being built, instead of pretending it is there", async () => {
     stubApi();
     render(<App />);
-    await screen.findByText("操作员会话");
+    await screen.findByText("调度操作员会话");
 
     fireEvent.click(screen.getByRole("link", { name: "评估实验室" }));
     expect(await screen.findByTestId("eval-launch-card")).toBeDefined();
@@ -73,7 +73,9 @@ describe("the shell", () => {
     render(<App />);
 
     expect(await screen.findByText("页面不存在")).toBeDefined();
-    expect(screen.getByText("没有 /nowhere 这一页。")).toBeDefined();
+    expect(
+      screen.getByText("未找到地址 /nowhere 对应的页面，请检查链接或返回调度台。"),
+    ).toBeDefined();
     expect(document.title).toBe(titleOf("页面不存在"));
     expect(screen.queryByRole("link", { current: "page" })).toBeNull();
 
@@ -87,16 +89,14 @@ describe("the shell", () => {
     render(<App />);
 
     // The page asks the API once more before it gives up: that takes about a second.
-    expect(
-      await screen.findByText("连不上 API：页面可以看，改动无法提交。", {}, { timeout: 4000 }),
-    ).toBeDefined();
+    expect(await screen.findByText(/暂时无法连接后台服务/, {}, { timeout: 4000 })).toBeDefined();
     expect(heading(2)).toBe("调度台");
     fireEvent.click(screen.getByRole("link", { name: "回放台" }));
     expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("回放台");
 
     reachable = true;
     fireEvent.click(screen.getByRole("button", { name: RETRY }));
-    expect(await screen.findByText("操作员会话")).toBeDefined();
+    expect(await screen.findByText("调度操作员会话")).toBeDefined();
   });
 
   it("shows what the API said when it refused a session", async () => {
@@ -106,7 +106,7 @@ describe("the shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByText("会话没有打开：The limit of open sessions is reached."),
+      await screen.findByText("会话未能建立：当前请求过于频繁，请稍等片刻后重试。"),
     ).toBeDefined();
     expect(heading(2)).toBe("调度台");
   });
@@ -116,7 +116,7 @@ describe("the shell", () => {
     const origWidth = window.innerWidth;
     stubApi();
     render(<App />);
-    await screen.findByText("操作员会话");
+    await screen.findByText("调度操作员会话");
 
     const toggleBtn = screen.getByTestId("sider-toggle-btn");
     expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
@@ -165,7 +165,7 @@ describe("the shell", () => {
     try {
       stubApi();
       render(<App />);
-      await screen.findByText("操作员会话");
+      await screen.findByText("调度操作员会话");
       const toggleBtn = screen.getByTestId("sider-toggle-btn");
       expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(toggleBtn);

@@ -12,13 +12,18 @@ type Props = {
 
 /** What is shown where something failed to render. */
 export function Crash({ error, onRetry, back }: Props) {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error && error.message.trim() ? error.message : String(error);
   return (
     <Result
       className="crash"
       status="error"
       title="这一部分没能显示出来"
-      subTitle={message}
+      subTitle={
+        <>
+          <div>页面加载或渲染时出现异常，请重试或重新加载页面。</div>
+          <div>{message}</div>
+        </>
+      }
       extra={[
         onRetry ? (
           <Button key="retry" type="primary" onClick={onRetry}>

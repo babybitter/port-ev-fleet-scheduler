@@ -17,7 +17,7 @@ export function LazyRoute({ children, fallback }: { children: ReactNode; fallbac
       fallback={
         fallback ?? (
           <div data-testid="route-lazy-loading" style={{ padding: 24, color: "#64748B" }}>
-            正在加载页面模块…
+            正在加载页面内容，请稍候…
           </div>
         )
       }

@@ -1,7 +1,7 @@
 import { Alert, Button, Tag } from "antd";
 
 import { useSession } from "@/app/session";
-import { ApiError, UNREACHABLE } from "@/shared/api/client";
+import { formatUserError } from "@/shared/labels";
 
 /** Whether the page has a session with the API, and of what kind. */
 export function SessionStatus() {
@@ -23,9 +23,9 @@ export function SessionStatus() {
     );
   }
   if (session.isPending) {
-    return <Tag className="session-status">正在连接 API</Tag>;
+    return <Tag className="session-status">正在连接后台服务…</Tag>;
   }
-  const role = session.data.role === "scenario_admin" ? "场景管理员" : "操作员";
+  const role = session.data.role === "scenario_admin" ? "场景管理员" : "调度操作员";
   return (
     <Tag className="session-status" color="success">
       {role}会话
@@ -34,8 +34,5 @@ export function SessionStatus() {
 }
 
 function why(error: unknown): string {
-  if (error instanceof ApiError && error.code === UNREACHABLE) {
-    return "连不上 API：页面可以看，改动无法提交。";
-  }
-  return error instanceof Error ? `会话没有打开：${error.message}` : "会话没有打开。";
+  return `会话未能建立：${formatUserError(error, "请点击重试以重新连接后台服务。")}`;
 }
