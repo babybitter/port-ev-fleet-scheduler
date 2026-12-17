@@ -271,13 +271,14 @@ export function buildBaselineChartOption(
   return {
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: tooltipFormatter },
     legend: {
-      top: 2,
+      top: 0,
+      itemGap: 16,
       data: baseline ? ["当前方案", "基础对照方案（先到先服务）"] : ["当前方案"],
     },
     grid: [
-      { left: "5%", width: "30%", top: 44, bottom: 28 },
-      { left: "44%", width: "31%", top: 44, bottom: 28 },
-      { left: "82%", width: "16%", top: 44, bottom: 28 },
+      { left: "6%", width: "27%", top: 62, bottom: 28 },
+      { left: "43%", width: "28%", top: 62, bottom: 28 },
+      { left: "80%", width: "15%", top: 62, bottom: 28 },
     ],
     xAxis: [
       { type: "category", gridIndex: 0, data: pctCategories, axisLabel: { fontSize: 11 } },
@@ -285,9 +286,28 @@ export function buildBaselineChartOption(
       { type: "category", gridIndex: 2, data: energyCategories, axisLabel: { fontSize: 11 } },
     ],
     yAxis: [
-      { type: "value", gridIndex: 0, name: "比例 (%)", min: 0, max: 100 },
-      { type: "value", gridIndex: 1, name: "时长 (分钟)", min: 0 },
-      { type: "value", gridIndex: 2, name: "耗电量 (kWh)", min: 0 },
+      {
+        type: "value",
+        gridIndex: 0,
+        name: "比例 (%)",
+        nameTextStyle: { align: "left", fontSize: 11 },
+        min: 0,
+        max: 100,
+      },
+      {
+        type: "value",
+        gridIndex: 1,
+        name: "时长 (分钟)",
+        nameTextStyle: { align: "left", fontSize: 11 },
+        min: 0,
+      },
+      {
+        type: "value",
+        gridIndex: 2,
+        name: "耗电量 (kWh)",
+        nameTextStyle: { align: "left", fontSize: 11 },
+        min: 0,
+      },
     ],
     series: [
       {

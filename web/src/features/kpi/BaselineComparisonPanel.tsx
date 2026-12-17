@@ -82,7 +82,7 @@ export function BaselineComparisonPanel({ kpi }: BaselineComparisonPanelProps) {
             {kpi.summary.peak_charge_power_kw.toFixed(0)} kW
           </Descriptions.Item>
         </Descriptions>
-        <EChartPanel option={chartOption} height={220} testId="baseline-comparison-chart" />
+        <EChartPanel option={chartOption} height={250} testId="baseline-comparison-chart" />
       </div>
     </Card>
   );
