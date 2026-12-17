@@ -429,13 +429,15 @@ export function buildMultiVehicleSocOption(
       pushPoint(ev.payload.vehicle_id, ev.payload.depart_min, ev.payload.soc_pct);
     } else if (ev.type === "vehicle.arrived") {
       pushPoint(ev.payload.vehicle_id, ev.payload.arrive_min, ev.payload.soc_pct);
+    } else if (ev.type === "charge.started") {
+      pushPoint(ev.payload.vehicle_id, ev.payload.start_min, ev.payload.soc_before_pct);
     } else if (ev.type === "charge.ended") {
       pushPoint(ev.payload.vehicle_id, ev.payload.end_min, ev.payload.soc_after_pct);
     }
   }
 
   for (const [vid, veh] of Object.entries(state.vehicles)) {
-    if (!byVehicle.has(vid)) {
+    if (!byVehicle.has(vid) && !veh.socUnknown) {
       pushPoint(vid, state.simTimeMin, veh.socPct);
     }
   }

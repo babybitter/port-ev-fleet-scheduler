@@ -1,25 +1,35 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Segmented, Space, Typography } from "antd";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Card, Segmented, Space, Tag, Typography } from "antd";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router";
 
-import {
-  ActionReceiptBar,
-  AuditTrailPanel,
-  type CommandSubmission,
-  DecisionRationalePanel,
-  DisturbancePanel,
-  PlanApprovalPanel,
-  ResourceGanttTabs,
-  RunControlBar,
-  YardCanvas2D,
-} from "@/features/dispatch";
-import type { ActionReceiptEntry } from "@/features/dispatch";
-import { BaselineComparisonPanel, KpiStrip } from "@/features/kpi";
+import { ActionReceiptBar } from "@/features/dispatch/ActionReceiptBar";
+import type { ActionReceiptEntry } from "@/features/dispatch/ActionReceiptBar";
+import { AuditTrailPanel } from "@/features/dispatch/AuditTrailPanel";
+import type { CommandSubmission } from "@/features/dispatch/DisturbancePanel";
+import { DecisionRationalePanel } from "@/features/dispatch/DecisionRationalePanel";
+import { DisturbancePanel } from "@/features/dispatch/DisturbancePanel";
+import { PlanApprovalPanel } from "@/features/dispatch/PlanApprovalModal";
+import { RunControlBar } from "@/features/dispatch/RunControlBar";
+import { YardCanvas2D } from "@/features/dispatch/YardCanvas2D";
+import { KpiStrip } from "@/features/kpi/KpiStrip";
 import { createCachedReplayFetcher } from "@/features/replay";
-import { PortSceneView } from "@/features/scene3d";
-import { createWorldWsBridge, useWorldSelect, worldStore } from "@/features/world";
-import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
+import { PortSceneView, type ScenarioLayoutInput } from "@/features/scene3d";
+import {
+  buildHydrateContextFromScenario,
+  createWorldWsBridge,
+  useWorldSelect,
+  worldStore,
+} from "@/features/world";
 import {
   advanceRun,
   ApiError,
@@ -42,7 +52,20 @@ import {
   sendCommand,
   snapshotRun,
 } from "@/shared/api/client";
+import type { SimEvent } from "@/shared/api/generated/sim-event.v1";
 import { usePageTitle } from "@/shared/usePageTitle";
+
+type ScopedReceiptEntry = ActionReceiptEntry & { runId?: string };
+
+// Below-the-fold ECharts panels load on demand so cold `/` never downloads ~580 KB of ECharts/ZRender up front.
+const LazyBaselineComparisonPanel = lazy(() =>
+  import("@/features/kpi/BaselineComparisonPanel").then((m) => ({
+    default: m.BaselineComparisonPanel,
+  })),
+);
+const LazyResourceGanttTabs = lazy(() =>
+  import("@/features/dispatch/ResourceGanttTabs").then((m) => ({ default: m.ResourceGanttTabs })),
+);
 
 export function ConsolePage() {
   usePageTitle("调度台");
@@ -51,6 +74,7 @@ export function ConsolePage() {
   // so the 3D fleet animates at steady 60 FPS with zero >50ms main-thread long tasks.
   const worldRunId = useWorldSelect((s) => s.runId);
   const worldLastSeq = useWorldSelect((s) => s.lastSeq);
+  const wsConnected = useWorldSelect((_s, store) => store.connected);
   const isPlayingReplay = useWorldSelect(
     (_s, store) => store.mode === "replay" && !store.clock.paused,
   );
@@ -63,15 +87,24 @@ export function ConsolePage() {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [receipts, setReceipts] = useState<ActionReceiptEntry[]>([]);
+  const [worldSyncError, setWorldSyncError] = useState<string | null>(null);
+  const [worldSyncing, setWorldSyncing] = useState(false);
+  const [receipts, setReceipts] = useState<ScopedReceiptEntry[]>([]);
 
-  const pushReceipt = useCallback((entry: ActionReceiptEntry) => {
-    setReceipts((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
-  }, []);
-
-  const fetcher = useMemo(() => createCachedReplayFetcher(), []);
+  const syncGenRef = useRef(0);
+  const activeRunIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const actionSeqRef = useRef(0);
   const bridgeRef = useRef<ReturnType<typeof createWorldWsBridge> | null>(null);
   const pollingTimerRef = useRef<number | null>(null);
+  const fetcher = useMemo(() => createCachedReplayFetcher(), []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const scenariosQuery = useQuery({
     queryKey: ["scenarios"],
@@ -107,7 +140,27 @@ export function ConsolePage() {
     [runs, effectiveRunId],
   );
 
-  // Only query scenario master data when a run is selected or user picks 2D topology view.
+  useLayoutEffect(() => {
+    activeRunIdRef.current = effectiveRunId;
+  }, [effectiveRunId]);
+
+  const visibleReceipts = useMemo(
+    () =>
+      receipts
+        .filter((r) => !r.runId || r.runId === effectiveRunId)
+        .map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          title: r.title,
+          status: r.status,
+          detail: r.detail,
+          error: r.error,
+          revision: r.revision,
+        })),
+    [receipts, effectiveRunId],
+  );
+
+  // Query scenario master data whenever a run is selected or user picks 2D topology view.
   const activeScenarioId = selectedRun?.scenario_id ?? (viewMode === "2d" ? "S001" : null);
   const scenarioDetailQuery = useQuery({
     queryKey: ["scenario", activeScenarioId],
@@ -120,7 +173,6 @@ export function ConsolePage() {
     queryKey: ["run-kpi", effectiveRunId, selectedRun?.last_event_seq],
     queryFn: () => readRunKpi(effectiveRunId!),
     enabled: Boolean(effectiveRunId),
-    // Poll KPI while a run is actively executing so live counters stay current.
     refetchInterval: (query) => {
       const st = query.state.data?.status;
       return st === "running" || st === "created" ? 2000 : false;
@@ -170,32 +222,116 @@ export function ConsolePage() {
     [scenarioDetailQuery.data],
   );
 
+  const scenarioLayout = useMemo<ScenarioLayoutInput | undefined>(() => {
+    if (
+      !scenarioDetail ||
+      scenarioDetail.nodes.length === 0 ||
+      scenarioDetail.chargers.length === 0
+    ) {
+      return undefined;
+    }
+    return {
+      scenarioId: scenarioDetail.scenario_id,
+      nodes: scenarioDetail.nodes,
+      edges: scenarioDetail.edges,
+      chargers: scenarioDetail.chargers,
+    };
+  }, [scenarioDetail]);
+
+  useEffect(() => {
+    if (scenarioDetail) {
+      worldStore.setHydrateContext(buildHydrateContextFromScenario(scenarioDetail));
+    }
+  }, [scenarioDetail]);
+
+  const stopActivePolling = useCallback(() => {
+    if (pollingTimerRef.current !== null) {
+      window.clearInterval(pollingTimerRef.current);
+      pollingTimerRef.current = null;
+    }
+  }, []);
+
+  const stopActiveBridge = useCallback(() => {
+    bridgeRef.current?.stop();
+    bridgeRef.current = null;
+  }, []);
+
+  const refreshRunQueries = useCallback(async () => {
+    const targetRun = activeRunIdRef.current;
+    const targetGen = syncGenRef.current;
+    if (!mountedRef.current || !targetRun || targetGen !== syncGenRef.current) {
+      return;
+    }
+    await Promise.all([
+      kpiQuery.refetch(),
+      decisionsQuery.refetch(),
+      plansQuery.refetch(),
+      auditQuery.refetch(),
+    ]);
+  }, [kpiQuery, decisionsQuery, plansQuery, auditQuery]);
+
   const refreshAll = useCallback(async () => {
     await runsQuery.refetch();
-    if (effectiveRunId) {
-      await Promise.all([
-        kpiQuery.refetch(),
-        decisionsQuery.refetch(),
-        plansQuery.refetch(),
-        auditQuery.refetch(),
-      ]);
-    }
-  }, [effectiveRunId, runsQuery, kpiQuery, decisionsQuery, plansQuery, auditQuery]);
+    await refreshRunQueries();
+  }, [runsQuery, refreshRunQueries]);
+
+  const pushReceipt = useCallback((entry: ScopedReceiptEntry) => {
+    setReceipts((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)]);
+  }, []);
 
   const syncRunEvents = useCallback(
-    async (runId: string) => {
+    async (runId: string, gen: number): Promise<boolean> => {
       const page = await fetcher.readRunEvents(runId, 0, 2000);
+      // Guard against stale out-of-order responses (A->B and A->B->A) before mutating global store.
+      if (gen !== syncGenRef.current || activeRunIdRef.current !== runId) {
+        return false;
+      }
       const events = page.events as unknown as SimEvent[];
       worldStore.reset(runId);
       worldStore.goLive();
       worldStore.ingestEvents(events, { immediate: true });
+      return true;
     },
     [fetcher],
+  );
+
+  const startWorldSync = useCallback(
+    (runId: string, gen: number, isCancelled: () => boolean) => {
+      stopActiveBridge();
+      setWorldSyncError(null);
+      setWorldSyncing(true);
+
+      const runSync = async () => {
+        try {
+          const applied = await syncRunEvents(runId, gen);
+          if (!applied || isCancelled() || gen !== syncGenRef.current) {
+            return;
+          }
+          setWorldSyncError(null);
+          setWorldSyncing(false);
+          const bridge = createWorldWsBridge(worldStore);
+          bridgeRef.current = bridge;
+          void bridge.followRun(runId, { catchup: false }).catch(() => undefined);
+        } catch (err) {
+          if (isCancelled() || gen !== syncGenRef.current) {
+            return;
+          }
+          setWorldSyncing(false);
+          setWorldSyncError(err instanceof Error ? err.message : String(err));
+        }
+      };
+      void runSync();
+    },
+    [stopActiveBridge, syncRunEvents],
   );
 
   // Synchronize WorldStore from query params (?run_id=&speed=&t=) or selected run events.
   useEffect(() => {
     if (!effectiveRunId) return;
+    const gen = ++syncGenRef.current;
+    let cancelled = false;
+    const isCancelled = () => cancelled || gen !== syncGenRef.current;
+
     const params =
       typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
     const queryRun = params?.get("run_id");
@@ -205,52 +341,46 @@ export function ConsolePage() {
     const atMin = Number.isFinite(rawAt) && rawAt >= 0 ? rawAt : 0;
 
     if (queryRun && queryRun === effectiveRunId && params?.has("speed")) {
+      stopActiveBridge();
+      stopActivePolling();
       worldStore.reset(effectiveRunId);
       worldStore.setReplayClock({ speed, paused: false, t: atMin });
       void worldStore.seek(effectiveRunId, atMin, fetcher).catch(() => undefined);
       return () => {
+        cancelled = true;
         worldStore.setReplayClock({ paused: true });
       };
     }
 
     // Skip re-syncing when hydrating the run that was just created and is being polled.
     if (worldStore.state.runId === effectiveRunId && pollingTimerRef.current !== null) {
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
-    let cancelled = false;
+    stopActivePolling();
     worldStore.reset(effectiveRunId);
     worldStore.goLive();
-    const bridge = createWorldWsBridge(worldStore);
-    bridgeRef.current = bridge;
-
-    const loadInitialAndConnect = async () => {
-      try {
-        await syncRunEvents(effectiveRunId);
-        if (!cancelled) {
-          void bridge.followRun(effectiveRunId, { catchup: false }).catch(() => undefined);
-        }
-      } catch {
-        // Offline or transient error; WS catchup recovers cleanly when active.
-      }
-    };
-    void loadInitialAndConnect();
+    startWorldSync(effectiveRunId, gen, isCancelled);
 
     return () => {
       cancelled = true;
-      bridge.stop();
-      bridgeRef.current = null;
+      stopActiveBridge();
     };
-  }, [effectiveRunId, fetcher, syncRunEvents]);
+  }, [effectiveRunId, fetcher, startWorldSync, stopActiveBridge, stopActivePolling]);
 
-  // Clean up any active job polling timer on unmount.
+  // Clean up any active job polling timer and WS bridge on unmount.
   useEffect(() => {
+    const syncGen = syncGenRef;
+    const actionSeq = actionSeqRef;
     return () => {
-      if (pollingTimerRef.current !== null) {
-        window.clearInterval(pollingTimerRef.current);
-      }
+      syncGen.current++;
+      actionSeq.current++;
+      stopActivePolling();
+      stopActiveBridge();
     };
-  }, []);
+  }, [stopActiveBridge, stopActivePolling]);
 
   const runWithSession = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -266,12 +396,28 @@ export function ConsolePage() {
 
   const pollJobUntilSettled = useCallback(
     (runId: string, jobId: string) => {
-      if (pollingTimerRef.current !== null) {
-        window.clearInterval(pollingTimerRef.current);
-      }
+      stopActivePolling();
       const id = window.setInterval(() => {
+        if (!mountedRef.current || activeRunIdRef.current !== runId) {
+          window.clearInterval(id);
+          if (pollingTimerRef.current === id) {
+            pollingTimerRef.current = null;
+          }
+          return;
+        }
         void readJob(jobId)
           .then(async (job) => {
+            if (
+              !mountedRef.current ||
+              activeRunIdRef.current !== runId ||
+              pollingTimerRef.current !== id
+            ) {
+              window.clearInterval(id);
+              if (pollingTimerRef.current === id) {
+                pollingTimerRef.current = null;
+              }
+              return;
+            }
             if (
               job.status === "completed" ||
               job.status === "failed" ||
@@ -282,8 +428,15 @@ export function ConsolePage() {
                 pollingTimerRef.current = null;
               }
               fetcher.clear(runId);
-              await syncRunEvents(runId);
-              await refreshAll();
+              const gen = ++syncGenRef.current;
+              await syncRunEvents(runId, gen).catch(() => undefined);
+              if (
+                mountedRef.current &&
+                activeRunIdRef.current === runId &&
+                gen === syncGenRef.current
+              ) {
+                await refreshAll();
+              }
             }
           })
           .catch(() => {
@@ -295,33 +448,69 @@ export function ConsolePage() {
       }, 250);
       pollingTimerRef.current = id;
     },
-    [fetcher, refreshAll, syncRunEvents],
+    [fetcher, refreshAll, stopActivePolling, syncRunEvents],
   );
 
   const handleMutation = useCallback(
-    async (action: () => Promise<{ runId: string; jobId?: string }>) => {
+    async (
+      action: () => Promise<{ runId: string; jobId?: string }>,
+      options?: { selectCreatedRun?: boolean },
+    ) => {
+      const actionSeq = ++actionSeqRef.current;
+      const originRunId = activeRunIdRef.current;
+      const originGen = syncGenRef.current;
       setActionBusy(true);
       setActionError(null);
       try {
         const res = await runWithSession(action);
+        if (!mountedRef.current) {
+          return;
+        }
         fetcher.clear(res.runId);
-        if (res.runId !== selectedRunId) {
+        const contextUnchanged =
+          originGen === syncGenRef.current && activeRunIdRef.current === originRunId;
+        const shouldSwitch =
+          options?.selectCreatedRun === true
+            ? originGen === syncGenRef.current
+            : contextUnchanged && res.runId !== originRunId;
+        if (shouldSwitch) {
+          stopActivePolling();
+          stopActiveBridge();
+          syncGenRef.current++;
+          activeRunIdRef.current = res.runId;
           worldStore.reset(res.runId);
           setSelectedRunId(res.runId);
         }
         await runsQuery.refetch();
+        if (!mountedRef.current) {
+          return;
+        }
         if (res.jobId) {
-          pollJobUntilSettled(res.runId, res.jobId);
-        } else {
-          await refreshAll();
+          if (activeRunIdRef.current === res.runId && (contextUnchanged || shouldSwitch)) {
+            pollJobUntilSettled(res.runId, res.jobId);
+          }
+        } else if (activeRunIdRef.current === res.runId && (contextUnchanged || shouldSwitch)) {
+          await refreshRunQueries();
         }
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : String(err));
+        if (mountedRef.current && actionSeq === actionSeqRef.current) {
+          setActionError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setActionBusy(false);
+        if (mountedRef.current && actionSeq === actionSeqRef.current) {
+          setActionBusy(false);
+        }
       }
     },
-    [fetcher, pollJobUntilSettled, refreshAll, runWithSession, runsQuery, selectedRunId],
+    [
+      fetcher,
+      pollJobUntilSettled,
+      refreshRunQueries,
+      runWithSession,
+      runsQuery,
+      stopActiveBridge,
+      stopActivePolling,
+    ],
   );
 
   const handleCommandSubmission = useCallback(
@@ -329,40 +518,64 @@ export function ConsolePage() {
       if (!effectiveRunId) {
         throw new Error("请先选择运行");
       }
-      let receipt = await runWithSession(() => sendCommand(effectiveRunId, submission));
+      const targetRunId = effectiveRunId;
+      let receipt = await runWithSession(() => sendCommand(targetRunId, submission));
       const title =
         submission.action === "disturbance.inject"
           ? `扰动命令 · ${String(submission.args.event_type ?? "")} (${submission.command_id})`
           : `观测命令 · ${String(submission.args.fault_type ?? "")} (${submission.command_id})`;
 
-      pushReceipt({
-        id: receipt.command_id,
-        kind: "command",
-        title,
-        status: receipt.status,
-        detail: `期望 rev ${receipt.expected_revision}`,
-        error: receipt.error ?? null,
-        revision: receipt.revision,
-      });
+      const formatDetail = (cmd: Command) =>
+        cmd.status === "acknowledged"
+          ? `命令已受理入队（rev ${cmd.revision ?? cmd.expected_revision}），实际执行状态请查看审计轨迹`
+          : `期望 rev ${cmd.expected_revision}`;
 
-      // Poll queued receipt briefly until settled.
+      const recordIfActive = (cmd: Command) => {
+        if (activeRunIdRef.current !== targetRunId) {
+          return;
+        }
+        pushReceipt({
+          id: cmd.command_id,
+          runId: targetRunId,
+          kind: "command",
+          title,
+          status: cmd.status,
+          detail: formatDetail(cmd),
+          error: cmd.error ?? null,
+          revision: cmd.revision,
+        });
+      };
+
+      recordIfActive(receipt);
+
+      // Poll queued receipt briefly until settled, stopping updates if user switches run.
       for (let attempt = 0; attempt < 15 && receipt.status === "queued"; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 150));
         receipt = await readCommand(receipt.command_id);
-        pushReceipt({
-          id: receipt.command_id,
-          kind: "command",
-          title,
-          status: receipt.status,
-          detail: `期望 rev ${receipt.expected_revision}`,
-          error: receipt.error ?? null,
-          revision: receipt.revision,
-        });
+        recordIfActive(receipt);
       }
-      await refreshAll();
+      if (activeRunIdRef.current === targetRunId) {
+        void refreshRunQueries();
+      }
       return receipt;
     },
-    [effectiveRunId, pushReceipt, refreshAll, runWithSession],
+    [effectiveRunId, pushReceipt, refreshRunQueries, runWithSession],
+  );
+
+  const handleSelectRun = useCallback(
+    (id: string) => {
+      actionSeqRef.current++;
+      setActionBusy(false);
+      stopActivePolling();
+      stopActiveBridge();
+      syncGenRef.current++;
+      setSelectedVehicleId(null);
+      setActionError(null);
+      setWorldSyncError(null);
+      fetcher.clear(id);
+      setSelectedRunId(id);
+    },
+    [fetcher, stopActiveBridge, stopActivePolling],
   );
 
   const eventLog = useMemo(
@@ -373,14 +586,47 @@ export function ConsolePage() {
   const shiftLengthMin =
     selectedRun?.shift_length_min ?? scenarioDetailQuery.data?.shift_length_min ?? 480;
 
+  const chargerIds = useMemo(
+    () => scenarioDetail?.chargers.map((c) => c.charger_id),
+    [scenarioDetail],
+  );
+  const vehicleIds = useMemo(
+    () => scenarioDetail?.vehicles.map((v) => v.vehicle_id),
+    [scenarioDetail],
+  );
+  const taskIds = useMemo(() => scenarioDetail?.tasks.map((t) => t.task_id), [scenarioDetail]);
+
+  const queryFailureMessage = scenariosQuery.isError
+    ? `场景列表加载失败：${scenariosQuery.error instanceof Error ? scenariosQuery.error.message : "请检查 API 服务"}`
+    : capsQuery.isError
+      ? `策略能力读取失败：${capsQuery.error instanceof Error ? capsQuery.error.message : "请重试"}`
+      : runsQuery.isError
+        ? `运行列表加载失败：${runsQuery.error instanceof Error ? runsQuery.error.message : "请检查 API 服务"}`
+        : scenarioDetailQuery.isError
+          ? `场景主数据加载失败：${scenarioDetailQuery.error instanceof Error ? scenarioDetailQuery.error.message : "三维设施与 2D 拓扑可能退回默认布局"}`
+          : kpiQuery.isError
+            ? `指标数据读取失败：${kpiQuery.error instanceof Error ? kpiQuery.error.message : "请重试"}`
+            : decisionsQuery.isError || plansQuery.isError || auditQuery.isError
+              ? "部分调度决策、审批或审计数据读取失败，请点击重试刷新。"
+              : null;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
-      >
-        <Typography.Title level={2} style={{ margin: 0 }}>
-          调度台
-        </Typography.Title>
+      <div className="page-header-row">
+        <Space wrap align="center" size={10}>
+          <Typography.Title level={2}>调度台</Typography.Title>
+          {effectiveRunId && (
+            <Tag color={worldSyncError ? "error" : wsConnected ? "green" : "default"}>
+              {worldSyncError
+                ? "事件同步失败"
+                : worldSyncing
+                  ? "正在同步事件流"
+                  : wsConnected
+                    ? "实时流已连接"
+                    : "静态/轮询模式"}
+            </Tag>
+          )}
+        </Space>
         <Segmented
           value={viewMode}
           onChange={(v) => setViewMode(v as "2d" | "3d")}
@@ -390,6 +636,52 @@ export function ConsolePage() {
           ]}
         />
       </div>
+
+      {queryFailureMessage && (
+        <Alert
+          type="error"
+          showIcon
+          data-testid="console-query-error"
+          title="数据读取异常"
+          description={queryFailureMessage}
+          action={
+            <Button
+              size="small"
+              onClick={() => {
+                void refreshAll();
+                if (scenariosQuery.isError) void scenariosQuery.refetch();
+                if (capsQuery.isError) void capsQuery.refetch();
+                if (scenarioDetailQuery.isError) void scenarioDetailQuery.refetch();
+              }}
+            >
+              重试加载
+            </Button>
+          }
+        />
+      )}
+
+      {worldSyncError && effectiveRunId && (
+        <Alert
+          type="error"
+          showIcon
+          data-testid="world-sync-error"
+          title="事件流同步失败"
+          description={`无法读取运行 ${effectiveRunId} 的实时事件流：${worldSyncError}。重试仅恢复事件读取与实时订阅，不会重复提交业务命令。`}
+          action={
+            <Button
+              size="small"
+              data-testid="retry-world-sync-btn"
+              onClick={() => {
+                const gen = ++syncGenRef.current;
+                const cancelled = false;
+                startWorldSync(effectiveRunId, gen, () => cancelled || gen !== syncGenRef.current);
+              }}
+            >
+              重新同步事件流
+            </Button>
+          }
+        />
+      )}
 
       {actionError && (
         <Alert
@@ -401,7 +693,7 @@ export function ConsolePage() {
         />
       )}
 
-      <ActionReceiptBar receipts={receipts} />
+      {!effectiveRunId && <ActionReceiptBar receipts={visibleReceipts} />}
 
       <RunControlBar
         scenarios={scenarios}
@@ -410,16 +702,23 @@ export function ConsolePage() {
         selectedRunId={effectiveRunId}
         selectedRun={selectedRun}
         busy={actionBusy}
-        onSelectRun={(id) => {
-          fetcher.clear(id);
-          setSelectedRunId(id);
+        onSelectRun={handleSelectRun}
+        onRefresh={() => {
+          void refreshAll();
+          if (effectiveRunId) {
+            const gen = ++syncGenRef.current;
+            const cancelled = false;
+            startWorldSync(effectiveRunId, gen, () => cancelled || gen !== syncGenRef.current);
+          }
         }}
-        onRefresh={() => void refreshAll()}
         onCreateRun={(params) =>
-          void handleMutation(async () => {
-            const acc = await createRun(params);
-            return { runId: acc.run_id, jobId: acc.job_id };
-          })
+          void handleMutation(
+            async () => {
+              const acc = await createRun(params);
+              return { runId: acc.run_id, jobId: acc.job_id };
+            },
+            { selectCreatedRun: true },
+          )
         }
         onStep={() =>
           effectiveRunId &&
@@ -477,22 +776,24 @@ export function ConsolePage() {
       <KpiStrip
         kpi={kpi}
         loading={kpiQuery.isLoading}
-        onJumpToEvent={(_seq, tMin) => {
+        error={
+          kpiQuery.isError
+            ? kpiQuery.error instanceof Error
+              ? kpiQuery.error.message
+              : "KPI 读取失败"
+            : null
+        }
+        onRetry={() => void kpiQuery.refetch()}
+        onJumpToEvent={(seq, tMin) => {
           if (effectiveRunId) {
             void navigate(
-              `/replay?run_id=${encodeURIComponent(effectiveRunId)}&t=${tMin.toFixed(1)}`,
+              `/replay?run_id=${encodeURIComponent(effectiveRunId)}&t=${encodeURIComponent(String(tMin))}&seq=${seq}`,
             );
           }
         }}
       />
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(420px, 1.35fr) minmax(340px, 1fr)",
-          gap: 14,
-        }}
-      >
+      <div className="console-main-grid">
         <Card
           size="small"
           title={
@@ -502,19 +803,23 @@ export function ConsolePage() {
                   ? "港区三维数字孪生（12 节点 · 17 边 · 3 充电位）"
                   : "港区二维态势拓扑图（12 节点 · 17 边 · 3 充电位）"}
               </span>
+              {selectedRun && <Tag>{selectedRun.scenario_id}</Tag>}
             </Space>
           }
         >
           {viewMode === "3d" ? (
             <PortSceneView
-              height={400}
+              scenarioLayout={scenarioLayout}
+              canSwitchTo2D
+              onSwitchTo2D={() => setViewMode("2d")}
+              height={480}
               selectedVehicleId={selectedVehicleId}
               onSelectVehicle={setSelectedVehicleId}
             />
           ) : (
             <YardCanvas2D
               scenario={scenarioDetail}
-              height={400}
+              height={480}
               selectedVehicleId={selectedVehicleId}
               onSelectVehicle={setSelectedVehicleId}
             />
@@ -524,58 +829,74 @@ export function ConsolePage() {
         <DecisionRationalePanel page={decisions} loading={decisionsQuery.isLoading} />
       </div>
 
-      {kpi && <BaselineComparisonPanel kpi={kpi} />}
-
-      <ResourceGanttTabs
-        events={eventLog}
-        world={worldStore.getState()}
-        shiftLengthMin={shiftLengthMin}
-      />
-
       {effectiveRunId && (
-        <>
-          <DisturbancePanel
-            disabled={Boolean(
-              selectedRun && ["finished", "cancelled", "failed"].includes(selectedRun.status),
-            )}
-            currentRevision={selectedRun?.revision ?? 0}
-            currentSimTimeMin={selectedRun?.sim_time_min ?? 0}
-            onSubmitCommand={handleCommandSubmission}
-          />
-          <PlanApprovalPanel
-            plans={plans}
-            loading={plansQuery.isLoading}
-            canPropose={Boolean(
-              selectedRun && !["finished", "cancelled", "failed"].includes(selectedRun.status),
-            )}
-            onPropose={async () => {
-              const proposed = await runWithSession(() => proposeRunPlan(effectiveRunId));
-              pushReceipt({
-                id: `PROP-${proposed.plan_id}`,
-                kind: "plan_decision",
-                title: `已生成待审批计划 · ${proposed.plan_id}`,
-                status: "queued",
-                detail: `基线 rev ${proposed.base_revision}，请点击审批确认`,
-                revision: proposed.base_revision,
-              });
-              await refreshAll();
-            }}
-            onDecide={async (planId, body) => {
-              const res = await runWithSession(() => decideRunPlan(effectiveRunId, planId, body));
-              pushReceipt({
-                id: res.action_id,
-                kind: "plan_decision",
-                title: `计划审批 · ${res.action} (${res.plan_id})`,
-                status: res.plan_status,
-                detail: res.reason ?? `操作者 ${res.actor}`,
-                revision: res.revision,
-              });
-              await refreshAll();
-            }}
-          />
-          <AuditTrailPanel audit={audit} loading={auditQuery.isLoading} />
-        </>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <ActionReceiptBar receipts={visibleReceipts} />
+          <div className="console-ops-grid">
+            <DisturbancePanel
+              disabled={Boolean(
+                selectedRun && ["finished", "cancelled", "failed"].includes(selectedRun.status),
+              )}
+              currentRevision={selectedRun?.revision ?? 0}
+              currentSimTimeMin={selectedRun?.sim_time_min ?? 0}
+              scenarioId={selectedRun?.scenario_id ?? null}
+              chargerIds={chargerIds}
+              vehicleIds={vehicleIds}
+              taskIds={taskIds}
+              onSubmitCommand={handleCommandSubmission}
+            />
+            <PlanApprovalPanel
+              plans={plans}
+              loading={plansQuery.isLoading}
+              canPropose={Boolean(
+                selectedRun && !["finished", "cancelled", "failed"].includes(selectedRun.status),
+              )}
+              onPropose={async () => {
+                const proposed = await runWithSession(() => proposeRunPlan(effectiveRunId));
+                pushReceipt({
+                  id: `PROP-${proposed.plan_id}`,
+                  runId: effectiveRunId,
+                  kind: "plan_decision",
+                  title: `已生成待审批计划 · ${proposed.plan_id}`,
+                  status: "queued",
+                  detail: `基线 rev ${proposed.base_revision}，请点击「审批确认」完成人工处置`,
+                  revision: proposed.base_revision,
+                });
+                await refreshAll();
+              }}
+              onDecide={async (planId, body) => {
+                const res = await runWithSession(() => decideRunPlan(effectiveRunId, planId, body));
+                pushReceipt({
+                  id: res.action_id,
+                  runId: effectiveRunId,
+                  kind: "plan_decision",
+                  title: `计划审批 · ${res.action} (${res.plan_id})`,
+                  status: res.plan_status,
+                  detail: res.reason ?? `操作者 ${res.actor}`,
+                  revision: res.revision,
+                });
+                await refreshAll();
+              }}
+            />
+          </div>
+        </div>
       )}
+
+      {kpi && (
+        <Suspense fallback={<Card size="small" loading />}>
+          <LazyBaselineComparisonPanel kpi={kpi} />
+        </Suspense>
+      )}
+
+      <Suspense fallback={<Card size="small" loading />}>
+        <LazyResourceGanttTabs
+          events={eventLog}
+          world={worldStore.getState()}
+          shiftLengthMin={shiftLengthMin}
+        />
+      </Suspense>
+
+      {effectiveRunId && <AuditTrailPanel audit={audit} loading={auditQuery.isLoading} />}
     </div>
   );
 }

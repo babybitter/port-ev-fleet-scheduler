@@ -36,6 +36,7 @@ export function PlanApprovalPanel({
   const [diffText, setDiffText] = useState('{"charge_target_pct": 85}');
   const [submitting, setSubmitting] = useState(false);
   const [proposing, setProposing] = useState(false);
+  const [proposeError, setProposeError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const openModal = (plan: PlanItem) => {
@@ -80,6 +81,17 @@ export function PlanApprovalPanel({
 
   const items = plans?.items ?? [];
 
+  const handleProposeClick = () => {
+    if (!onPropose) return;
+    setProposing(true);
+    setProposeError(null);
+    void onPropose()
+      .catch((err: unknown) => {
+        setProposeError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => setProposing(false));
+  };
+
   return (
     <>
       <Card
@@ -95,21 +107,30 @@ export function PlanApprovalPanel({
               disabled={!canPropose}
               loading={proposing}
               data-testid="propose-plan-btn"
-              onClick={() => {
-                setProposing(true);
-                void onPropose().finally(() => setProposing(false));
-              }}
+              onClick={handleProposeClick}
             >
               生成待审批计划
             </Button>
           )
         }
       >
+        {proposeError && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 10 }}
+            data-testid="propose-plan-error"
+            title="生成待审批计划失败"
+            description={proposeError}
+            closable={{ onClose: () => setProposeError(null) }}
+          />
+        )}
         <Table<PlanItem>
           rowKey="plan_id"
           size="small"
           loading={loading}
           pagination={{ pageSize: 5, showSizeChanger: false }}
+          scroll={{ x: "max-content" }}
           dataSource={items}
           columns={[
             {

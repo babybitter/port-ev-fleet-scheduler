@@ -40,6 +40,7 @@ export type PlanDecisionRequest = components["schemas"]["PlanDecisionRequest"];
 export type PlanDecisionResponse = components["schemas"]["PlanDecisionResponse"];
 export type RunAuditResponse = components["schemas"]["RunAuditResponse"];
 export type AuditCommandItem = components["schemas"]["AuditCommandItem"];
+export type AuditJobItem = components["schemas"]["AuditJobItem"];
 export type UserActionItem = components["schemas"]["UserActionItem"];
 export type StationConfigItem = components["schemas"]["StationConfigItem"];
 export type ChargerConfigItem = components["schemas"]["ChargerConfigItem"];

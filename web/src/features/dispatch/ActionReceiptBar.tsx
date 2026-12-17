@@ -26,6 +26,14 @@ const STATUS_COLORS: Record<string, string> = {
   failed: "error",
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  queued: "已入队 (queued)",
+  acknowledged: "已受理入队 (acknowledged)",
+  approved: "已采纳 (approved)",
+  rejected: "已拒绝 (rejected)",
+  failed: "失败 (failed)",
+};
+
 export function ActionReceiptBar({ receipts }: ActionReceiptBarProps) {
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
 
@@ -58,7 +66,9 @@ export function ActionReceiptBar({ receipts }: ActionReceiptBarProps) {
             }}
           >
             <Space wrap size={8}>
-              <Tag color={STATUS_COLORS[r.status] ?? "default"}>{r.status}</Tag>
+              <Tag color={STATUS_COLORS[r.status] ?? "default"}>
+                {STATUS_LABELS[r.status] ?? r.status}
+              </Tag>
               <Typography.Text strong>{r.title}</Typography.Text>
               <Typography.Text type={isErr ? "danger" : "secondary"} style={{ fontSize: 12 }}>
                 {r.error ? `拒绝原因：${r.error}` : r.detail}

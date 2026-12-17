@@ -16,7 +16,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
     label: "扰动2 · 道路通行变慢",
     kind: "disturbance",
     eventType: "travel_time_surge",
-    targetId: "N00-N01",
+    targetId: "all_edges",
     unit: "travel_time_multiplier",
     magnitude: 1.5,
     durationMin: 45,
@@ -26,7 +26,7 @@ export const INJECTION_PRESETS: readonly DisturbancePreset[] = [
     label: "扰动3 · 紧急任务波峰",
     kind: "disturbance",
     eventType: "urgent_task_surge",
-    targetId: "N05",
+    targetId: "task_arrival_stream",
     unit: "additional_tasks",
     magnitude: 3,
     durationMin: 60,
@@ -89,6 +89,157 @@ export const DISTURBANCE_UNITS: Record<string, string> = {
   urgent_task_surge: "additional_tasks",
   vehicle_delay: "vehicle_unavailable",
 };
+
+export interface PresetTargetContext {
+  scenarioId?: string | null;
+  chargerIds?: readonly string[];
+  vehicleIds?: readonly string[];
+  taskIds?: readonly string[];
+}
+
+/** Resolve preset target IDs against the active scenario's full canonical IDs when available. */
+export function resolvePresetTargets(
+  preset: DisturbancePreset,
+  ctx: PresetTargetContext = {},
+): { targetId: string; value?: string } {
+  const sid = ctx.scenarioId?.trim() || null;
+  if (preset.eventType === "travel_time_surge") {
+    return { targetId: "all_edges", value: preset.value };
+  }
+  if (preset.eventType === "urgent_task_surge") {
+    return { targetId: "task_arrival_stream", value: preset.value };
+  }
+  if (preset.eventType === "charger_outage" || preset.eventType === "stale_charger_status") {
+    const targetId = ctx.chargerIds?.[0] ?? (sid ? `${sid}-${preset.targetId}` : preset.targetId);
+    return { targetId, value: preset.value };
+  }
+  if (
+    preset.eventType === "vehicle_delay" ||
+    preset.eventType === "missing_soc" ||
+    preset.eventType === "soc_outlier"
+  ) {
+    const targetId = ctx.vehicleIds?.[0] ?? (sid ? `${sid}-${preset.targetId}` : preset.targetId);
+    return { targetId, value: preset.value };
+  }
+  if (preset.eventType === "duplicate_task") {
+    const targetId = ctx.taskIds?.[0] ?? (sid ? `${sid}-${preset.targetId}` : preset.targetId);
+    return { targetId, value: sid ? targetId : preset.value };
+  }
+  return { targetId: preset.targetId, value: preset.value };
+}
+
+/** Resolve canonical default target & field metadata from an eventType string (used by dropdown sync). */
+export function resolveDefaultsForEventType(
+  eventType: string,
+  ctx: PresetTargetContext = {},
+): {
+  targetId: string;
+  unit: string;
+  entityType?: "vehicle" | "charger" | "task";
+  field?: string;
+  value?: string;
+} {
+  const matched = INJECTION_PRESETS.find((p) => p.eventType === eventType);
+  if (matched) {
+    const resolved = resolvePresetTargets(matched, ctx);
+    return {
+      targetId: resolved.targetId,
+      unit: matched.unit ?? DISTURBANCE_UNITS[eventType] ?? "charger_count",
+      entityType: matched.entityType,
+      field: matched.field,
+      value: resolved.value,
+    };
+  }
+  return {
+    targetId: "",
+    unit: DISTURBANCE_UNITS[eventType] ?? "charger_count",
+  };
+}
+
+export interface CommandValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+/** Client-side contract check mirroring `libs/sim/src/portev/sim/world.py` before sending a command. */
+export function validateCommandBeforeSubmit(params: {
+  kind: DisturbanceFormKind;
+  eventType: string;
+  targetId: string;
+  startMin: number;
+  durationMin: number;
+  magnitude: number;
+  currentSimTimeMin: number;
+  scenarioId?: string | null;
+  chargerIds?: readonly string[];
+  vehicleIds?: readonly string[];
+  taskIds?: readonly string[];
+  value?: string;
+}): CommandValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const target = params.targetId.trim();
+  const sid = params.scenarioId?.trim() || null;
+
+  if (params.kind === "disturbance") {
+    if (!Number.isFinite(params.durationMin) || params.durationMin <= 0) {
+      errors.push("持续时长必须大于 0 分钟。");
+    }
+    if (!Number.isFinite(params.startMin) || params.startMin < params.currentSimTimeMin) {
+      errors.push(
+        `生效时刻 (${params.startMin}m) 早于当前仿真时刻 (${params.currentSimTimeMin.toFixed(2)}m)，内核将拒绝该扰动。`,
+      );
+    } else if (params.startMin > params.currentSimTimeMin) {
+      warnings.push(
+        `已预约在未来时刻 ${params.startMin}m 生效（当前 ${params.currentSimTimeMin.toFixed(1)}m），需推进仿真至该时刻后核对生效与重排。`,
+      );
+    }
+
+    if (params.eventType === "charger_outage") {
+      if (!target) {
+        errors.push("充电位停运必须填写有效的充电位编号（如 S006-C01）。");
+      } else if (params.chargerIds?.length && !params.chargerIds.includes(target)) {
+        errors.push(`充电位 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
+      }
+    } else if (params.eventType === "vehicle_delay") {
+      if (!target) {
+        errors.push("车辆延迟必须填写有效的车辆编号（如 S006-V01）。");
+      } else if (params.vehicleIds?.length && !params.vehicleIds.includes(target)) {
+        errors.push(`车辆 ${target} 不在当前场景 (${sid ?? "当前"})的车队列表中。`);
+      }
+    } else if (params.eventType === "travel_time_surge") {
+      if (target !== "" && target !== "all_edges") {
+        errors.push("道路通行变慢的目标必须为 all_edges 或留空（全路网生效）。");
+      }
+    } else if (params.eventType === "urgent_task_surge") {
+      if (target !== "" && target !== "task_arrival_stream") {
+        errors.push("紧急任务波峰的目标必须为 task_arrival_stream 或留空（任务到达流）。");
+      }
+      if (Math.round(params.magnitude) < 1) {
+        errors.push("紧急任务波峰的新增任务数必须至少为 1。");
+      }
+    }
+  } else {
+    if (!target) {
+      errors.push("异常数据观测必须填写目标对象完整编号。");
+    } else if (params.eventType === "duplicate_task") {
+      if (params.taskIds?.length && !params.taskIds.includes(target)) {
+        errors.push(`任务 ${target} 不在当前场景 (${sid ?? "当前"}) 的任务列表中。`);
+      }
+    } else if (params.eventType === "stale_charger_status") {
+      if (params.chargerIds?.length && !params.chargerIds.includes(target)) {
+        errors.push(`充电位 ${target} 不在当前场景 (${sid ?? "当前"}) 的设施列表中。`);
+      }
+    } else if (params.eventType === "missing_soc" || params.eventType === "soc_outlier") {
+      if (params.vehicleIds?.length && !params.vehicleIds.includes(target)) {
+        errors.push(`车辆 ${target} 不在当前场景 (${sid ?? "当前"}) 的车队列表中。`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
 
 export function buildCommandPayload(params: {
   kind: DisturbanceFormKind;

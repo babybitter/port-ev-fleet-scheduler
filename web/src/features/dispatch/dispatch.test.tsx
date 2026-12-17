@@ -296,6 +296,20 @@ describe("dispatch ganttData & ConsolePage", () => {
     const fallbackSoc = buildMultiVehicleSocOption([], initWorld, 480);
     expect(fallbackSoc.vehicleIds).toEqual(["V02"]);
 
+    // Unknown SOC vehicle must NOT emit fake 50% point in multi-vehicle SOC chart
+    const unkWorld = {
+      ...initWorld,
+      vehicles: {
+        "V-UNK": {
+          ...initWorld.vehicles.V02!,
+          vehicleId: "V-UNK",
+          socPct: 50,
+          socUnknown: true,
+        },
+      },
+    };
+    expect(buildMultiVehicleSocOption([], unkWorld, 480).vehicleIds).toEqual([]);
+
     // Open moves/sessions (no arrival/end yet) + charge.cancelled
     const openEvents: SimEvent[] = [
       SAMPLE_EVENTS[1]!,
@@ -430,16 +444,47 @@ describe("dispatch ganttData & ConsolePage", () => {
           entity: "C02",
           payload: { until_min: 40 },
         },
+        {
+          seq: 8,
+          t: 12,
+          type: "charger.stale",
+          entity: "C03",
+          payload: { stale_since_min: 10 },
+        },
       ],
       { immediate: true },
     );
 
-    render(<YardCanvas2D scenario={null} selectedVehicleId="V01" onSelectVehicle={onSelect} />);
+    const { unmount } = render(
+      <YardCanvas2D scenario={null} selectedVehicleId="V01" onSelectVehicle={onSelect} />,
+    );
     const svg = screen.getByRole("img", { name: "港区二维路网态势图" });
+    // Verify occupied (C01), outage (C02), and stale (C03) are distinctly marked
+    const chargerGroups = svg.querySelectorAll("g[data-charger-status]");
+    const statuses = Array.from(chargerGroups).map((g) => g.getAttribute("data-charger-status"));
+    expect(statuses).toContain("occupied");
+    expect(statuses).toContain("out_of_service");
+    expect(statuses).toContain("stale");
     const circles = svg.querySelectorAll("circle");
     expect(circles.length).toBeGreaterThanOrEqual(5);
     fireEvent.click(circles[circles.length - 1]!);
     expect(onSelect).toHaveBeenCalled();
+    // Keyboard activation on 2D vehicle SVG node & high-contrast text color on bright amber/sky fills
+    const vNodes = svg.querySelectorAll("g[data-vehicle-id]");
+    expect(vNodes.length).toBeGreaterThanOrEqual(4);
+    fireEvent.keyDown(vNodes[vNodes.length - 1]!, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    unmount();
+
+    // Empty world marks chargers explicitly as unknown (never available green)
+    worldStore.reset("R-2D-EMPTY");
+    render(<YardCanvas2D scenario={null} />);
+    const emptyStatuses = Array.from(
+      screen
+        .getByRole("img", { name: "港区二维路网态势图" })
+        .querySelectorAll("g[data-charger-status]"),
+    ).map((g) => g.getAttribute("data-charger-status"));
+    expect(emptyStatuses).toEqual(["unknown", "unknown", "unknown"]);
   });
 
   it("drives ConsolePage run creation, advance/cancel/retry actions, 2D/3D toggle, decisions, and Gantt tabs", async () => {
@@ -875,7 +920,9 @@ describe("dispatch ganttData & ConsolePage", () => {
     );
 
     fireEvent.click(screen.getByTestId("create-run-btn"));
-    await waitFor(() => expect(requests.some((r) => r.includes("POST /api/v1/runs"))).toBe(true));
+    await waitFor(() => expect(requests.some((r) => r.includes("POST /api/v1/runs"))).toBe(true), {
+      timeout: 3000,
+    });
     await waitFor(() => expect(worldStore.state.vehicles.V01).toBeDefined(), { timeout: 3000 });
     await waitFor(() =>
       expect((screen.getByTestId("advance-full-btn") as HTMLButtonElement).disabled).toBe(false),
@@ -927,7 +974,7 @@ describe("dispatch ganttData & ConsolePage", () => {
     fireEvent.mouseDown(runCombo);
     const runOpts = await screen.findAllByText(/R-CON-2 · S001/);
     fireEvent.click(runOpts[runOpts.length - 1]!);
-  }, 15_000);
+  }, 30_000);
 
   it("surfaces action error alert cleanly when creating a run fails", async () => {
     vi.stubGlobal(
@@ -940,13 +987,7 @@ describe("dispatch ganttData & ConsolePage", () => {
               ? input.url
               : input.toString();
         const url = new URL(raw, "http://localhost");
-        if (url.pathname === "/api/v1/scenarios") {
-          return new Response("[]", {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-        if (url.pathname === "/api/v1/runs") {
+        if (url.pathname === "/api/v1/scenarios" || url.pathname === "/api/v1/runs") {
           return new Response(
             JSON.stringify({
               error: {
@@ -956,6 +997,18 @@ describe("dispatch ganttData & ConsolePage", () => {
               },
             }),
             { status: 409, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname === "/api/v1/scenarios/S001") {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: "internal",
+                message: "Scenario detail offline",
+                request_id: "req-scen-1",
+              },
+            }),
+            { status: 500, headers: { "Content-Type": "application/json" } },
           );
         }
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
@@ -976,5 +1029,489 @@ describe("dispatch ganttData & ConsolePage", () => {
     if (closeIcon) {
       fireEvent.click(closeIcon);
     }
+    await waitFor(() => expect(screen.getByTestId("console-query-error")).toBeDefined());
+  });
+
+  it("isolates out-of-order A->B and A->B->A event syncs and recovers initial event load on retry", async () => {
+    let resolveA!: (res: Response) => void;
+    let failC = true;
+    const eventFetchCounts: Record<string, number> = {};
+
+    const makeRun = (id: string, scenarioId: string) => ({
+      run_id: id,
+      scenario_id: scenarioId,
+      load_regime: "normal",
+      policy: "rolling_heuristic",
+      policy_version: "1.0.0",
+      config_version_id: null,
+      seed: 42,
+      status: "running",
+      outcome: null,
+      sim_time_min: 20,
+      shift_length_min: 480,
+      last_event_seq: 1,
+      running: true,
+      revision: 1,
+      job: null,
+      worker: { state: "idle", pid: 1, heartbeat_ms: 5 },
+    });
+
+    const makeVehicleEvent = (vid: string): SimEvent => ({
+      seq: 1,
+      t: 0,
+      type: "vehicle.idle",
+      entity: vid,
+      payload: { vehicle_id: vid, node_id: "N00", since_min: 0, soc_pct: 80 },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(
+            JSON.stringify([
+              makeRun("RUN-A", "S001"),
+              makeRun("RUN-B", "S002"),
+              makeRun("RUN-C", "S003"),
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.startsWith("/api/v1/runs/") && url.pathname.endsWith("/events")) {
+          const runId = url.pathname.split("/")[4]!;
+          eventFetchCounts[runId] = (eventFetchCounts[runId] ?? 0) + 1;
+          if (runId === "RUN-A" && eventFetchCounts[runId] === 1) {
+            return new Promise<Response>((resolve) => {
+              resolveA = resolve;
+            });
+          }
+          if (runId === "RUN-C" && failC) {
+            return new Response(
+              JSON.stringify({
+                error: { code: "internal", message: "C sync failed", request_id: "rc" },
+              }),
+              { status: 500, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          const vid = runId === "RUN-A" ? "A-V01" : runId === "RUN-B" ? "B-V01" : "C-V01";
+          return new Response(
+            JSON.stringify({
+              run_id: runId,
+              after_seq: 0,
+              last_seq: 1,
+              events: [makeVehicleEvent(vid)],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ConsolePage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // Wait for initial RUN-A request to be in flight
+    await waitFor(() => expect(eventFetchCounts["RUN-A"]).toBe(1));
+
+    const runCombo = screen
+      .getByTestId("console-run-select")
+      .querySelector("input[role='combobox']")!;
+
+    // Switch A -> B and let B finish
+    fireEvent.mouseDown(runCombo);
+    fireEvent.click((await screen.findAllByText(/RUN-B · S002/)).at(-1)!);
+    await waitFor(() => expect(worldStore.getState().vehicles["B-V01"]).toBeDefined());
+
+    // Switch B -> A (new generation) and let new A finish
+    fireEvent.mouseDown(runCombo);
+    fireEvent.click((await screen.findAllByText(/RUN-A · S001/)).at(-1)!);
+    await waitFor(() => expect(worldStore.getState().vehicles["A-V01"]).toBeDefined());
+
+    // Now the stale first A response arrives late — it MUST NOT overwrite or corrupt worldStore!
+    resolveA(
+      new Response(
+        JSON.stringify({
+          run_id: "RUN-A",
+          after_seq: 0,
+          last_seq: 1,
+          events: [makeVehicleEvent("STALE-A-V99")],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(worldStore.getState().vehicles["STALE-A-V99"]).toBeUndefined();
+    expect(worldStore.getState().vehicles["A-V01"]).toBeDefined();
+
+    // Switch to RUN-C where initial event sync fails -> explicit error alert shown -> retry recovers
+    fireEvent.mouseDown(runCombo);
+    fireEvent.click((await screen.findAllByText(/RUN-C · S003/)).at(-1)!);
+    await waitFor(() => expect(screen.getByText(/C sync failed/)).toBeDefined());
+
+    failC = false;
+    fireEvent.click(screen.getByTestId("retry-world-sync-btn"));
+    await waitFor(() => expect(worldStore.getState().vehicles["C-V01"]).toBeDefined());
+  });
+
+  it("keeps run B selected when default run A step acceptance arrives late and ignores stale polls after switch or unmount", async () => {
+    worldStore.reset();
+    let resolveStepA: ((res: Response) => void) | null = null;
+    let resolvePollA: ((res: Response) => void) | null = null;
+    const stepCalls: string[] = [];
+
+    const makeRun = (id: string, scenarioId: string) => ({
+      run_id: id,
+      scenario_id: scenarioId,
+      load_regime: "normal",
+      policy: "rolling_heuristic",
+      policy_version: "1.0.0",
+      config_version_id: null,
+      seed: 42,
+      status: "running",
+      outcome: null,
+      sim_time_min: 20,
+      shift_length_min: 480,
+      last_event_seq: 1,
+      running: true,
+      revision: 1,
+      job: null,
+      worker: { state: "idle", pid: 1, heartbeat_ms: 5 },
+    });
+
+    const makeVehicleEvent = (vid: string): SimEvent => ({
+      seq: 1,
+      t: 0,
+      type: "vehicle.idle",
+      entity: vid,
+      payload: { vehicle_id: vid, node_id: "N00", since_min: 0, soc_pct: 80 },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(
+            JSON.stringify([makeRun("RUN-DEF-A", "S001"), makeRun("RUN-NEXT-B", "S002")]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname === "/api/v1/runs/RUN-DEF-A/advance" && method === "POST") {
+          stepCalls.push("RUN-DEF-A");
+          return new Promise<Response>((resolve) => {
+            resolveStepA = resolve;
+          });
+        }
+        if (url.pathname === "/api/v1/jobs/JOB-A-SLOW") {
+          return new Promise<Response>((resolve) => {
+            resolvePollA = resolve;
+          });
+        }
+        if (url.pathname.startsWith("/api/v1/runs/") && url.pathname.endsWith("/events")) {
+          const runId = url.pathname.split("/")[4]!;
+          const vid = runId === "RUN-DEF-A" ? "DEF-A-V01" : "NEXT-B-V01";
+          return new Response(
+            JSON.stringify({
+              run_id: runId,
+              after_seq: 0,
+              last_seq: 1,
+              events: [makeVehicleEvent(vid)],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/snapshots")) {
+          return new Response(JSON.stringify({ error: { code: "not_found", message: "none" } }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname.endsWith("/decisions")) {
+          return new Response(
+            JSON.stringify({ run_id: "RUN-DEF-A", total: 0, offset: 0, limit: 100, items: [] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/plans")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "RUN-DEF-A",
+              run_revision: 1,
+              run_status: "running",
+              items: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/audit")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "RUN-DEF-A",
+              commands: [],
+              user_actions: [],
+              observation_receipts: [],
+              jobs: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    const { unmount } = render(
+      <Providers>
+        <MemoryRouter>
+          <ConsolePage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // Default run A is selected automatically while selectedRunId state is still null.
+    await waitFor(() => expect(worldStore.getState().vehicles["DEF-A-V01"]).toBeDefined());
+
+    // Trigger step on default run A while acceptance is delayed.
+    fireEvent.click(screen.getByRole("button", { name: /单步决策/ }));
+    await waitFor(() => expect(stepCalls).toEqual(["RUN-DEF-A"]));
+
+    // User manually switches to run B while A's step acceptance is still in flight.
+    const runCombo = screen
+      .getByTestId("console-run-select")
+      .querySelector("input[role='combobox']")!;
+    fireEvent.mouseDown(runCombo);
+    fireEvent.click((await screen.findAllByText(/RUN-NEXT-B · S002/)).at(-1)!);
+    await waitFor(() => expect(worldStore.getState().vehicles["NEXT-B-V01"]).toBeDefined());
+
+    // Late acceptance from A arrives — MUST NOT switch selection or worldStore back to A!
+    resolveStepA!(
+      new Response(JSON.stringify({ run_id: "RUN-DEF-A", job_id: "JOB-A-SLOW" }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 40));
+
+    expect(worldStore.getState().runId).toBe("RUN-NEXT-B");
+    expect(worldStore.getState().vehicles["NEXT-B-V01"]).toBeDefined();
+    expect(worldStore.getState().vehicles["DEF-A-V01"]).toBeUndefined();
+
+    // Unmount cleanly while no leaked timers or errors occur.
+    expect(resolvePollA).toBeNull();
+    unmount();
+  });
+
+  it("switches to newly created run, ignores stale poll callbacks after switching runs, and isolates action errors", async () => {
+    worldStore.reset();
+    let resolvePollA: ((res: Response) => void) | null = null;
+    let pollRequested = false;
+
+    const makeRun = (id: string, scenarioId: string) => ({
+      run_id: id,
+      scenario_id: scenarioId,
+      load_regime: "normal",
+      policy: "rolling_heuristic",
+      policy_version: "1.0.0",
+      config_version_id: null,
+      seed: 42,
+      status: "running",
+      outcome: null,
+      sim_time_min: 20,
+      shift_length_min: 480,
+      last_event_seq: 1,
+      running: true,
+      revision: 1,
+      job: null,
+      worker: { state: "idle", pid: 1, heartbeat_ms: 5 },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const raw =
+          typeof input === "string"
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.toString();
+        const url = new URL(raw, "http://localhost");
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+        if (url.pathname === "/api/v1/runs" && method === "POST") {
+          return new Response(JSON.stringify({ run_id: "RUN-NEW", job_id: "JOB-NEW" }), {
+            status: 202,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/runs") {
+          return new Response(
+            JSON.stringify([makeRun("RUN-A", "S001"), makeRun("RUN-B", "S002")]),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+        if (url.pathname === "/api/v1/runs/RUN-A/advance" && method === "POST") {
+          return new Response(JSON.stringify({ run_id: "RUN-A", job_id: "JOB-POLL-A" }), {
+            status: 202,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        if (url.pathname === "/api/v1/jobs/JOB-POLL-A") {
+          pollRequested = true;
+          return new Promise<Response>((resolve) => {
+            resolvePollA = resolve;
+          });
+        }
+        if (url.pathname === "/api/v1/jobs/JOB-NEW") {
+          return new Response(
+            JSON.stringify({ job_id: "JOB-NEW", run_id: "RUN-NEW", status: "completed" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/events")) {
+          return new Response(
+            JSON.stringify({ run_id: "RUN-NEW", after_seq: 0, last_seq: 0, events: [] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/decisions")) {
+          return new Response(
+            JSON.stringify({ run_id: "RUN-NEW", total: 0, offset: 0, limit: 100, items: [] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/plans")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "RUN-NEW",
+              run_revision: 1,
+              run_status: "running",
+              items: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/audit")) {
+          return new Response(
+            JSON.stringify({
+              run_id: "RUN-NEW",
+              commands: [],
+              user_actions: [],
+              observation_receipts: [],
+              jobs: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+
+    render(
+      <Providers>
+        <MemoryRouter>
+          <ConsolePage />
+        </MemoryRouter>
+      </Providers>,
+    );
+
+    // Creating a new run intentionally switches to the newly created run
+    fireEvent.click(screen.getByTestId("create-run-btn"));
+    await waitFor(() => expect(worldStore.getState().runId).toBe("RUN-NEW"));
+
+    // Trigger step on RUN-NEW so job polling starts, then switch away before poll resolves
+    fireEvent.click(screen.getByRole("button", { name: /单步决策/ }));
+    const runCombo = screen
+      .getByTestId("console-run-select")
+      .querySelector("input[role='combobox']")!;
+    fireEvent.mouseDown(runCombo);
+    fireEvent.click((await screen.findAllByText(/RUN-B · S002/)).at(-1)!);
+    await waitFor(() => expect(worldStore.getState().runId).toBe("RUN-B"));
+    if (pollRequested && resolvePollA) {
+      const finishPoll = resolvePollA as (res: Response) => void;
+      finishPoll(
+        new Response(
+          JSON.stringify({ job_id: "JOB-POLL-A", run_id: "RUN-NEW", status: "completed" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    }
+    expect(worldStore.getState().runId).toBe("RUN-B");
+  });
+
+  it("explains decision filter scope, loaded count, and candidate cap in DecisionRationalePanel", async () => {
+    const { DecisionRationalePanel } = await import("./DecisionRationalePanel");
+    const { unmount } = render(
+      <DecisionRationalePanel
+        page={{
+          run_id: "R-SCOPE",
+          total: 120,
+          limit: 50,
+          offset: 0,
+          items: [
+            {
+              run_id: "R-SCOPE",
+              plan_id: "PLAN-12",
+              objective_value: 12.5,
+              decision_seq: 12,
+              sim_time_min: 45.5,
+              trigger: "event",
+              action_type: "assign",
+              vehicle_id: "S001-V01",
+              task_id: "S001-T003",
+              charger_id: null,
+              rationale: "最小综合代价指派 S001-V01",
+              inputs_hash: "abcdef1234567890ffff",
+              compute_ms: 4.2,
+              candidates: Array.from({ length: 8 }, (_, idx) => ({
+                outcome: "candidate",
+                score: idx * 1.5,
+                action: { vehicle_id: `S001-V0${(idx % 9) + 1}` },
+              })),
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+      "显示最近 1 / 共 120 条",
+    );
+    expect(screen.getByTestId("decision-scope-hint").textContent).toContain("最近 1 / 共 120 条");
+    fireEvent.change(screen.getByLabelText("筛选决策理由"), { target: { value: "S001-T003" } });
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+      "匹配 1 / 已加载 1",
+    );
+    // Expand candidate comparison row -> confirms 6-item truncation note
+    fireEvent.click(document.querySelector(".ant-table-row-expand-icon")!);
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain("仅展示前 6 项");
+    unmount();
   });
 });

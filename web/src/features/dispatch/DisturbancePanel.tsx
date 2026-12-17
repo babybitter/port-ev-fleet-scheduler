@@ -12,11 +12,17 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import type { Command } from "@/shared/api/client";
 
-import { buildCommandPayload, DISTURBANCE_UNITS, INJECTION_PRESETS } from "./commandHelpers";
+import {
+  buildCommandPayload,
+  INJECTION_PRESETS,
+  resolveDefaultsForEventType,
+  resolvePresetTargets,
+  validateCommandBeforeSubmit,
+} from "./commandHelpers";
 
 export type DisturbanceFormKind = "disturbance" | "quality";
 
@@ -45,60 +51,209 @@ export interface DisturbancePanelProps {
   disabled: boolean;
   currentRevision: number;
   currentSimTimeMin: number;
+  scenarioId?: string | null;
+  chargerIds?: readonly string[];
+  vehicleIds?: readonly string[];
+  taskIds?: readonly string[];
   onSubmitCommand: (submission: CommandSubmission) => Promise<Command>;
 }
+
+const DISTURBANCE_EVENT_OPTIONS = [
+  { value: "charger_outage", label: "充电位停运 (charger_outage)" },
+  { value: "travel_time_surge", label: "道路通行变慢 (travel_time_surge)" },
+  { value: "urgent_task_surge", label: "紧急任务波峰 (urgent_task_surge)" },
+  { value: "vehicle_delay", label: "车辆延迟不可用 (vehicle_delay)" },
+];
 
 export function DisturbancePanel({
   disabled,
   currentRevision,
   currentSimTimeMin,
+  scenarioId,
+  chargerIds,
+  vehicleIds,
+  taskIds,
   onSubmitCommand,
 }: DisturbancePanelProps) {
+  const scenarioKey = scenarioId ?? "";
   const [kind, setKind] = useState<DisturbanceFormKind>("disturbance");
   const [presetKey, setPresetKey] = useState<string>("charger_outage");
-  const [eventId, setEventId] = useState("DIST-UI-01");
   const [eventType, setEventType] = useState("charger_outage");
-  const [targetId, setTargetId] = useState("C01");
-  const [startMin, setStartMin] = useState(60);
+  const [targetEdit, setTargetEdit] = useState<{
+    scenarioKey: string;
+    presetKey: string;
+    text: string;
+  } | null>(null);
+  const [valueEdit, setValueEdit] = useState<{ scenarioKey: string; text: string } | null>(null);
+  const [startMinState, setStartMinState] = useState(() => ({
+    value: Math.max(0, Math.ceil(currentSimTimeMin)),
+    simTimeAtEdit: currentSimTimeMin,
+  }));
   const [durationMin, setDurationMin] = useState(30);
   const [magnitude, setMagnitude] = useState(1);
   const [unit, setUnit] = useState("charger_count");
   const [entityType, setEntityType] = useState<"vehicle" | "charger" | "task">("vehicle");
   const [field, setField] = useState("soc_pct");
-  const [value, setValue] = useState("-25");
   const [useStaleRevision, setUseStaleRevision] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [eventIdState, setEventIdState] = useState(() => ({
+    auto: true,
+    presetKey: "charger_outage",
+    value: "DIST-CHARGER_OUTAGE-01",
+  }));
+  const autoEventSeqRef = useRef<Record<string, number>>({ charger_outage: 1 });
+
+  const nextAutoEventId = (k: DisturbanceFormKind, key: string): string => {
+    const seq = (autoEventSeqRef.current[key] ?? 0) + 1;
+    autoEventSeqRef.current[key] = seq;
+    const prefix = k === "disturbance" ? "DIST" : "OBS";
+    return `${prefix}-${key.toUpperCase()}-${String(seq).padStart(2, "0")}`;
+  };
+
+  const matchedPreset = useMemo(
+    () =>
+      INJECTION_PRESETS.find((item) => item.kind === kind && item.eventType === eventType) ??
+      INJECTION_PRESETS.find((item) => item.key === presetKey) ??
+      INJECTION_PRESETS[0]!,
+    [kind, eventType, presetKey],
+  );
+
+  const eventId =
+    !eventIdState.auto || eventIdState.presetKey === matchedPreset.key
+      ? eventIdState.value
+      : `${kind === "disturbance" ? "DIST" : "OBS"}-${matchedPreset.key.toUpperCase()}-01`;
 
   const presets = INJECTION_PRESETS.filter((p) => p.kind === kind);
+
+  const resolvedDefaults = useMemo(
+    () =>
+      resolvePresetTargets(matchedPreset, {
+        scenarioId,
+        chargerIds,
+        vehicleIds,
+        taskIds,
+      }),
+    [matchedPreset, scenarioId, chargerIds, vehicleIds, taskIds],
+  );
+
+  const targetId =
+    targetEdit &&
+    targetEdit.scenarioKey === scenarioKey &&
+    targetEdit.presetKey === matchedPreset.key
+      ? targetEdit.text
+      : resolvedDefaults.targetId;
+  const value =
+    valueEdit && valueEdit.scenarioKey === scenarioKey
+      ? valueEdit.text
+      : (resolvedDefaults.value ?? "-25");
+
+  // Auto-advance default startMin when the simulation clock progresses past an older default,
+  // while still allowing explicit user entry of a past timestamp to be caught by validation.
+  const minValidStartMin = Math.max(0, Math.ceil(currentSimTimeMin));
+  const startMin =
+    startMinState.value >= minValidStartMin
+      ? startMinState.value
+      : currentSimTimeMin > startMinState.simTimeAtEdit
+        ? minValidStartMin
+        : startMinState.value;
+
+  const validation = useMemo(
+    () =>
+      validateCommandBeforeSubmit({
+        kind,
+        eventType,
+        targetId,
+        startMin,
+        durationMin,
+        magnitude,
+        currentSimTimeMin,
+        scenarioId,
+        chargerIds,
+        vehicleIds,
+        taskIds,
+        value,
+      }),
+    [
+      kind,
+      eventType,
+      targetId,
+      startMin,
+      durationMin,
+      magnitude,
+      currentSimTimeMin,
+      scenarioId,
+      chargerIds,
+      vehicleIds,
+      taskIds,
+      value,
+    ],
+  );
 
   const applyPreset = (key: string) => {
     const p = INJECTION_PRESETS.find((item) => item.key === key);
     if (!p) return;
+    const resolved = resolvePresetTargets(p, { scenarioId, chargerIds, vehicleIds, taskIds });
     setPresetKey(key);
     setEventType(p.eventType);
-    setTargetId(p.targetId);
+    setTargetEdit(null);
     if (p.unit) setUnit(p.unit);
     if (p.magnitude !== undefined) setMagnitude(p.magnitude);
     if (p.durationMin !== undefined) setDurationMin(p.durationMin);
     if (p.entityType) setEntityType(p.entityType);
     if (p.field) setField(p.field);
-    if (p.value !== undefined) setValue(p.value);
-    setStartMin(Math.max(0, Math.round(currentSimTimeMin)));
-    setEventId(
-      `${p.kind === "disturbance" ? "DIST" : "OBS"}-${key.toUpperCase()}-${Date.now() % 10000}`,
+    if (resolved.value !== undefined) setValueEdit({ scenarioKey, text: resolved.value });
+    setStartMinState({ value: minValidStartMin, simTimeAtEdit: currentSimTimeMin });
+    setEventIdState({
+      auto: true,
+      presetKey: key,
+      value: nextAutoEventId(p.kind, key),
+    });
+  };
+
+  const handleEventTypeSelect = (nextType: string) => {
+    const nextPreset = INJECTION_PRESETS.find(
+      (p) => p.kind === "disturbance" && p.eventType === nextType,
     );
+    const defaults = resolveDefaultsForEventType(nextType, {
+      scenarioId,
+      chargerIds,
+      vehicleIds,
+      taskIds,
+    });
+    setEventType(nextType);
+    if (nextPreset) {
+      setPresetKey(nextPreset.key);
+      if (nextPreset.durationMin !== undefined) setDurationMin(nextPreset.durationMin);
+      if (nextPreset.magnitude !== undefined) setMagnitude(nextPreset.magnitude);
+      if (eventIdState.auto || nextPreset.key !== matchedPreset.key) {
+        setEventIdState({
+          auto: true,
+          presetKey: nextPreset.key,
+          value: nextAutoEventId(nextPreset.kind, nextPreset.key),
+        });
+      }
+    }
+    setUnit(defaults.unit);
+    setTargetEdit(null);
+    setStartMinState({ value: minValidStartMin, simTimeAtEdit: currentSimTimeMin });
   };
 
   const handleSubmit = async () => {
+    if (!validation.valid) {
+      setSubmitError(validation.errors.join(" "));
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
+      // Preserve explicit empty global target for travel_time_surge / urgent_task_surge; never substitute C01!
+      const finalTarget = targetId.trim();
       const payload = buildCommandPayload({
         kind,
         eventId: eventId || `EVT-${Date.now()}`,
         eventType,
-        targetId: targetId || "C01",
+        targetId: finalTarget,
         startMin,
         durationMin,
         magnitude,
@@ -108,7 +263,14 @@ export function DisturbancePanel({
         value,
         expectedRevision: useStaleRevision ? currentRevision + 99 : currentRevision,
       });
-      await onSubmitCommand(payload);
+      const cmd = await onSubmitCommand(payload);
+      if (eventIdState.auto && cmd.status === "acknowledged") {
+        setEventIdState({
+          auto: true,
+          presetKey: matchedPreset.key,
+          value: nextAutoEventId(kind, matchedPreset.key),
+        });
+      }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -122,8 +284,9 @@ export function DisturbancePanel({
       data-testid="disturbance-panel"
       title={
         <Space wrap>
-          <span>扰动与数据质量注入面板</span>
+          <span>突发情况与异常数据模拟</span>
           <Tag color="blue">当前版本 rev {currentRevision}</Tag>
+          {scenarioId && <Tag>{scenarioId}</Tag>}
         </Space>
       }
       extra={
@@ -149,7 +312,7 @@ export function DisturbancePanel({
             <Button
               key={p.key}
               size="small"
-              type={presetKey === p.key ? "primary" : "default"}
+              type={matchedPreset.key === p.key ? "primary" : "default"}
               onClick={() => applyPreset(p.key)}
             >
               {p.label}
@@ -159,43 +322,65 @@ export function DisturbancePanel({
 
         <Row gutter={[8, 8]}>
           <Col xs={12} md={6}>
-            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               事件编号 (event_id)
             </Typography.Text>
             <Input
               size="small"
               aria-label="事件编号"
               value={eventId}
-              onChange={(e) => setEventId(e.target.value)}
+              onChange={(e) =>
+                setEventIdState({
+                  auto: false,
+                  presetKey: matchedPreset.key,
+                  value: e.target.value,
+                })
+              }
             />
           </Col>
           <Col xs={12} md={6}>
-            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-              目标实体 (target_id)
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              目标对象 (target_id)
             </Typography.Text>
             <Input
               size="small"
               aria-label="目标实体"
+              placeholder={
+                eventType === "travel_time_surge" || eventType === "urgent_task_surge"
+                  ? "可留空（全局生效）"
+                  : "场景完整编号"
+              }
               value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
+              onChange={(e) =>
+                setTargetEdit({
+                  scenarioKey,
+                  presetKey: matchedPreset.key,
+                  text: e.target.value,
+                })
+              }
             />
           </Col>
           <Col xs={12} md={6}>
-            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-              注入时刻 (min)
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              生效时刻 (≥{currentSimTimeMin.toFixed(1)}m)
             </Typography.Text>
             <InputNumber
               size="small"
               style={{ width: "100%" }}
               min={0}
               value={startMin}
-              onChange={(v) => setStartMin(typeof v === "number" ? v : 0)}
+              onChange={(v) =>
+                setStartMinState({
+                  value: typeof v === "number" ? v : 0,
+                  simTimeAtEdit: currentSimTimeMin,
+                })
+              }
             />
           </Col>
           {kind === "disturbance" ? (
             <Col xs={12} md={6}>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                持续时长 / 幅度 ({unit})
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                时长(m) / 幅度 ({unit})
               </Typography.Text>
               <Space.Compact style={{ width: "100%" }}>
                 <InputNumber
@@ -215,14 +400,14 @@ export function DisturbancePanel({
             </Col>
           ) : (
             <Col xs={12} md={6}>
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 字段与观测值 ({field})
               </Typography.Text>
               <Input
                 size="small"
                 aria-label="观测值"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => setValueEdit({ scenarioKey, text: e.target.value })}
               />
             </Col>
           )}
@@ -232,19 +417,37 @@ export function DisturbancePanel({
           <Select
             aria-label="扰动类型"
             size="small"
-            style={{ width: 220 }}
+            style={{ width: "100%", maxWidth: 280 }}
             value={eventType}
-            onChange={(val: string) => {
-              setEventType(val);
-              setUnit(DISTURBANCE_UNITS[val] ?? "charger_count");
-            }}
-            options={[
-              { value: "charger_outage", label: "charger_outage" },
-              { value: "travel_time_surge", label: "travel_time_surge" },
-              { value: "urgent_task_surge", label: "urgent_task_surge" },
-              { value: "vehicle_delay", label: "vehicle_delay" },
-            ]}
+            onChange={handleEventTypeSelect}
+            options={DISTURBANCE_EVENT_OPTIONS}
           />
+        )}
+
+        {validation.errors.length > 0 && (
+          <Alert
+            type="error"
+            showIcon
+            data-testid="disturbance-validation-error"
+            title="输入参数校验未通过"
+            description={validation.errors.join(" ")}
+          />
+        )}
+
+        {validation.errors.length === 0 && validation.warnings.length > 0 && (
+          <Alert
+            type="info"
+            showIcon
+            data-testid="disturbance-future-notice"
+            title="预约未来生效提示"
+            description={validation.warnings.join(" ")}
+          />
+        )}
+
+        {disabled && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            当前运行已结束或未选中，暂不可注入新扰动或异常观测；如需演示请在运行结束前操作或新建运行。
+          </Typography.Text>
         )}
 
         {submitError && (
@@ -256,11 +459,11 @@ export function DisturbancePanel({
             type="primary"
             size="small"
             loading={submitting}
-            disabled={disabled}
+            disabled={disabled || !validation.valid}
             data-testid="submit-command-btn"
             onClick={() => void handleSubmit()}
           >
-            发送幂等命令 ({kind === "disturbance" ? "disturbance.inject" : "observation.ingest"})
+            提交模拟指令 ({kind === "disturbance" ? "扰动注入" : "异常数据"})
           </Button>
           <Button
             size="small"

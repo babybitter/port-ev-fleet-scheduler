@@ -10,7 +10,7 @@ import {
 import { Button, Card, Input, InputNumber, Select, Space, Tag, Typography } from "antd";
 import { useState } from "react";
 
-import { POLICY_LABELS } from "@/features/kpi";
+import { POLICY_LABELS } from "@/features/kpi/kpiTrace";
 import type { Capabilities, Run, ScenarioSummary } from "@/shared/api/client";
 
 export interface RunControlBarProps {
@@ -47,6 +47,15 @@ const STATUS_COLOR: Record<string, string> = {
   finished: "success",
   cancelled: "default",
   failed: "error",
+};
+
+const STATUS_LABEL_ZH: Record<string, string> = {
+  created: "已创建 (created)",
+  running: "运行中 (running)",
+  paused: "已暂停 (paused)",
+  finished: "已完成 (finished)",
+  cancelled: "已取消 (cancelled)",
+  failed: "异常终止 (failed)",
 };
 
 export function RunControlBar({
@@ -91,7 +100,7 @@ export function RunControlBar({
             data-testid="scenario-select"
             size="small"
             showSearch
-            style={{ width: 210 }}
+            style={{ flex: "1 1 160px", maxWidth: 210, minWidth: 0 }}
             value={scenarioId}
             onChange={setScenarioId}
             options={scenarios.map((s) => ({
@@ -155,20 +164,20 @@ export function RunControlBar({
             gap: 8,
           }}
         >
-          <Space wrap size={8} align="center">
+          <Space wrap size={8} align="center" style={{ width: "100%" }}>
             <Typography.Text strong>当前运行：</Typography.Text>
             <Select
               aria-label="切换运行"
               data-testid="console-run-select"
               size="small"
               showSearch
-              style={{ minWidth: 320 }}
+              style={{ width: "min(340px, 100%)", minWidth: 0 }}
               placeholder="选择历史或运行中实例"
               value={selectedRunId ?? undefined}
               onChange={onSelectRun}
               options={runs.map((r) => ({
                 value: r.run_id,
-                label: `${r.run_id} · ${r.scenario_id} · ${r.policy} (${r.sim_time_min.toFixed(0)}/${r.shift_length_min.toFixed(0)}m)`,
+                label: `${r.run_id} · ${r.scenario_id} · ${POLICY_LABELS[r.policy] ?? r.policy} (${r.sim_time_min.toFixed(0)}/${r.shift_length_min.toFixed(0)}m)`,
               }))}
             />
             <Button
@@ -177,22 +186,26 @@ export function RunControlBar({
               aria-label="刷新控制台"
               onClick={onRefresh}
             />
-            {selectedRun && (
+            {selectedRun ? (
               <>
                 <Tag color={STATUS_COLOR[selectedRun.status] ?? "default"}>
-                  {selectedRun.status}
+                  {STATUS_LABEL_ZH[selectedRun.status] ?? selectedRun.status}
                 </Tag>
-                <Tag>rev {selectedRun.revision}</Tag>
+                <Tag>版本 rev {selectedRun.revision}</Tag>
                 <Tag>
                   进度 {selectedRun.sim_time_min.toFixed(1)} /{" "}
                   {selectedRun.shift_length_min.toFixed(0)}m
                 </Tag>
                 {selectedRun.job && (
                   <Tag color={selectedRun.job.status === "failed" ? "red" : "cyan"}>
-                    作业 {selectedRun.job.op}: {selectedRun.job.status}
+                    后台作业 {selectedRun.job.op}: {selectedRun.job.status}
                   </Tag>
                 )}
               </>
+            ) : (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                尚无选中运行，请先选择历史运行或点击上方「创建运行」。
+              </Typography.Text>
             )}
           </Space>
 

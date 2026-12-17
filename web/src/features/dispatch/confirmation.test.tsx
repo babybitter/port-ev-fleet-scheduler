@@ -13,9 +13,13 @@ import {
   ActionReceiptBar,
   AuditTrailPanel,
   buildCommandPayload,
+  DecisionRationalePanel,
   DisturbancePanel,
   INJECTION_PRESETS,
   PlanApprovalPanel,
+  resolveDefaultsForEventType,
+  resolvePresetTargets,
+  validateCommandBeforeSubmit,
 } from "./index";
 
 const PLANS_FIXTURE: RunPlansResponse = {
@@ -90,6 +94,19 @@ const AUDIT_FIXTURE: RunAuditResponse = {
       created_at: "2026-12-15T00:01:00Z",
       updated_at: "2026-12-15T00:01:01Z",
     },
+    {
+      command_id: "CMD-Q-1",
+      actor: "operator",
+      expected_revision: 2,
+      action: "run.cancel",
+      args: {},
+      status: "queued",
+      outbox_status: "queued",
+      revision: null,
+      error: null,
+      created_at: "2026-12-15T00:01:10Z",
+      updated_at: "2026-12-15T00:01:10Z",
+    },
   ],
   user_actions: [
     {
@@ -110,6 +127,15 @@ const AUDIT_FIXTURE: RunAuditResponse = {
       diff: { charge_target_pct: 85 },
       created_at: "2026-12-15T00:00:45Z",
     },
+    {
+      action_id: "UA-3",
+      actor: "operator",
+      action: "reject",
+      target: "R-CONF:P2",
+      reason: null,
+      diff: null,
+      created_at: "2026-12-15T00:00:50Z",
+    },
   ],
   observation_receipts: [
     {
@@ -122,8 +148,49 @@ const AUDIT_FIXTURE: RunAuditResponse = {
       before_value: 80,
       after_value: -25,
     },
+    {
+      receipt_id: 2,
+      source: "console-operator",
+      event_id: "OBS-2",
+      entity_id: "V02",
+      field: "soc_pct",
+      outcome: "applied",
+      before_value: 50,
+      after_value: 52,
+    },
   ],
-  jobs: [],
+  jobs: [
+    {
+      job_id: "JOB-INJ-1",
+      op: "run.inject",
+      status: "failed",
+      sim_time_min: 60,
+      failure: "refused",
+      error: "no charger called C01",
+      created_at: "2026-12-15T00:01:00Z",
+      finished_at: "2026-12-15T00:01:01Z",
+    },
+    {
+      job_id: "JOB-ADV-1",
+      op: "run.advance",
+      status: "completed",
+      sim_time_min: 120,
+      failure: null,
+      error: null,
+      created_at: "2026-12-15T00:02:00Z",
+      finished_at: "2026-12-15T00:02:05Z",
+    },
+    {
+      job_id: "JOB-RUN-1",
+      op: "run.advance",
+      status: "running",
+      sim_time_min: 130,
+      failure: null,
+      error: null,
+      created_at: "2026-12-15T00:03:00Z",
+      finished_at: null,
+    },
+  ],
 };
 
 describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPanel", () => {
@@ -170,6 +237,18 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
     // Verify all 8 presets are defined (4 disturbances + 4 data quality cases)
     expect(INJECTION_PRESETS.filter((p) => p.kind === "disturbance")).toHaveLength(4);
     expect(INJECTION_PRESETS.filter((p) => p.kind === "quality")).toHaveLength(4);
+    expect(resolvePresetTargets(INJECTION_PRESETS[0]!, { scenarioId: "S006" }).targetId).toBe(
+      "S006-C01",
+    );
+    expect(resolvePresetTargets(INJECTION_PRESETS[1]!, { scenarioId: "S006" }).targetId).toBe(
+      "all_edges",
+    );
+    expect(resolvePresetTargets(INJECTION_PRESETS[2]!, { scenarioId: "S006" }).targetId).toBe(
+      "task_arrival_stream",
+    );
+    expect(resolvePresetTargets(INJECTION_PRESETS[7]!, { scenarioId: "S006" }).targetId).toBe(
+      "S006-T001",
+    );
 
     const submitted: Array<{ action: string; expected_revision: number }> = [];
     const onSubmitCommand = vi.fn(async (sub): Promise<Command> => {
@@ -322,6 +401,58 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
     await waitFor(() => expect(screen.getByText("Stale revision conflict")).toBeDefined());
   });
 
+  it("surfaces PlanApprovalPanel propose failure and translates give_up action in DecisionRationalePanel", async () => {
+    const { rerender } = render(
+      <Providers>
+        <PlanApprovalPanel
+          plans={PLANS_FIXTURE}
+          canPropose
+          onPropose={async () => {
+            throw new Error("Run already ended");
+          }}
+          onDecide={vi.fn()}
+        />
+      </Providers>,
+    );
+    fireEvent.click(screen.getByTestId("propose-plan-btn"));
+    await waitFor(() => expect(screen.getByTestId("propose-plan-error")).toBeDefined());
+    expect(screen.getByTestId("propose-plan-error").textContent).toContain("Run already ended");
+
+    rerender(
+      <Providers>
+        <DecisionRationalePanel
+          page={{
+            run_id: "R-GU",
+            total: 1,
+            offset: 0,
+            limit: 100,
+            items: [
+              {
+                run_id: "R-GU",
+                decision_seq: 1,
+                plan_id: "P-GU",
+                sim_time_min: 12,
+                trigger: "task.released",
+                action_type: "give_up",
+                task_id: "S006-T001",
+                vehicle_id: null,
+                charger_id: null,
+                rationale: "No feasible vehicle",
+                candidates: [],
+                objective_value: 0,
+                compute_ms: 1,
+                inputs_hash: "c".repeat(64),
+              },
+            ],
+          }}
+        />
+      </Providers>,
+    );
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+      "未派单 (give_up)",
+    );
+  });
+
   it("renders AuditTrailPanel across Commands, User Actions, and Observation Receipts tabs", async () => {
     render(
       <Providers>
@@ -340,7 +471,285 @@ describe("Confirmation flow, DisturbancePanel, PlanApprovalPanel & AuditTrailPan
 
     fireEvent.click(screen.getByText(/^观测回执 \(/));
     await waitFor(() =>
-      expect(screen.getByTestId("audit-trail-panel").textContent).toContain("quarantined"),
+      expect(screen.getByTestId("audit-trail-panel").textContent).toContain("已隔离"),
+    );
+    // Verify original 3-tab baseline (命令回执 / 人工审批记录 / 观测回执) while showing job execution evidence inside
+    expect(screen.getByTestId("audit-trail-panel").querySelectorAll('[role="tab"]').length).toBe(3);
+    expect(screen.getByTestId("audit-trail-panel").textContent).toContain("JOB-INJ-1");
+  });
+
+  it("renders disabled guidance on DisturbancePanel and DecisionRationalePanel filter/empty states", async () => {
+    const { rerender } = render(
+      <Providers>
+        <DisturbancePanel
+          disabled
+          currentRevision={2}
+          currentSimTimeMin={120.2}
+          scenarioId="S006"
+          onSubmitCommand={vi.fn()}
+        />
+      </Providers>,
+    );
+    expect(screen.getByText(/当前运行已结束或未选中/)).toBeDefined();
+    expect((screen.getByLabelText("目标实体") as HTMLInputElement).value).toBe("S006-C01");
+    fireEvent.change(screen.getByLabelText("事件编号"), { target: { value: "EVT-NEW" } });
+    fireEvent.change(screen.getByLabelText("目标实体"), { target: { value: "S006-C02" } });
+
+    const typeCombo = screen.getByRole("combobox", { name: "扰动类型" });
+    fireEvent.mouseDown(typeCombo);
+    fireEvent.click(await screen.findByText("车辆延迟不可用 (vehicle_delay)"));
+
+    rerender(
+      <Providers>
+        <DecisionRationalePanel
+          page={{
+            run_id: "R-1",
+            total: 25,
+            offset: 0,
+            limit: 100,
+            items: [
+              {
+                run_id: "R-1",
+                decision_seq: 1,
+                plan_id: "P1",
+                sim_time_min: 10,
+                trigger: "soc.low",
+                action_type: "charge",
+                task_id: null,
+                vehicle_id: "S006-V01",
+                charger_id: "S006-C01",
+                rationale: "Need charge before next task",
+                candidates: Array.from({ length: 7 }, (_, i) => ({
+                  outcome: i === 0 ? "selected" : "rejected",
+                  score: i === 0 ? 1 : "bad",
+                  action: { charger_id: `C0${i}` },
+                })),
+                objective_value: 1,
+                compute_ms: 2.5,
+                inputs_hash: "b".repeat(64),
+              },
+            ],
+          }}
+        />
+      </Providers>,
+    );
+    expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+      "显示最近 1 / 共 25 条",
+    );
+    const expandBtn = document.querySelector(".ant-table-row-expand-icon");
+    if (expandBtn) fireEvent.click(expandBtn);
+    await waitFor(() =>
+      expect(screen.getByTestId("decision-rationale-panel").textContent).toContain("仅展示前 6 项"),
+    );
+    fireEvent.change(screen.getByLabelText("筛选决策理由"), { target: { value: "NOMATCH" } });
+    await waitFor(() => expect(screen.getByText(/当前筛选条件下暂无匹配决策/)).toBeDefined());
+  });
+
+  it("synchronizes dropdown change to valid vehicle target & current clock, preserves empty global target, and keeps 3 audit tabs", async () => {
+    const submittedCmds: Array<{ action: string; args: Record<string, unknown> }> = [];
+    const onSubmitCommand = vi.fn(async (sub) => {
+      submittedCmds.push({ action: sub.action, args: sub.args });
+      return {
+        command_id: sub.command_id,
+        run_id: "R-S006",
+        actor: "operator",
+        expected_revision: sub.expected_revision,
+        action: sub.action,
+        args: sub.args,
+        status: "acknowledged" as const,
+        revision: sub.expected_revision + 1,
+        error: null,
+        created_at: "2026-12-16T00:00:00Z",
+        updated_at: "2026-12-16T00:00:00Z",
+      };
+    });
+
+    const { rerender } = render(
+      <Providers>
+        <DisturbancePanel
+          disabled={false}
+          currentRevision={1}
+          currentSimTimeMin={0}
+          scenarioId="S006"
+          chargerIds={["S006-C01", "S006-C02", "S006-C03"]}
+          vehicleIds={["S006-V01", "S006-V02"]}
+          taskIds={["S006-T001"]}
+          onSubmitCommand={onSubmitCommand}
+        />
+      </Providers>,
+    );
+
+    rerender(
+      <Providers>
+        <DisturbancePanel
+          disabled={false}
+          currentRevision={2}
+          currentSimTimeMin={72.2}
+          scenarioId="S006"
+          chargerIds={["S006-C01", "S006-C02", "S006-C03"]}
+          vehicleIds={["S006-V01", "S006-V02"]}
+          taskIds={["S006-T001"]}
+          onSubmitCommand={onSubmitCommand}
+        />
+      </Providers>,
+    );
+
+    const typeCombo = screen.getByRole("combobox", { name: "扰动类型" });
+    fireEvent.mouseDown(typeCombo);
+    fireEvent.click(await screen.findByText("车辆延迟不可用 (vehicle_delay)"));
+    fireEvent.click(screen.getByTestId("submit-command-btn"));
+
+    await waitFor(() => expect(submittedCmds).toHaveLength(1));
+    expect(submittedCmds[0]!.args.event_type).toBe("vehicle_delay");
+    expect(submittedCmds[0]!.args.target_id).toBe("S006-V01");
+    expect(Number(submittedCmds[0]!.args.start_min)).toBeGreaterThanOrEqual(72.2);
+
+    fireEvent.mouseDown(typeCombo);
+    fireEvent.click(await screen.findByText("紧急任务波峰 (urgent_task_surge)"));
+    fireEvent.change(screen.getByLabelText("目标实体"), { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("submit-command-btn"));
+
+    await waitFor(() => expect(submittedCmds).toHaveLength(2));
+    expect(submittedCmds[1]!.args.event_type).toBe("urgent_task_surge");
+    expect(submittedCmds[1]!.args.target_id).toBe("");
+
+    // Verify client-side contract validation catches all incompatible disturbance & quality inputs
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "charger_outage",
+        targetId: "S006-C99",
+        startMin: 10,
+        durationMin: 0,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+        scenarioId: "S006",
+        chargerIds: ["S006-C01"],
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "vehicle_delay",
+        targetId: "S006-C01",
+        startMin: 30,
+        durationMin: 20,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+        scenarioId: "S006",
+        vehicleIds: ["S006-V01"],
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "travel_time_surge",
+        targetId: "N00-N01",
+        startMin: 20,
+        durationMin: 30,
+        magnitude: 1.5,
+        currentSimTimeMin: 20,
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "urgent_task_surge",
+        targetId: "N05",
+        startMin: 20,
+        durationMin: 30,
+        magnitude: 0,
+        currentSimTimeMin: 20,
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "quality",
+        eventType: "duplicate_task",
+        targetId: "S006-T999",
+        startMin: 20,
+        durationMin: 0,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+        scenarioId: "S006",
+        taskIds: ["S006-T001"],
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "quality",
+        eventType: "stale_charger_status",
+        targetId: "S006-C99",
+        startMin: 20,
+        durationMin: 0,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+        scenarioId: "S006",
+        chargerIds: ["S006-C01"],
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "quality",
+        eventType: "missing_soc",
+        targetId: "",
+        startMin: 20,
+        durationMin: 0,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+        scenarioId: "S006",
+        vehicleIds: ["S006-V01"],
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "charger_outage",
+        targetId: "",
+        startMin: 20,
+        durationMin: 30,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateCommandBeforeSubmit({
+        kind: "disturbance",
+        eventType: "vehicle_delay",
+        targetId: "",
+        startMin: 20,
+        durationMin: 20,
+        magnitude: 1,
+        currentSimTimeMin: 20,
+      }).valid,
+    ).toBe(false);
+    expect(resolveDefaultsForEventType("unknown_type", { scenarioId: "S006" }).targetId).toBe("");
+
+    // Verify sequential dropdown switches generate DISTINCT auto event IDs while preserving manual input
+    expect(submittedCmds[0]!.args.event_id).not.toBe(submittedCmds[1]!.args.event_id);
+
+    // Manual event ID is preserved on submit (for retry / intentional dedup), while preset click generates a new auto ID
+    fireEvent.change(screen.getByLabelText("事件编号"), { target: { value: "MANUAL-DEDUP-1" } });
+    fireEvent.click(screen.getByTestId("submit-command-btn"));
+    await waitFor(() => expect(submittedCmds).toHaveLength(3));
+    expect(submittedCmds[2]!.args.event_id).toBe("MANUAL-DEDUP-1");
+    expect((screen.getByLabelText("事件编号") as HTMLInputElement).value).toBe("MANUAL-DEDUP-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /扰动1/ }));
+    const autoAfterPreset = (screen.getByLabelText("事件编号") as HTMLInputElement).value;
+    expect(autoAfterPreset).toBe("DIST-CHARGER_OUTAGE-02");
+    fireEvent.click(screen.getByText("四类数据质量用例"));
+    expect((screen.getByLabelText("事件编号") as HTMLInputElement).value).toMatch(
+      /^OBS-MISSING_SOC-/,
+    );
+    fireEvent.click(screen.getByText("四类扰动注入"));
+    const autoAfterSegment = (screen.getByLabelText("事件编号") as HTMLInputElement).value;
+    expect(autoAfterSegment).toBe("DIST-CHARGER_OUTAGE-03");
+    fireEvent.click(screen.getByTestId("submit-command-btn"));
+    await waitFor(() => expect(submittedCmds).toHaveLength(4));
+    expect(submittedCmds[3]!.args.event_id).toBe(autoAfterSegment);
+    expect((screen.getByLabelText("事件编号") as HTMLInputElement).value).toBe(
+      "DIST-CHARGER_OUTAGE-04",
     );
   });
 });
