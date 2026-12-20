@@ -885,7 +885,11 @@ export function ConsolePage() {
           )}
         </Card>
 
-        <DecisionRationalePanel page={decisions} loading={decisionsQuery.isLoading} />
+        <DecisionRationalePanel
+          policy={selectedRun?.policy}
+          page={decisions}
+          loading={decisionsQuery.isLoading}
+        />
       </div>
 
       {effectiveRunId && (

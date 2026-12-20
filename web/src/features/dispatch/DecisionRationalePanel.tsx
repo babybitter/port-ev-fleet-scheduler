@@ -1,11 +1,16 @@
-import { Card, Empty, Input, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { ScoreTable } from "./ScoreTable";
+import { verifiedOptions } from "./scores";
+import { Card, Empty, Input, Space, Table, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
 
 import type { DispatchDecisionItem, DispatchDecisionPage } from "@/shared/api/client";
 
+import { candidateText, decisionText } from "./decisionText";
+
 export interface DecisionRationalePanelProps {
   page: DispatchDecisionPage | null;
   loading?: boolean;
+  policy?: string;
 }
 
 const ACTION_TYPE_LABELS: Record<string, string> = {
@@ -16,13 +21,11 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   hold: "暂缓等待",
 };
 
-const CANDIDATE_OUTCOME_LABELS: Record<string, string> = {
-  selected: "已选中",
-  rejected: "未采用",
-  candidate: "备选方案",
-};
-
-export function DecisionRationalePanel({ page, loading = false }: DecisionRationalePanelProps) {
+export function DecisionRationalePanel({
+  page,
+  loading = false,
+  policy,
+}: DecisionRationalePanelProps) {
   const [filterText, setFilterText] = useState("");
 
   const items = useMemo(() => page?.items ?? [], [page]);
@@ -36,7 +39,11 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
         (d.vehicle_id ?? "").toLowerCase().includes(q) ||
         (d.task_id ?? "").toLowerCase().includes(q) ||
         d.rationale.toLowerCase().includes(q) ||
-        d.trigger.toLowerCase().includes(q),
+        decisionText(d.rationale).toLowerCase().includes(q) ||
+        d.trigger.toLowerCase().includes(q) ||
+        d.candidates.some((c) =>
+          (JSON.stringify(c) + candidateText(c).description).toLowerCase().includes(q),
+        ),
     );
   }, [items, filterText]);
 
@@ -92,22 +99,40 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
             expandedRowRender: (rec) => (
               <div style={{ fontSize: 12, maxWidth: "100%", overflowX: "auto" }}>
                 <Typography.Text type="secondary">
-                  输入校验指纹 (inputs_hash)：<code>{rec.inputs_hash.slice(0, 16)}…</code> ·
-                  计算用时 {rec.compute_ms.toFixed(2)} ms · 备选方案对比 ({rec.candidates.length}
+                  输入校验指纹：<code>{rec.inputs_hash.slice(0, 16)}…</code> · 计算用时{" "}
+                  {rec.compute_ms.toFixed(2)} 毫秒 · 备选方案对比 ({rec.candidates.length}
                   {rec.candidates.length > 6 ? "，仅展示前 6 项" : ""})
                 </Typography.Text>
+                {policy === "rolling_heuristic" && rec.candidates.length > 0 && (
+                  <>
+                    <div>
+                      以下为备选方案分解，已选方案见本行决策理由。仅展示能用原始总分唯一核验优先级的记录。
+                    </div>
+                    <ScoreTable chosen={false} options={verifiedOptions(rec.candidates)} />
+                  </>
+                )}
+                <details>
+                  <summary>决策原文</summary>
+                  {rec.rationale}
+                </details>
+                {policy === "fcfs_baseline" && (
+                  <div>先到先服务按任务到达顺序，在可行方案中优先选择最早完成的车辆。</div>
+                )}
                 {rec.candidates.length > 0 && (
                   <Space orientation="vertical" size={2} style={{ display: "flex", marginTop: 6 }}>
-                    {rec.candidates.slice(0, 6).map((c, idx) => (
-                      <Typography.Text key={idx} style={{ fontSize: 11 }}>
-                        <Tag>
-                          {CANDIDATE_OUTCOME_LABELS[String(c.outcome ?? "candidate")] ??
-                            String(c.outcome ?? "备选方案")}
-                        </Tag>
-                        综合评分={typeof c.score === "number" ? c.score.toFixed(2) : "-"}{" "}
-                        <code>{JSON.stringify(c.action ?? c)}</code>
-                      </Typography.Text>
-                    ))}
+                    {rec.candidates.slice(0, 6).map((c, idx) => {
+                      const { outcome, description } = candidateText(c);
+                      return (
+                        <Typography.Text
+                          key={idx}
+                          style={{ fontSize: 12, overflowWrap: "anywhere" }}
+                        >
+                          <Tag>{outcome}</Tag>
+                          综合评分 {typeof c.score === "number" ? c.score.toFixed(2) : "—"} ·{" "}
+                          {description}
+                        </Typography.Text>
+                      );
+                    })}
                   </Space>
                 )}
               </div>
@@ -115,7 +140,7 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
           }}
           columns={[
             {
-              title: "#",
+              title: "序号",
               dataIndex: "decision_seq",
               width: 52,
               render: (v: number) => <Typography.Text code>{v}</Typography.Text>,
@@ -123,8 +148,8 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
             {
               title: "时刻",
               dataIndex: "sim_time_min",
-              width: 68,
-              render: (t: number) => `${t.toFixed(1)}m`,
+              width: 92,
+              render: (t: number) => `${t.toFixed(1)} 分钟`,
             },
             {
               title: "动作与对象",
@@ -142,11 +167,18 @@ export function DecisionRationalePanel({ page, loading = false }: DecisionRation
             {
               title: "选择理由",
               dataIndex: "rationale",
-              ellipsis: true,
               render: (text: string) => (
-                <Tooltip title={text}>
-                  <span>{text}</span>
-                </Tooltip>
+                <span
+                  style={{
+                    display: "block",
+                    minWidth: 190,
+                    maxWidth: 420,
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                  }}
+                >
+                  {decisionText(text)}
+                </span>
               ),
             },
           ]}

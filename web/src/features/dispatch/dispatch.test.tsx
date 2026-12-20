@@ -893,7 +893,9 @@ describe("dispatch ganttData & ConsolePage", () => {
     if (expandBtn) {
       fireEvent.click(expandBtn);
       await waitFor(() =>
-        expect(screen.getByTestId("decision-rationale-panel").textContent).toContain("inputs_hash"),
+        expect(screen.getByTestId("decision-rationale-panel").textContent).toContain(
+          "输入校验指纹",
+        ),
       );
     }
 
