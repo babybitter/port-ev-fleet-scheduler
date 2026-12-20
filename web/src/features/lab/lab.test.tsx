@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { initial, type Run, type Side, type E } from "./model";
+import { describeCost, estimate, savings, experiment } from "./economics";
 import {
   configFor,
   remember,
@@ -14,6 +15,7 @@ import {
 import { pairedArchive, pairs } from "./archive";
 import csv from "./trials.csv?raw";
 import { requestComparison } from "@/shared/api/comparison";
+import { Savings } from "./Savings";
 import { ScoreExercise, AuditLog, CommandTools } from "./CommandTools";
 import { terms, verifiedOptions } from "@/features/dispatch/scores";
 import { ScoreTable } from "@/features/dispatch/ScoreTable";
@@ -23,6 +25,9 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
+const a = { ids: "A,B", hours: 1, energy: 100, delay: 12 },
+  b = { ids: "A,B", hours: 2, energy: 80, delay: 9 };
+const values = ["1", "10", "3", "300", "0.5", "2"];
 const e = (seq: number, t: number, k: string, id = "A", v = "V1") =>
   ({
     seq,
@@ -107,6 +112,40 @@ describe("archived measurements", () => {
     ])
       expect(() => pairedArchive([head, x, line].join("\n"))).toThrow();
     expect(() => pairedArchive([head, x].join("\n"))).toThrow(/缺失/);
+  });
+  it("keeps unknown, zero, increases, savings and very small values distinct", () => {
+    expect(describeCost(experiment.total)).toBe("金额待同步");
+    expect(describeCost({ baseline: 0, candidate: 0 })).toContain("持平");
+    expect(describeCost({ baseline: 0, candidate: 5 })).toContain("比例不可计算");
+    expect(describeCost({ baseline: 100, candidate: 120 })).toBe("增加 20.00 元 · 20.00%");
+    expect(describeCost({ baseline: 100, candidate: 99.999 })).toContain("<0.005");
+    expect(savings({ baseline: 10, candidate: 6 })).toEqual({ amount: 4, rate: 40 });
+    expect(estimate(a, b, values, 480)).toMatchObject({
+      annual: 14400,
+      emissions: 9000,
+      total: { baseline: 134, candidate: 118 },
+    });
+    for (const invalid of ["", "-1", "Infinity", "101"])
+      expect(estimate(a, b, [invalid, ...values.slice(1)], 480).error).toBeTruthy();
+    expect(estimate(a, b, values.with(2, "1.5"), 480).error).toContain("班次");
+    expect(estimate(a, b, values, 479).error).toContain("未结束");
+    for (const ids of ["", "A"])
+      expect(estimate(a, { ...b, ids }, values, 480).error).toContain("集合");
+    expect(estimate({ ...a, ids: "" }, b, values, 480).error).toContain("集合");
+  });
+  it("restores the experiment after changing all six parameters", () => {
+    render(<Savings a={a} b={b} minute={480} />);
+    fireEvent.click(screen.getByText("调整参数测算"));
+    screen
+      .getAllByRole("spinbutton")
+      .forEach((input, i) => fireEvent.change(input, { target: { value: values[i] } }));
+    expect(screen.getByText(/年综合节省/).textContent).toContain("14400.00");
+    fireEvent.change(screen.getByLabelText("年运营天数"), { target: { value: 367 } });
+    expect(screen.getByRole("status").textContent).toContain("超出范围");
+    fireEvent.click(screen.getByText("恢复实验记录"));
+    expect(screen.queryByText(/年综合/)).toBeNull();
+    expect(screen.getAllByText(/金额待同步/)).toHaveLength(2);
+    expect(experiment.electricity).toBeNull();
   });
 });
 describe("versioned playback", () => {

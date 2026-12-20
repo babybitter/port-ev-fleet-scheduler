@@ -37,9 +37,9 @@ export default function Overview() {
           <div className="exEyebrow">工程总览 / 运筹优化 × 港区电动集卡</div>
           <h2>工程总览</h2>
           <p>在任务时窗、车辆电量和有限桩位的约束下，帮助调度员减少迟交和等桩。</p>
-          <Link to="/compare">
+          <Link to="/compare?show=1">
             <Button size="large" type="primary">
-              进入双算法对比 →
+              进入比赛演示 →
             </Button>
           </Link>
 

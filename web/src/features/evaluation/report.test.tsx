@@ -56,6 +56,7 @@ it("validates exact samples even with the same row count, retaining all unfavora
   const text = reportLines("A", "suite", "a", "b", rows, report, "fp").join("");
   expect(text).toContain("退步");
   expect(text).toContain("百分点");
+  expect(text).toContain("金额待同步");
 });
 function canvas() {
   const fillText = vi.fn();

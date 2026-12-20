@@ -12,9 +12,12 @@ import {
   remember,
   activeAssignments,
   traceEvents,
+  costInputs,
   type Config,
 } from "@/features/lab/replay";
 import { requestComparison } from "@/shared/api/comparison";
+import { Savings } from "@/features/lab/Savings";
+import { experiment } from "@/features/lab/economics";
 import { CommandTools, AuditLog, ScoreExercise } from "@/features/lab/CommandTools";
 const labels = ["充电桩停运", "紧急任务集中到达", "道路通行变慢", "车辆临时延误"];
 const fmt = (n: number) => n.toFixed(2);
@@ -470,12 +473,62 @@ function changes(data: Run, t: number) {
     </div>
   );
 }
+function Urgent({
+  a,
+  b,
+  total,
+  eventId,
+  branch,
+}: {
+  a: E[];
+  b: E[];
+  total: number;
+  eventId: string;
+  branch: boolean;
+}) {
+  const stats = [a, b].map((es) => {
+    const done = es.filter((e) => e.k === "task.completed" && e.id.startsWith(eventId + "-T"));
+    return {
+      count: done.length,
+      late: done.length ? done.reduce((n, e) => n + e.p.tardiness_min, 0) / done.length : null,
+      on: done.filter((e) => !e.p.tardiness_min).length,
+    };
+  });
+  const x = stats[0]!,
+    y = stats[1]!;
+  const comparable = x.count === total && y.count === total;
+  return (
+    <div className="exUrgent">
+      <b>急单专项 · {total} 项</b>
+      <span>
+        {branch ? "常规补派" : "先到先服务"} 完成 {x.count} · 准时 {x.on} · 平均延误{" "}
+        {x.late == null ? "—" : fmt(x.late) + " 分"}
+      </span>
+      <span>
+        滚动优化 完成 {y.count} · 准时 {y.on} · 平均延误{" "}
+        {y.late == null ? "—" : fmt(y.late) + " 分"}
+      </span>
+      <strong>
+        {comparable && x.late != null && y.late != null
+          ? x.late === y.late
+            ? "延误持平"
+            : "每单" +
+              (x.late > y.late ? "减少 " : "增加 ") +
+              fmt(Math.abs(x.late - y.late)) +
+              " 分钟" +
+              (x.late > 0 ? " · " + fmt(100 * Math.abs(1 - y.late / x.late)) + "%" : "")
+          : "两侧全部完工后计算改善"}
+      </strong>
+    </div>
+  );
+}
 export default function Compare({ command = false }: { command?: boolean }) {
   const { search } = useLocation();
   usePageTitle(command ? "指挥中心" : "双算法对比");
   return <Playback key={search} search={search} command={command} />;
 }
 function Playback({ search, command }: { search: string; command: boolean }) {
+  const stage = new URLSearchParams(search).get("show") === "1" && !command;
   const first = configFor(search, command);
   const [cfg, set] = useState(first ?? initial),
     [request, submit] = useState<Config | null>(first),
@@ -484,7 +537,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
     [error, fail] = useState(""),
     [t, seek] = useState(0),
     [playing, play] = useState(false),
-    [speed, rate] = useState(5),
+    [speed, rate] = useState(stage ? 10 : 5),
     [focus, choose] = useState(""),
     [tilt, view] = useState(command),
     [index, pick] = useState(-1);
@@ -529,6 +582,11 @@ function Playback({ search, command }: { search: string; command: boolean }) {
     const id = setTimeout(() => seek((v) => Math.min(480, v + speed / 10)), 100);
     return () => clearTimeout(id);
   }, [playing, speed, t]);
+  function preset(mode: string, kind: number) {
+    const c = { ...initial, mode, kind };
+    set(c);
+    run(c);
+  }
   function jump(v: number) {
     play(false);
     seek(v);
@@ -551,6 +609,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
         [
           JSON.stringify({
             minute: t,
+            experiment,
             request,
             leftKpi: metrics(a),
             rightKpi: metrics(b),
@@ -568,7 +627,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <div className={command ? "duel command" : "duel"}>
+    <div className={stage ? "duel showStage" : command ? "duel command" : "duel"}>
       {command && (
         <div className="exHero">
           <div>
@@ -591,10 +650,42 @@ function Playback({ search, command }: { search: string; command: boolean }) {
             >
               切换全屏
             </Button>
+            <Link to="/compare?show=1">比赛演示</Link>
           </Space>
         </div>
       )}
-      <header hidden={!configure}>
+      {stage && (
+        <div className="exLine exStage">
+          <b>S006 · 比赛演示</b>
+          <Button disabled={busy} onClick={() => preset("dual", -1)}>
+            双算法同场
+          </Button>
+          <Button disabled={busy} onClick={() => preset("branch", 1)}>
+            突增 5 项急单
+          </Button>
+          <Button disabled={busy} onClick={() => preset("branch", 0)}>
+            C03 停运
+          </Button>
+          <Button disabled={!data || busy} onClick={() => jump(480)}>
+            一键看结果
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              jump(0);
+              show(undefined);
+              set(initial);
+              choose("");
+              fail("");
+            }}
+          >
+            恢复初始状态
+          </Button>
+          <Link to="/overview">工程总览</Link>
+          <Link to="/compare">退出演示</Link>
+        </div>
+      )}
+      <header hidden={stage || !configure}>
         {!command && (
           <>
             <h2>双算法对比</h2>
@@ -625,7 +716,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
           }}
         />
       </header>
-      <section hidden={!configure}>
+      <section hidden={stage || !configure}>
         <Space wrap>
           <Segmented
             disabled={busy}
@@ -734,7 +825,13 @@ function Playback({ search, command }: { search: string; command: boolean }) {
         !busy && (
           <section>
             <h3>推荐演练 · S006 船舶集中到港</h3>
-            点击「生成同步对比」，跳到第 130 分钟观察 5 项急单的分配，再查看班末指标和评分依据。
+            {stage ? (
+              "点击上方按钮进入演练，选择「突增 5 项急单」查看派单变化。"
+            ) : (
+              <>
+                点击「生成同步对比」，跳到第 130 分钟观察 5 项急单的分配，再查看班末指标和评分依据。
+              </>
+            )}
           </section>
         )
       ) : (
@@ -815,6 +912,9 @@ function Playback({ search, command }: { search: string; command: boolean }) {
               </Tag>
             )}
           </section>
+          {event?.event_type === "urgent_task_surge" && t >= event.start_min && (
+            <Urgent eventId={event.event_id} a={a} b={b} total={event.magnitude} branch={branch} />
+          )}
           {command && (
             <CommandTools
               run={data}
@@ -858,6 +958,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
                   <AuditLog side={data.right} label="右侧" t={t} />
                 </section>
               </div>
+              <Savings a={costInputs(a)} b={costInputs(b)} minute={t} />
             </>
           )}
           <div className="exLine">

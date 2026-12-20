@@ -181,7 +181,7 @@ it("renders filtered historical cases, the peak loss and a no-loss metric", () =
 it("displays independent maps and playback, scores and audit in the command center", async () => {
   fixture();
   view("/command/", true);
-  await screen.findByText("定位首次分歧");
+  await screen.findByText("调整参数测算");
   fireEvent.click(screen.getByText("调整实验条件"));
   fireEvent.click(screen.getByText("收起参数"));
   fireEvent.click(screen.getByText("左侧对照"));
@@ -192,6 +192,7 @@ it("displays independent maps and playback, scores and audit in the command cent
   fireEvent.click(screen.getByText(/右\s*旋/));
   fireEvent.click(screen.getByText(/放\s*大/));
   fireEvent.click(screen.getByText("班末结果"));
+  expect(screen.getByText(/每单减少/)).toBeDefined();
   fireEvent.click(screen.getByText("查看决策与执行"));
   expect((await screen.findAllByText(/回收未开工任务/)).length).toBeGreaterThan(0);
   fireEvent.click(document.querySelector(".ant-drawer-close")!);
@@ -245,4 +246,19 @@ it("keeps prior requests out of a retry, cancels pending work and downloads only
   fireEvent.click(screen.getByText("双算法同场"));
   const inputs = screen.getAllByRole("spinbutton");
   for (const n of inputs) fireEvent.change(n, { target: { value: "4" } });
+});
+it("allows repeated presets and resets from competition mode", async () => {
+  fixture();
+  view("/compare?show=1");
+  await screen.findByText("班末结果");
+  fireEvent.click(screen.getByText("一键看结果"));
+  fireEvent.click(screen.getByText("C03 停运"));
+  await screen.findByText(/S006-C03 停运/);
+  fireEvent.click(screen.getByRole("button", { name: "双算法同场" }));
+  await screen.findByText("班末结果");
+  expect(screen.queryByText("跳至突发事件")).toBeNull();
+  fireEvent.click(screen.getByText("突增 5 项急单"));
+  await screen.findByText("班末结果");
+  fireEvent.click(screen.getByText("恢复初始状态"));
+  expect(screen.queryByText("班末结果")).toBeNull();
 });

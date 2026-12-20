@@ -1,5 +1,6 @@
 import { policyLabel } from "@/shared/labels";
 import { isHigherBetterMetric, regimeLabelZh, type PairedDeltaRow } from "./evaluationHelpers";
+import { describeCost, experiment } from "@/features/lab/economics";
 
 const metrics = {
   on_time_completion_rate_pct: "准时率",
@@ -88,6 +89,13 @@ export function reportLines(
     ...(review.issues.length
       ? review.issues.map((v) => "!" + v)
       : ["本次配对未发现退化或安全余量异常。"]),
+    "#实际节费实验结论（独立资料）",
+    experiment.source,
+    "电费 " +
+      describeCost(experiment.electricity) +
+      "   ·   综合成本 " +
+      describeCost(experiment.total),
+    "本作业按充电会话与时段电价计费，不能代替指挥中心实验明细。",
     "#复现信息",
     source,
     ...review.keys,

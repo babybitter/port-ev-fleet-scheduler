@@ -136,6 +136,9 @@ export function Layout() {
               <Link to="/">{APP_TITLE}</Link>
             </h1>
           </div>
+          <Link className="competition-link" to="/compare?show=1">
+            比赛演示
+          </Link>
           <SessionStatus />
         </Header>
         <Content className="shell-content">

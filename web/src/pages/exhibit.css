@@ -119,6 +119,39 @@
 .exBox tr:hover {
   background: #f3fbfa;
 }
+.exUrgent,
+.exStage {
+  justify-content: space-between;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: #123950;
+  color: #fff;
+}
+.exUrgent strong,
+.exStage a,
+.exStage b {
+  color: #8aefde;
+}
+.showStage [hidden] {
+  display: none;
+}
+.showStage .maps svg {
+  max-height: 178px !important;
+}
+.showStage section {
+  padding: 9px 12px;
+}
+.showStage .tiles strong {
+  font-size: 25px;
+}
+.showStage {
+  gap: 8px;
+}
+.showStage .exStage {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+}
 @media (max-width: 760px) {
   .exHero {
     padding: 16px;

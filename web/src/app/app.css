@@ -229,3 +229,15 @@ body,
 .page {
   max-width: 72ch;
 }
+
+.competition-link {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: #08655c;
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .competition-link {
+    display: none;
+  }
+}
