@@ -11,6 +11,8 @@ import {
   activeAssignments,
   traceEvents,
 } from "./replay";
+import { pairedArchive, pairs } from "./archive";
+import csv from "./trials.csv?raw";
 import { requestComparison } from "@/shared/api/comparison";
 import { terms, verifiedOptions } from "@/features/dispatch/scores";
 import { ScoreTable } from "@/features/dispatch/ScoreTable";
@@ -73,6 +75,39 @@ const run = {
   right: { ...side, events: side.events.map((x) => (x.seq === 5 ? e(5, 31, "task.assigned") : x)) },
   event: { start_min: 30 },
 } as unknown as Run;
+describe("archived measurements", () => {
+  it("reconstructs each pair and keeps the peak regression visible", () => {
+    expect(pairs).toHaveLength(30);
+    const m = (rows: typeof pairs, k: "a" | "b", i: number) =>
+      rows.reduce((s, r) => s + r[k][i]!, 0) / rows.length;
+    for (const group of ["normal", "peak", "stress"])
+      expect(pairs.filter((r) => r.group === group)).toHaveLength(10);
+    const peak = pairs.filter((r) => r.group === "peak");
+    expect([m(peak, "a", 3), m(peak, "b", 3)]).toEqual([93.25, 91.75]);
+    expect([m(pairs, "a", 4), m(pairs, "b", 4)]).toEqual([40, 40]);
+    for (const [n, d, w] of [
+      [20, 61.91, 94.16],
+      [30, 60.9, 86.96],
+    ] as const) {
+      const rows = pairs.slice(0, n);
+      const reduction = (i: number) => 100 * (1 - m(rows, "b", i) / m(rows, "a", i));
+      expect(reduction(0)).toBeCloseTo(d, 2);
+      expect(reduction(1)).toBeCloseTo(w, 2);
+    }
+    expect(m(pairs, "a", 2)).toBeCloseTo(14.1691, 4);
+    expect(m(pairs, "b", 2)).toBeCloseTo(12.3865, 4);
+    const [head, x, y] = csv.trim().split(/\r?\n/);
+    for (const line of [
+      x!,
+      y!.replace("rolling_heuristic", "missing"),
+      y!.replace("normal", "peak"),
+      y!.replace("20261210", "8"),
+      y!.replace("100.0,100.0", "100.0,"),
+    ])
+      expect(() => pairedArchive([head, x, line].join("\n"))).toThrow();
+    expect(() => pairedArchive([head, x].join("\n"))).toThrow(/缺失/);
+  });
+});
 describe("versioned playback", () => {
   it("links only effective assignments and never reveals future decisions", () => {
     expect(activeAssignments(side, 29).get("A")?.seq).toBe(2);

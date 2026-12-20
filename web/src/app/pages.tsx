@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ControlOutlined,
+  FundOutlined,
   SwapOutlined,
   ExperimentOutlined,
   PlayCircleOutlined,
@@ -9,6 +10,7 @@ import {
 
 import {
   LazyCompare,
+  LazyOverview,
   LazyChargingPage,
   LazyEvaluationPage,
   LazyReplayPage,
@@ -77,6 +79,17 @@ export const PAGES: readonly Page[] = [
     element: (
       <LazyRoute>
         <LazyCompare />
+      </LazyRoute>
+    ),
+  },
+  {
+    key: "overview",
+    path: "/overview",
+    label: "工程总览",
+    icon: <FundOutlined />,
+    element: (
+      <LazyRoute>
+        <LazyOverview />
       </LazyRoute>
     ),
   },

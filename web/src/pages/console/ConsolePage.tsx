@@ -1,3 +1,4 @@
+import Trace from "../Trace";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Card, Segmented, Space, Tag, Typography } from "antd";
 import {
@@ -895,6 +896,14 @@ export function ConsolePage() {
       {effectiveRunId && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <ActionReceiptBar receipts={visibleReceipts} />
+          {worldRunId === effectiveRunId && (
+            <Trace
+              key={effectiveRunId}
+              events={eventLog.filter((e) => e.seq <= worldLastSeq)}
+              decisions={decisions?.run_id === effectiveRunId ? decisions : null}
+              rolling={selectedRun?.policy === "rolling_heuristic"}
+            />
+          )}
           <div className="console-ops-grid">
             <DisturbancePanel
               disabled={Boolean(

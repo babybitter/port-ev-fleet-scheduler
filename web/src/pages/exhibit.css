@@ -1,0 +1,139 @@
+.expo {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #15344a;
+  font-variant-numeric: tabular-nums;
+}
+.exHero,
+.exLine,
+.exUrgent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.exHero {
+  justify-content: space-between;
+  border-radius: 16px;
+  padding: 26px 32px;
+  background: radial-gradient(ellipse at right top, #106e75, transparent 70%), #102b42;
+  color: #fff;
+}
+.exHero h2 {
+  font-size: clamp(22px, 2.1vw, 35px);
+  margin: 15px 0 0;
+  color: white;
+}
+.exHero p {
+  color: #d3ebf4;
+  margin: 10px 0 22px;
+}
+.exEyebrow {
+  color: #7ee2d4;
+  letter-spacing: 2px;
+  font-weight: 600;
+}
+.exProof {
+  border-left: 1px solid #ffffff42;
+  padding: 5px 32px;
+  color: #d9faf3;
+  line-height: 1.65;
+}
+.exProof .pair-count {
+  color: white;
+  font-size: 42px;
+  line-height: 1.2;
+  margin: 8px 0;
+}
+.exProof small {
+  font-size: 16px;
+}
+.exGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+}
+.exGrid button,
+.exBox {
+  border-radius: 12px;
+  border: 1px solid #dee7ee;
+  background: white;
+  padding: 16px 20px;
+  text-align: left;
+  color: #405e76;
+  font: inherit;
+}
+.exGrid button {
+  cursor: pointer;
+}
+.exGrid button:hover {
+  border-color: #0b9382;
+  box-shadow: 0 4px 13px #15415112;
+}
+.exGrid strong {
+  display: block;
+  color: #087a71;
+  font-size: 29px;
+  margin: 5px 0;
+}
+.exBar {
+  height: 5px;
+  background: #bdcfe9;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.exBar i {
+  display: block;
+  background: #0d9787;
+  height: 100%;
+  border-radius: 8px;
+}
+.exBox h3,
+.exBox b,
+.exLine b {
+  margin: 0;
+  color: #173249;
+  font-size: 16px;
+}
+.exBox p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.exBox table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+}
+.exBox :is(td, th) {
+  padding: 10px;
+  border-bottom: 1px solid #e9eff4;
+  text-align: right;
+}
+.exBox th {
+  position: sticky;
+  top: 0;
+  background: #f1f6fa;
+  z-index: 1;
+}
+.exBox tr:hover {
+  background: #f3fbfa;
+}
+@media (max-width: 760px) {
+  .exHero {
+    padding: 16px;
+  }
+  .exProof {
+    padding: 4px 12px;
+  }
+  .exGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .exGrid button {
+    padding: 10px;
+  }
+}
+
+.exHero a + a {
+  margin-inline-start: 10px;
+}

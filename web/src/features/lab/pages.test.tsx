@@ -2,6 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import Compare from "@/pages/Compare";
+import Overview from "@/pages/Overview";
+import Trace from "@/pages/Trace";
+import type { DispatchDecisionPage } from "@/shared/api/client";
 import { historyKey } from "./replay";
 import { initial } from "./model";
 import { Providers } from "@/app/providers";
@@ -115,7 +118,9 @@ function source(mode = "branch", kind = 1) {
 function view(path: string, command = false) {
   return render(
     <Providers>
-      <MemoryRouter initialEntries={[path]}>{<Compare command={command} />}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
+        {path.startsWith("/overview") ? <Overview /> : <Compare command={command} />}
+      </MemoryRouter>
     </Providers>,
   );
 }
@@ -127,6 +132,52 @@ function fixture() {
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }
+it("traces released and reassigned work through exact event positions and scoring", async () => {
+  const events = source().right.events.map((e) => ({
+    seq: e.seq,
+    t: Number(e.t),
+    entity: String(e.id),
+    type: String(e.k),
+    payload: e.p,
+  }));
+  const decision = {
+    task_id: "S006-LIVE-T01",
+    vehicle_id: "V2",
+    sim_time_min: 130,
+    decision_seq: 3,
+    rationale: "no_feasible_vehicle",
+    candidates: [],
+  };
+  const decisions = {
+    items: [
+      decision,
+      { ...decision, sim_time_min: 199, rationale: "future" },
+      { ...decision, task_id: "T9" },
+    ],
+  } as unknown as DispatchDecisionPage;
+  render(<Trace events={events} decisions={decisions} rolling />);
+  fireEvent.click(screen.getByText("查看决策与执行"));
+  expect(await screen.findByText("无可用车辆满足约束")).toBeDefined();
+  expect(screen.queryByText("future")).toBeNull();
+  fireEvent.click(document.querySelector(".ant-drawer-close")!);
+});
+it("renders filtered historical cases, the peak loss and a no-loss metric", () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  view("/overview");
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(30);
+  fireEvent.click(screen.getByText("高峰", { selector: ".ant-segmented-item-label" }));
+  fireEvent.click(screen.getByRole("button", { name: /准时完成率/ }));
+  expect(screen.getByText(/重点复核/)).toBeDefined();
+  expect(document.body.textContent).toContain("93.25 → 91.75");
+  fireEvent.click(screen.getByText(/^退步 \d/));
+  expect(document.querySelectorAll("tbody tr").length).toBeLessThan(10);
+  fireEvent.mouseDown(screen.getByRole("combobox"));
+  fireEvent.click(screen.getByText("完成量", { selector: ".ant-select-item-option-content" }));
+  expect(screen.getByText(/没有退步场景/)).toBeDefined();
+  expect(screen.getByText(/该条件下没有场景/)).toBeDefined();
+  expect(scroll).toHaveBeenCalled();
+});
 it("keeps prior requests out of a retry, cancels pending work and downloads only this run", async () => {
   const fetch = fixture();
   let release!: (v: Response) => void;

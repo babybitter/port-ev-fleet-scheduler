@@ -1,3 +1,4 @@
+import Trace from "./Trace";
 import { useLocation } from "react-router";
 import { usePageTitle } from "@/shared/usePageTitle";
 import { useState, useEffect } from "react";
@@ -10,6 +11,7 @@ import {
   readHistory,
   remember,
   activeAssignments,
+  traceEvents,
   type Config,
 } from "@/features/lab/replay";
 import { requestComparison } from "@/shared/api/comparison";
@@ -489,6 +491,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
     zoom = 1,
     split = true;
   const [history, save] = useState(readHistory);
+  const [traceLeft, traceSide] = useState(false);
 
   function run(c: Config) {
     play(false);
@@ -803,6 +806,22 @@ function Playback({ search, command }: { search: string; command: boolean }) {
             />
           </div>
           <Indicators a={a} b={b} final={t === 480} />
+          <div className="exLine">
+            <b>追踪范围</b>
+            <Segmented
+              value={traceLeft ? "left" : "right"}
+              options={[
+                { label: "左侧对照", value: "left" },
+                { label: "右侧滚动", value: "right" },
+              ]}
+              onChange={(value) => traceSide(value === "left")}
+            />
+          </div>
+          <Trace
+            key={traceLeft ? "left" : "right"}
+            events={traceLeft ? traceEvents(a, data.left) : traceEvents(b, data.right)}
+            scores={traceLeft ? data.left.scores.filter((s) => s.t <= t) : scores}
+          />
           <Trends a={a} b={b} t={t} at={event?.start_min} />
           <small>
             蓝色为左侧对照，绿色为右侧滚动。延误和耗电按已完成任务平均，耗电包含任务关联空驶，等待按已开始充电次数平均。途中样本可能不同，班末仅判定本次实验。地图按行程时间沿路径插值。
