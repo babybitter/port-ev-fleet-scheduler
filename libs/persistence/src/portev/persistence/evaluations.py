@@ -34,6 +34,7 @@ class ClaimedEvaluationJob:
     seeds: tuple[int, ...]
     status: str
     lease_until: datetime
+    baseline: str | None
 
 
 def new_job_id() -> str:
@@ -48,6 +49,7 @@ def enqueue_job(
     seeds: Sequence[int],
     scenario_ids: Sequence[str],
     policies: Sequence[str],
+    baseline: str | None = None,
     trials: Sequence[TrialKey] | None = None,
     job_id: str | None = None,
 ) -> str:
@@ -63,6 +65,7 @@ def enqueue_job(
         insert(EvaluationJob).values(
             job_id=assigned_id,
             suite=suite.strip(),
+            baseline=baseline,
             seeds=seed_list,
             status="queued",
             lease_until=None,
@@ -141,6 +144,7 @@ def claim_job(
             .returning(
                 EvaluationJob.job_id,
                 EvaluationJob.suite,
+                EvaluationJob.baseline,
                 EvaluationJob.seeds,
                 EvaluationJob.status,
                 EvaluationJob.lease_until,
@@ -152,6 +156,7 @@ def claim_job(
     return ClaimedEvaluationJob(
         job_id=updated["job_id"],
         suite=updated["suite"],
+        baseline=updated["baseline"],
         seeds=tuple(int(s) for s in updated["seeds"]),
         status=updated["status"],
         lease_until=updated["lease_until"],

@@ -30,7 +30,7 @@ test("launches a leased batch evaluation from Evaluation Lab, polls to completio
   await expect(page.getByTestId("eval-latency-section")).toContainText("P95=");
 
   // Verify JSON and Markdown report downloads return HTTP 200 with non-empty bodies.
-  for (const fmt of ["json", "csv", "trials_csv", "markdown"] as const) {
+  for (const fmt of ["json", "csv", "csv_zh", "trials_csv", "markdown"] as const) {
     const href = await page.getByTestId(`eval-export-${fmt}`).getAttribute("href");
     expect(href).toContain(`/export?format=${fmt}`);
     const resp = await page.request.get(href!);
@@ -39,5 +39,15 @@ test("launches a leased batch evaluation from Evaluation Lab, polls to completio
     expect(body.length).toBeGreaterThan(30);
   }
 
+  const pdf = page.getByTestId("eval-export-pdf");
+  await expect(pdf).toBeEnabled();
+  await page.context().setOffline(true);
+  const [download] = await Promise.all([page.waitForEvent("download"), pdf.click()]);
+  const { readFile } = await import("node:fs/promises");
+  const bytes = await readFile(await download.path());
+  expect(bytes.subarray(0, 8).toString()).toBe("%PDF-1.4");
+  expect(bytes.length).toBeGreaterThan(30000);
+  if (process.env.PORTEV_PDF_PROOF) await download.saveAs(process.env.PORTEV_PDF_PROOF);
+  await page.context().setOffline(false);
   expect(errors).toEqual([]);
 });

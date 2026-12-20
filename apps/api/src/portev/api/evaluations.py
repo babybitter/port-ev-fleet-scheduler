@@ -31,7 +31,7 @@ from portev.persistence.master_data import Scenario as ScenarioRow
 
 evaluations_router = APIRouter(prefix="/evaluations", tags=["evaluations"])
 
-ExportFormat = Literal["json", "csv", "trials_csv", "markdown"]
+ExportFormat = Literal["json", "csv", "csv_zh", "trials_csv", "markdown"]
 LEASE_SECONDS = 300.0
 LOG = logging.getLogger("portev.api")
 
@@ -120,6 +120,7 @@ def _build_and_cache_report(
     *,
     job_id: str,
     suite: str,
+    baseline: str | None,
     state_dir: Path,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """Build a report identical to ``portev.batch_eval.report.build_report`` from DB trials."""
@@ -153,8 +154,12 @@ def _build_and_cache_report(
     report_path = out_dir / "report.json"
     if report_path.is_file():
         cached = json.loads(report_path.read_text(encoding="utf-8"))
-        if cached.get("suite") == suite and cached.get("policies") == policies:
-            return cached, trials
+        if (
+            cached.get("suite") == suite
+            and cached.get("policies") == policies
+            and (baseline is None or cached.get("baseline") == baseline)
+        ):
+            return {**cached, "job_id": job_id}, trials
 
     outcomes = [
         TrialOutcome(
@@ -173,8 +178,10 @@ def _build_and_cache_report(
         inputs=_fingerprint_inputs_from_db(conn, scenario_ids),
         deps=deps_fingerprint(),
     )
-    report = build_report(outcomes, suite=suite, fingerprint=fp, policies=policies)
-    return report, trials
+    report = build_report(
+        outcomes, suite=suite, fingerprint=fp, policies=policies, baseline=baseline
+    )
+    return {**report, "job_id": job_id}, trials
 
 
 def _summarize_job(job: Mapping[str, Any], trials: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -226,6 +233,8 @@ class EvaluationJobStore:
                 f"Unknown policies: {', '.join(unknown_policies)}.",
             )
 
+        if body.baseline is not None and body.baseline not in body.policies:
+            raise ApiError(422, "validation_error", "The baseline must be a participating policy.")
         requested_ids = list(dict.fromkeys(body.scenario_ids))
         with engine.connect() as conn:
             existing_rows = (
@@ -255,6 +264,7 @@ class EvaluationJobStore:
             job_id = evaluations.enqueue_job(
                 conn,
                 suite=body.suite,
+                baseline=body.baseline or body.policies[0],
                 seeds=effective_seeds,
                 scenario_ids=requested_ids,
                 policies=body.policies,
@@ -386,7 +396,11 @@ class EvaluationJobStore:
                     deps=deps_fingerprint(),
                 )
                 report = build_report(
-                    outcomes, suite=claimed.suite, fingerprint=fp, policies=policies
+                    outcomes,
+                    suite=claimed.suite,
+                    fingerprint=fp,
+                    policies=policies,
+                    baseline=claimed.baseline,
                 )
                 out_dir = state_dir / "evaluations" / job_id
                 write_reports(out_dir, report, outcomes)
@@ -411,6 +425,50 @@ class EvaluationJobStore:
         self._executor.shutdown(wait=False, cancel_futures=True)
 
 
+_SUMMARY_METRICS = {
+    "completion_rate_pct": "任务完成率（%）",  # noqa: RUF001
+    "on_time_completion_rate_pct": "准时完成率（%）",  # noqa: RUF001
+    "mean_tardiness_min": "平均任务延误时间（分钟）",  # noqa: RUF001
+    "p90_tardiness_min": "任务延误时间第90百分位数（分钟）",  # noqa: RUF001
+    "mean_charge_wait_min_per_session": "每次充电平均等待时间（分钟）",  # noqa: RUF001
+    "total_charge_queue_min": "充电排队总时间（分钟）",  # noqa: RUF001
+    "total_energy_used_kwh": "总耗电量（千瓦时）",  # noqa: RUF001
+    "energy_per_completed_task_kwh": "每项已完成任务平均耗电量（千瓦时）",  # noqa: RUF001
+    "total_charge_delivered_kwh": "总充电量（千瓦时）",  # noqa: RUF001
+    "reserve_violations": "电量安全余量违规次数",
+    "unassigned_tasks": "未分配任务数",
+    "energy_cost": "充电总电费（元）",  # noqa: RUF001
+    "peak_charge_power_kw": "充电峰值功率（千瓦）",  # noqa: RUF001
+    "vehicle_utilization_pct": "车辆利用率（%）",  # noqa: RUF001
+    "quality_handling_rate_pct": "数据质量问题正确处理率（%）",  # noqa: RUF001
+}
+
+_SUMMARY_GROUPS = {
+    "all": "全部场景",
+    "normal": "正常负荷",
+    "peak": "峰值负荷",
+    "stress": "压力负荷",
+}
+_SUMMARY_POLICIES = {
+    "fcfs_baseline": "先到先服务",
+    "rolling_heuristic": "滚动启发式",
+    "joint_rolling": "联合滚动",
+    "cpsat_rolling": "约束规划联合滚动",
+    "rl_policy": "强化学习",
+}
+
+
+def _summary_pair(pair: str) -> str:
+    candidate, sep, baseline = pair.partition("-vs-")
+    if not sep:
+        return pair
+    names = _SUMMARY_POLICIES
+    return (
+        f"{names.get(candidate, candidate)}减{names.get(baseline, baseline)}"
+        "（实验组减对照组）"  # noqa: RUF001
+    )
+
+
 def _render_export(
     report: Mapping[str, Any],
     trials: Sequence[Mapping[str, Any]],
@@ -427,6 +485,50 @@ def _render_export(
             "application/json",
             f"{report['suite']}-report.json",
         )
+    if fmt == "csv_zh":
+        # Localize the machine export so the two paths cannot disagree on measurements.
+        source, media, _ = _render_export(report, trials, "csv", state_dir=state_dir)
+        out = io.StringIO()
+        out.write("\ufeff")
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(
+            [
+                "数据类型",
+                "场景分组",
+                "调度策略或对比方式",
+                "评价指标",
+                "平均值",
+                "第90百分位数",
+                "最小值",
+                "最大值",
+                "样本数",
+            ]
+        )
+        for row in csv.DictReader(io.StringIO(source)):
+            policy = row["policy_or_pair"]
+            metric = _SUMMARY_METRICS.get(row["metric"], row["metric"])
+            if row["section"] == "paired_delta":
+                kind = "配对差值"
+                label = _summary_pair(policy)
+                metric = metric.replace("%", "百分点")
+            else:
+                kind = "分组指标"
+                role = "对照组" if policy == report["baseline"] else "实验组"
+                label = f"{_SUMMARY_POLICIES.get(policy, policy)} ({role})"
+            writer.writerow(
+                [
+                    kind,
+                    _SUMMARY_GROUPS.get(row["group"], row["group"]),
+                    label,
+                    metric,
+                    row["mean"],
+                    row["p90"],
+                    row["min"],
+                    row["max"],
+                    row["n"],
+                ]
+            )
+        return out.getvalue(), media, f"{report['suite']}-summary-zh.csv"
     if fmt == "csv":
         buf = io.StringIO()
         fields = ["section", "group", "policy_or_pair", "metric", "mean", "p90", "min", "max", "n"]
@@ -574,6 +676,7 @@ def read_evaluation(eval_id: str, request: Request) -> EvaluationDetailResponse:
             conn,
             job_id=eval_id,
             suite=str(job["suite"]),
+            baseline=job["baseline"],
             state_dir=request.app.state.settings.state_dir,
         )
     summary = _summarize_job(job, trials)
@@ -583,8 +686,8 @@ def read_evaluation(eval_id: str, request: Request) -> EvaluationDetailResponse:
 @evaluations_router.get(
     "/{eval_id}/export",
     responses=error_responses(404, 409, 422),
-    summary="Export a completed batch evaluation report (JSON, CSV, trials CSV, or Markdown)",
-    description="Downloads the evaluation report in JSON, CSV, trials CSV, or Markdown format.",
+    summary="Export a completed batch evaluation report",
+    description="Download JSON, CSV, Chinese CSV (csv_zh), trial CSV, or Markdown.",
 )
 def export_evaluation(
     eval_id: str,
@@ -599,9 +702,10 @@ def export_evaluation(
             conn,
             job_id=eval_id,
             suite=str(job["suite"]),
+            baseline=job["baseline"],
             state_dir=request.app.state.settings.state_dir,
         )
-    if report is None:
+    if report is None or job["status"] != "completed":
         raise ApiError(
             409,
             "conflict",
@@ -613,7 +717,8 @@ def export_evaluation(
         fmt,
         state_dir=request.app.state.settings.state_dir,
     )
-    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    safe_name = "".join(c if c.isascii() and (c.isalnum() or c in "-_.") else "_" for c in filename)
+    headers = {"Content-Disposition": f'attachment; filename="{safe_name}"'}
     if fmt == "json":
         return Response(content=content, media_type=media_type, headers=headers)
     return PlainTextResponse(content=content, media_type=media_type, headers=headers)

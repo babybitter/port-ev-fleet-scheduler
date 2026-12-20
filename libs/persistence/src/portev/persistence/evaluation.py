@@ -197,6 +197,7 @@ class EvaluationJob(Base):
     # Until when the process that took the job may keep it; a job whose lease
     # ran out can be taken by another process.
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    baseline: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         CheckConstraint("suite <> ''", name="suite_not_blank"),

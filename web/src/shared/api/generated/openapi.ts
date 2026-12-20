@@ -535,8 +535,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export a completed batch evaluation report (JSON, CSV, trials CSV, or Markdown)
-         * @description Downloads the evaluation report in JSON, CSV, trials CSV, or Markdown format.
+         * Export a completed batch evaluation report
+         * @description Download JSON, CSV, Chinese CSV (csv_zh), trial CSV, or Markdown.
          */
         get: operations["export_evaluation_api_v1_evaluations__eval_id__export_get"];
         put?: never;
@@ -4214,7 +4214,7 @@ export interface operations {
     export_evaluation_api_v1_evaluations__eval_id__export_get: {
         parameters: {
             query?: {
-                format?: "json" | "csv" | "trials_csv" | "markdown";
+                format?: "json" | "csv" | "csv_zh" | "trials_csv" | "markdown";
             };
             header?: never;
             path: {

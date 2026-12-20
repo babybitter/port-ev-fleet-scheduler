@@ -153,6 +153,7 @@ def test_evaluations_api_matches_cli_and_exports_all_formats(store: Engine, tmp_
         for fmt, expected_ct in (
             ("json", "application/json"),
             ("csv", "text/csv"),
+            ("csv_zh", "text/csv"),
             ("trials_csv", "text/csv"),
             ("markdown", "text/markdown"),
         ):
@@ -161,6 +162,11 @@ def test_evaluations_api_matches_cli_and_exports_all_formats(store: Engine, tmp_
             assert expected_ct in exp.headers["content-type"]
             assert "attachment;" in exp.headers["content-disposition"]
             assert len(exp.text) > 20
+            if fmt == "csv_zh":
+                assert exp.content.startswith(b"\xef\xbb\xbf")
+                assert all(word in exp.text for word in ["对照组", "实验组", "百分点", "配对差值"])
+            elif fmt == "csv":
+                assert exp.text.startswith("section,group,policy_or_pair,metric,")
 
         # Missing job -> 404 on detail & export.
         assert client.get("/api/v1/evaluations/EV-MISSING").status_code == 404
@@ -262,3 +268,24 @@ def test_evaluations_pending_conflict_and_multi_pack_fallback(
             conn.execute(delete(EvaluationJob).where(EvaluationJob.job_id == job_id))
             conn.execute(delete(ScenarioRow).where(ScenarioRow.scenario_id == "S-ALT-PACK"))
         assert tmp_path.exists()
+
+
+def test_selected_baseline_survives_rebuilding_the_report(store: Engine) -> None:
+    with TestClient(app_on(_dsn(store))) as client:
+        headers = _headers(client)
+        payload = {
+            "scenario_ids": ["S001"],
+            "policies": ["fcfs_baseline", "rolling_heuristic"],
+            "baseline": "rolling_heuristic",
+            "workers": 1,
+        }
+        url = "/api/v1/evaluations"
+        assert (
+            client.post(url, json={**payload, "baseline": "absent"}, headers=headers).status_code
+            == 422
+        )
+        job = client.post(url, json=payload, headers=headers).json()["job_id"]
+        detail = _wait_eval(client, job)
+        assert detail["report"]["baseline"] == "rolling_heuristic"
+        assert "fcfs_baseline-vs-rolling_heuristic" in detail["report"]["paired_delta"]
+        assert detail["report"]["job_id"] == job

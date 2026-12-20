@@ -1984,8 +1984,8 @@
         "tags": [
           "evaluations"
         ],
-        "summary": "Export a completed batch evaluation report (JSON, CSV, trials CSV, or Markdown)",
-        "description": "Downloads the evaluation report in JSON, CSV, trials CSV, or Markdown format.",
+        "summary": "Export a completed batch evaluation report",
+        "description": "Download JSON, CSV, Chinese CSV (csv_zh), trial CSV, or Markdown.",
         "operationId": "export_evaluation_api_v1_evaluations__eval_id__export_get",
         "parameters": [
           {
@@ -2005,6 +2005,7 @@
               "enum": [
                 "json",
                 "csv",
+                "csv_zh",
                 "trials_csv",
                 "markdown"
               ],

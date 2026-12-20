@@ -25,6 +25,7 @@ import {
   Typography,
 } from "antd";
 import { useMemo, useState } from "react";
+import { ReportDashboard } from "./ReportDashboard";
 
 import {
   ApiError,
@@ -55,12 +56,14 @@ const REGIME_BUTTONS: Array<{ id: "all" | "normal" | "peak" | "stress"; label: s
   { id: "all", label: "全选 30 场景" },
 ];
 
-const EXPORT_FORMAT_LABELS: Record<"json" | "csv" | "trials_csv" | "markdown", string> = {
-  json: "导出 JSON",
-  csv: "导出汇总 CSV",
-  trials_csv: "导出试验明细 CSV",
-  markdown: "导出 Markdown",
-};
+const EXPORT_FORMAT_LABELS: Record<"json" | "csv" | "csv_zh" | "trials_csv" | "markdown", string> =
+  {
+    json: "导出 JSON",
+    csv: "导出汇总 CSV",
+    csv_zh: "中文汇总 CSV",
+    trials_csv: "导出试验明细 CSV",
+    markdown: "导出 Markdown",
+  };
 
 const STATUS_COLOR: Record<string, string> = {
   queued: "default",
@@ -450,7 +453,7 @@ export function EvaluationWorkbench() {
               detail &&
               detail.status === "completed" && (
                 <Space wrap size={6}>
-                  {(["json", "csv", "trials_csv", "markdown"] as const).map((fmt) => (
+                  {(["json", "csv", "csv_zh", "trials_csv", "markdown"] as const).map((fmt) => (
                     <Button
                       key={fmt}
                       size="small"
@@ -551,7 +554,7 @@ export function EvaluationWorkbench() {
                       </Tag>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         评估范围：{detail.scenario_ids.length} 场景 × {detail.policies.length} 策略
-                        × {detail.seeds.length} 种子（共 {detail.progress.total_trials} 试验）
+                        · {detail.seeds.length} 个不同种子（共 {detail.progress.total_trials} 试验）
                       </Typography.Text>
                       <Select
                         size="small"
@@ -567,6 +570,14 @@ export function EvaluationWorkbench() {
                       />
                     </Space>
 
+                    {detail.status === "completed" && (
+                      <ReportDashboard
+                        key={detail.job_id}
+                        job={detail}
+                        rows={pairedRows}
+                        baseline={actualBaseline}
+                      />
+                    )}
                     {groupsData && (
                       <Space wrap size={6} data-testid="eval-group-sample-counts">
                         {(["normal", "peak", "stress", "all"] as const).map((grp) => {

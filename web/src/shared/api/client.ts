@@ -566,7 +566,7 @@ export async function readEvaluation(evalId: string): Promise<EvaluationDetailRe
 /** Build the direct download URL for exporting an evaluation report in JSON/CSV/Markdown. */
 export function evaluationExportUrl(
   evalId: string,
-  format: "json" | "csv" | "trials_csv" | "markdown",
+  format: "json" | "csv" | "csv_zh" | "trials_csv" | "markdown",
 ): string {
   return `/api/v1/evaluations/${encodeURIComponent(evalId)}/export?format=${format}`;
 }
