@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { initial, type Run, type Side, type E } from "./model";
 import {
   configFor,
@@ -14,6 +14,7 @@ import {
 import { pairedArchive, pairs } from "./archive";
 import csv from "./trials.csv?raw";
 import { requestComparison } from "@/shared/api/comparison";
+import { ScoreExercise, AuditLog, CommandTools } from "./CommandTools";
 import { terms, verifiedOptions } from "@/features/dispatch/scores";
 import { ScoreTable } from "@/features/dispatch/ScoreTable";
 import { decisionText, candidateText } from "@/features/dispatch/decisionText";
@@ -118,6 +119,47 @@ describe("versioned playback", () => {
     expect(firstDifference(run)).toMatchObject({ t: 31, id: "A" });
     expect(firstDifference({ ...run, mode: "branch", right: side })).toBeNull();
     expect(costInputs(side.events)).toEqual({ ids: "A", hours: 0.5, delay: 1, energy: 9 });
+    const jump = vi.fn(),
+      choose = vi.fn(),
+      turn = vi.fn(),
+      zoom = vi.fn(),
+      toggle = vi.fn();
+    const props = { run, t: 20, jump, choose, rotate: turn, zoom, focus: "", toggle, split: true };
+    const { rerender } = render(<CommandTools {...props} />);
+    expect(screen.getByText(/尚无分歧/)).toBeDefined();
+    for (const btn of screen.getAllByRole("button")) fireEvent.click(btn);
+    expect(jump).toHaveBeenCalledWith(31);
+    expect(choose).toHaveBeenCalledWith("V1");
+    expect(turn.mock.calls).toEqual([[-15], [15]]);
+    expect(zoom).toHaveBeenCalledTimes(2);
+    rerender(<CommandTools {...props} t={45} split={false} />);
+    expect(screen.getByText(/首次分歧 · 31/)).toBeDefined();
+    rerender(<CommandTools {...props} run={{ ...run, right: side }} />);
+    expect(screen.getByText(/没有派单分歧/)).toBeDefined();
+    rerender(<AuditLog label="左" side={side} t={30} />);
+    expect(screen.queryByText(/#5 /)).toBeNull();
+    rerender(
+      <AuditLog
+        label="左"
+        side={{
+          ...side,
+          replans: [
+            {
+              ...audit,
+              phase: "disturbance.expired",
+              direct: [],
+              reopened: ["A"],
+              locked: [],
+              retained: [],
+              cancellations: [],
+            },
+          ],
+        }}
+        t={40}
+      />,
+    );
+    expect(screen.getByText(/恢复/)).toBeDefined();
+    expect(screen.getByText(/关联派单/).textContent).toContain("#5 A");
   });
   it("remembers only the last ten distinct inputs and handles storage failure", () => {
     localStorage.setItem(historyKey, "bad");
@@ -192,6 +234,9 @@ describe("decision evidence", () => {
     rerender(<ScoreTable options={[opts[2]!, opts[0]!]} />);
     expect(screen.getByText(/已选/)).toBeDefined();
     rerender(<ScoreTable options={[]} />);
+    rerender(<ScoreExercise option={opts[0]!} />);
+    fireEvent.change(screen.getByLabelText("示例优先级"), { target: { value: "3" } });
+    expect(screen.getByText(/2.900/)).toBeDefined();
   });
   it("preserves identifiers and translates FCFS, rolling, guarded solvers and refusals", () => {
     expect(decisionText("")).toBe("暂无说明");

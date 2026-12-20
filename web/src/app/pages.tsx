@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   ControlOutlined,
+  DashboardOutlined,
   FundOutlined,
   SwapOutlined,
   ExperimentOutlined,
@@ -90,6 +91,17 @@ export const PAGES: readonly Page[] = [
     element: (
       <LazyRoute>
         <LazyOverview />
+      </LazyRoute>
+    ),
+  },
+  {
+    key: "command",
+    path: "/command",
+    label: "指挥中心",
+    icon: <DashboardOutlined />,
+    element: (
+      <LazyRoute>
+        <LazyCompare command />
       </LazyRoute>
     ),
   },

@@ -99,3 +99,65 @@
   margin-block: 10px;
   color: #075e59;
 }
+.command .exHero a {
+  color: #a3f6e9;
+}
+.command .assignment-log {
+  max-height: 260px;
+  overflow: auto;
+}
+@media (max-width: 760px) {
+  .duel .maps,
+  .duel .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .duel .ant-card-head-title {
+    white-space: normal;
+  }
+  .exLine > * {
+    max-width: 100%;
+  }
+  .exGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.command [hidden] {
+  display: none;
+}
+.command.duel {
+  gap: 9px;
+}
+.command .exHero {
+  padding: 12px 18px;
+  border-radius: 10px;
+}
+.command .exHero h2 {
+  font-size: 23px;
+  margin-top: 2px;
+}
+.command .exHero .exEyebrow {
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.command .exUrgent {
+  padding: 8px 14px;
+}
+.command .exUrgent strong {
+  font-size: 17px;
+}
+.command section {
+  padding: 10px 14px;
+}
+.command .command-tools p {
+  margin-top: 4px;
+}
+.command .yard-maps svg {
+  max-height: 275px !important;
+}
+html:fullscreen:has(.command) :is(.shell-header, .shell-sider) {
+  display: none;
+}
+html:fullscreen:has(.command) .shell-content {
+  padding: 8px 12px;
+}

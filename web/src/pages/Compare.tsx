@@ -1,5 +1,5 @@
 import Trace from "./Trace";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { usePageTitle } from "@/shared/usePageTitle";
 import { useState, useEffect } from "react";
 import { Button, Card, InputNumber, Select, Slider, Space, Tag, Alert, Segmented } from "antd";
@@ -15,6 +15,7 @@ import {
   type Config,
 } from "@/features/lab/replay";
 import { requestComparison } from "@/shared/api/comparison";
+import { CommandTools, AuditLog, ScoreExercise } from "@/features/lab/CommandTools";
 const labels = ["充电桩停运", "紧急任务集中到达", "道路通行变慢", "车辆临时延误"];
 const fmt = (n: number) => n.toFixed(2);
 function metrics(events: E[]) {
@@ -487,14 +488,16 @@ function Playback({ search, command }: { search: string; command: boolean }) {
     [focus, choose] = useState(""),
     [tilt, view] = useState(command),
     [index, pick] = useState(-1);
-  const angle = 0,
-    zoom = 1,
-    split = true;
+  const [angle, rotate] = useState(0),
+    [zoom, magnify] = useState(1),
+    [split, toggle] = useState(true);
   const [history, save] = useState(readHistory);
+  const [configure, setConfigure] = useState(!command);
   const [traceLeft, traceSide] = useState(false);
 
   function run(c: Config) {
     play(false);
+    if (command) setConfigure(false);
     loading(true);
     fail("");
     show(undefined);
@@ -566,10 +569,36 @@ function Playback({ search, command }: { search: string; command: boolean }) {
   }
   return (
     <div className={command ? "duel command" : "duel"}>
-      <header>
+      {command && (
+        <div className="exHero">
+          <div>
+            <div className="exEyebrow">港区运行 · 双轨回放</div>
+            <h2>指挥中心</h2>
+          </div>
+          <Space wrap>
+            <Button aria-expanded={configure} onClick={() => setConfigure(!configure)}>
+              {configure ? "收起参数" : "调整实验条件"}
+            </Button>
+            <Button
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen();
+                else if (!document.documentElement.requestFullscreen) fail("此环境无法进入全屏");
+                else
+                  void document.documentElement
+                    .requestFullscreen()
+                    ?.catch(() => fail("此环境无法进入全屏"));
+              }}
+            >
+              切换全屏
+            </Button>
+          </Space>
+        </div>
+      )}
+      <header hidden={!configure}>
         {!command && (
           <>
             <h2>双算法对比</h2>
+            <Link to="/command/">指挥中心</Link>
           </>
         )}
         <Tag color="cyan">独立仿真 · 不写入调度历史</Tag>
@@ -596,7 +625,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
           }}
         />
       </header>
-      <section>
+      <section hidden={!configure}>
         <Space wrap>
           <Segmented
             disabled={busy}
@@ -786,6 +815,19 @@ function Playback({ search, command }: { search: string; command: boolean }) {
               </Tag>
             )}
           </section>
+          {command && (
+            <CommandTools
+              run={data}
+              t={t}
+              jump={jump}
+              focus={focus}
+              choose={choose}
+              split={split}
+              toggle={() => toggle(!split)}
+              rotate={(d) => rotate((v) => v + d)}
+              zoom={(d) => magnify((v) => Math.max(0.6, Math.min(2.4, v + d)))}
+            />
+          )}
           <div
             className="maps yard-maps"
             style={split ? undefined : { gridTemplateColumns: "1fr" }}
@@ -806,6 +848,18 @@ function Playback({ search, command }: { search: string; command: boolean }) {
             />
           </div>
           <Indicators a={a} b={b} final={t === 480} />
+          {command && (
+            <>
+              <div className="maps">
+                <section>
+                  <AuditLog side={data.left} label="左侧" t={t} />
+                </section>
+                <section>
+                  <AuditLog side={data.right} label="右侧" t={t} />
+                </section>
+              </div>
+            </>
+          )}
           <div className="exLine">
             <b>追踪范围</b>
             <Segmented
@@ -864,6 +918,7 @@ function Playback({ search, command }: { search: string; command: boolean }) {
             {selected && (
               <>
                 <ScoreTable options={selected.options} />
+                {command && <ScoreExercise key={selected.seq} option={selected.options[0]!} />}
               </>
             )}
           </Card>

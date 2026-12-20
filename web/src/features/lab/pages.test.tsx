@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import Compare from "@/pages/Compare";
@@ -177,6 +177,40 @@ it("renders filtered historical cases, the peak loss and a no-loss metric", () =
   expect(screen.getByText(/没有退步场景/)).toBeDefined();
   expect(screen.getByText(/该条件下没有场景/)).toBeDefined();
   expect(scroll).toHaveBeenCalled();
+});
+it("displays independent maps and playback, scores and audit in the command center", async () => {
+  fixture();
+  view("/command/", true);
+  await screen.findByText("定位首次分歧");
+  fireEvent.click(screen.getByText("调整实验条件"));
+  fireEvent.click(screen.getByText("收起参数"));
+  fireEvent.click(screen.getByText("左侧对照"));
+  fireEvent.click(screen.getByText("右侧滚动"));
+  fireEvent.click(screen.getByText("定位首次分歧"));
+  fireEvent.click(screen.getByText("只看滚动"));
+  fireEvent.click(screen.getByText("恢复双屏"));
+  fireEvent.click(screen.getByText(/右\s*旋/));
+  fireEvent.click(screen.getByText(/放\s*大/));
+  fireEvent.click(screen.getByText("班末结果"));
+  fireEvent.click(screen.getByText("查看决策与执行"));
+  expect((await screen.findAllByText(/回收未开工任务/)).length).toBeGreaterThan(0);
+  fireEvent.click(document.querySelector(".ant-drawer-close")!);
+  fireEvent.click(screen.getByText("查看指标走势与充电记录"));
+  fireEvent.click(screen.getByText("单任务能耗（kWh）"));
+  fireEvent.click(screen.getByText("跳至突发事件"));
+  fireEvent.click(screen.getByText("下一事件"));
+  fireEvent.click(screen.getByText("平面"));
+  fireEvent.click(screen.getByText(/重\s*置/));
+  const truck = document.querySelector('svg [role="button"]')!;
+  fireEvent.click(truck);
+  fireEvent.keyDown(truck, { key: "Enter" });
+  fireEvent.keyDown(truck, { key: " " });
+  fireEvent.keyDown(truck, { key: "a" });
+  fireEvent.click(screen.getByText(/播\s*放/));
+  await waitFor(() => expect(screen.queryByText("0.0 / 480 分钟")).toBeNull());
+  fireEvent.click(screen.getByText(/暂\s*停/));
+  fireEvent.click(screen.getByText("切换全屏"));
+  expect(screen.getByText(/此环境无法进入全屏/)).toBeDefined();
 });
 it("keeps prior requests out of a retry, cancels pending work and downloads only this run", async () => {
   const fetch = fixture();
