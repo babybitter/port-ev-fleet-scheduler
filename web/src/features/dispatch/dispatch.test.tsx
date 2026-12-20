@@ -488,6 +488,7 @@ describe("dispatch ganttData & ConsolePage", () => {
   });
 
   it("drives ConsolePage run creation, advance/cancel/retry actions, 2D/3D toggle, decisions, and Gantt tabs", async () => {
+    window.history.replaceState({}, "", "/?run_id=R-CON-1");
     const failedRun = {
       run_id: "R-CON-1",
       scenario_id: "S001",
@@ -1033,6 +1034,7 @@ describe("dispatch ganttData & ConsolePage", () => {
   });
 
   it("isolates out-of-order A->B and A->B->A event syncs and recovers initial event load on retry", async () => {
+    window.history.replaceState({}, "", "/?run_id=RUN-A");
     let resolveA!: (res: Response) => void;
     let failC = true;
     const eventFetchCounts: Record<string, number> = {};
@@ -1173,6 +1175,7 @@ describe("dispatch ganttData & ConsolePage", () => {
   });
 
   it("keeps run B selected when default run A step acceptance arrives late and ignores stale polls after switch or unmount", async () => {
+    window.history.replaceState({}, "", "/?run_id=RUN-DEF-A");
     worldStore.reset();
     let resolveStepA: ((res: Response) => void) | null = null;
     let resolvePollA: ((res: Response) => void) | null = null;
@@ -1294,7 +1297,7 @@ describe("dispatch ganttData & ConsolePage", () => {
       </Providers>,
     );
 
-    // Default run A is selected automatically while selectedRunId state is still null.
+    // The deep link explicitly selects A because a fresh console starts empty.
     await waitFor(() => expect(worldStore.getState().vehicles["DEF-A-V01"]).toBeDefined());
 
     // Trigger step on default run A while acceptance is delayed.
@@ -1378,8 +1381,10 @@ describe("dispatch ganttData & ConsolePage", () => {
             },
           );
         }
-        if (url.pathname === "/api/v1/runs/RUN-A/advance" && method === "POST") {
-          return new Response(JSON.stringify({ run_id: "RUN-A", job_id: "JOB-POLL-A" }), {
+        if (url.pathname === "/api/v1/runs/RUN-NEW")
+          return Response.json(makeRun("RUN-NEW", "S001"));
+        if (url.pathname === "/api/v1/runs/RUN-NEW/advance" && method === "POST") {
+          return new Response(JSON.stringify({ run_id: "RUN-NEW", job_id: "JOB-POLL-A" }), {
             status: 202,
             headers: { "Content-Type": "application/json" },
           });

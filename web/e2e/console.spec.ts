@@ -18,6 +18,8 @@ test("creates and advances a run from Console, traces KPIs to events, toggles 2D
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("调度台");
   await expect(page.getByTestId("run-control-bar")).toBeVisible();
+  await expect(page.getByTestId("kpi-strip-empty")).toContainText("尚未选择运行");
+  await expect(page.getByTestId("advance-full-btn")).toBeDisabled();
   await expect(page.getByTestId("port-scene-3d")).toHaveAttribute("data-scene-ready", "true", {
     timeout: 15000,
   });
@@ -106,4 +108,23 @@ test("creates and advances a run from Console, traces KPIs to events, toggles 2D
   await expect(ganttCard.getByTestId("multi-vehicle-soc-chart").locator("canvas")).toBeVisible();
 
   expect(errors).toEqual([]);
+});
+
+test("filters baseline deep links and never sends a command to a reference run", async ({
+  page,
+}) => {
+  const paths: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/runs/S006-BASELINE")) paths.push(request.url());
+  });
+  await page.goto("/?run_id=S006-BASELINE");
+  await expect(page.getByTestId("kpi-strip-empty")).toBeVisible();
+  await expect(page.getByTestId("advance-full-btn")).toBeDisabled();
+  await page.getByTestId("console-run-select").click();
+  await expect(
+    page.locator(".ant-select-item-option-content").filter({ hasText: /-BASELINE/ }),
+  ).toHaveCount(0);
+  await page.goto("/replay?run_id=S006-BASELINE");
+  await expect(page.getByTestId("run-selector")).not.toContainText("S006-BASELINE");
+  expect(paths).toEqual([]);
 });

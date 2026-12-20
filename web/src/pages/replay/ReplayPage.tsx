@@ -36,7 +36,8 @@ interface ReplayQueryTarget {
 function parseReplaySearch(search: string): ReplayQueryTarget {
   const params = new URLSearchParams(search);
   const runIdParam = params.get("run_id");
-  const runId = runIdParam && runIdParam.trim() !== "" ? runIdParam.trim() : null;
+  const id = runIdParam?.trim();
+  const runId = id && !/^S\d{3}-BASELINE$/.test(id) ? id : null;
   const rawT = params.get("t");
   const parsedT = rawT !== null && rawT.trim() !== "" ? Number(rawT) : Number.NaN;
   const hasT = Number.isFinite(parsedT) && parsedT >= 0;
@@ -108,7 +109,10 @@ function ReplayPageContent({ search }: { search: string }) {
   });
 
   const runs = useMemo(
-    () => (Array.isArray(runsQuery.data) ? runsQuery.data : []),
+    () =>
+      Array.isArray(runsQuery.data)
+        ? runsQuery.data.filter((run) => run.run_id !== `${run.scenario_id}-BASELINE`)
+        : [],
     [runsQuery.data],
   );
   const selectedRunId =

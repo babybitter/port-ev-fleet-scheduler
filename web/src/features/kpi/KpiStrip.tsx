@@ -12,6 +12,7 @@ import { buildKpiCards } from "./kpiTrace";
 
 export interface KpiStripProps {
   kpi: RunKpiResponse | null;
+  unselected?: boolean;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -20,6 +21,7 @@ export interface KpiStripProps {
 
 export function KpiStrip({
   kpi,
+  unselected = false,
   loading = false,
   error = null,
   onRetry,
@@ -33,6 +35,16 @@ export function KpiStrip({
     () => cards.find((c) => c.key === selectedKey) ?? null,
     [cards, selectedKey],
   );
+
+  if (unselected) {
+    return (
+      <Card size="small" data-testid="kpi-strip-empty">
+        <Typography.Text type="secondary">
+          尚未选择运行 · 请选择已有运行或创建新班次，查看实际指标。
+        </Typography.Text>
+      </Card>
+    );
+  }
 
   if (error && !kpi) {
     return (

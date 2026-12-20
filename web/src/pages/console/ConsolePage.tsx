@@ -43,6 +43,7 @@ import {
   readCapabilities,
   readCommand,
   readJob,
+  readRun,
   readRunAudit,
   readRunDecisions,
   readRunKpi,
@@ -96,7 +97,8 @@ export function ConsolePage() {
 
   const [selectedRunId, setSelectedRunId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
-    return new URLSearchParams(window.location.search).get("run_id");
+    const id = new URLSearchParams(window.location.search).get("run_id")?.trim();
+    return id && !/^S\d{3}-BASELINE$/.test(id) ? id : null;
   });
   const [viewMode, setViewMode] = useState<"2d" | "3d">("3d");
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
@@ -138,7 +140,10 @@ export function ConsolePage() {
   });
 
   const runs = useMemo(
-    () => (Array.isArray(runsQuery.data) ? runsQuery.data : []),
+    () =>
+      Array.isArray(runsQuery.data)
+        ? runsQuery.data.filter((run) => run.run_id !== `${run.scenario_id}-BASELINE`)
+        : [],
     [runsQuery.data],
   );
   const scenarios = useMemo(
@@ -149,11 +154,20 @@ export function ConsolePage() {
     () => (capsQuery.data && Array.isArray(capsQuery.data.policies) ? capsQuery.data : null),
     [capsQuery.data],
   );
-  const effectiveRunId = selectedRunId ?? runs[0]?.run_id ?? null;
-  const selectedRun = useMemo(
+  const effectiveRunId = selectedRunId;
+  const listedRun = useMemo(
     () => runs.find((r) => r.run_id === effectiveRunId) ?? null,
     [runs, effectiveRunId],
   );
+
+  const fallback = useQuery({
+    queryKey: ["run", "console-fallback", effectiveRunId],
+    queryFn: () => readRun(effectiveRunId!),
+    enabled: Boolean(effectiveRunId) && runsQuery.isSuccess && !listedRun,
+    retry: false,
+  });
+  const selectedRun =
+    listedRun ?? (fallback.data?.run_id === effectiveRunId ? fallback.data : null);
 
   useLayoutEffect(() => {
     activeRunIdRef.current = effectiveRunId;
@@ -282,8 +296,9 @@ export function ConsolePage() {
       decisionsQuery.refetch(),
       plansQuery.refetch(),
       auditQuery.refetch(),
+      ...(!listedRun ? [fallback.refetch()] : []),
     ]);
-  }, [kpiQuery, decisionsQuery, plansQuery, auditQuery]);
+  }, [kpiQuery, decisionsQuery, plansQuery, auditQuery, listedRun, fallback]);
 
   const refreshAll = useCallback(async () => {
     await runsQuery.refetch();
@@ -819,6 +834,7 @@ export function ConsolePage() {
       />
 
       <KpiStrip
+        unselected={!effectiveRunId}
         kpi={kpi}
         loading={kpiQuery.isLoading}
         error={
