@@ -11,6 +11,8 @@ export const LazyEvaluationPage = lazy((): Promise<{ default: ComponentType }> =
   import("@/pages/evaluation/EvaluationPage").then((m) => ({ default: m.EvaluationPage })),
 );
 
+export const LazyCompare = lazy(() => import("@/pages/Compare"));
+
 export function LazyRoute({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   return (
     <Suspense

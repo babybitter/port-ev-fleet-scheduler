@@ -1,12 +1,19 @@
 import type { ReactNode } from "react";
 import {
   ControlOutlined,
+  SwapOutlined,
   ExperimentOutlined,
   PlayCircleOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 
-import { LazyChargingPage, LazyEvaluationPage, LazyReplayPage, LazyRoute } from "@/app/LazyRoute";
+import {
+  LazyCompare,
+  LazyChargingPage,
+  LazyEvaluationPage,
+  LazyReplayPage,
+  LazyRoute,
+} from "@/app/LazyRoute";
 import { ConsolePage } from "@/pages/console/ConsolePage";
 
 export type Page = {
@@ -59,6 +66,17 @@ export const PAGES: readonly Page[] = [
     element: (
       <LazyRoute>
         <LazyEvaluationPage />
+      </LazyRoute>
+    ),
+  },
+  {
+    key: "compare",
+    path: "/compare",
+    label: "双算法对比",
+    icon: <SwapOutlined />,
+    element: (
+      <LazyRoute>
+        <LazyCompare />
       </LazyRoute>
     ),
   },

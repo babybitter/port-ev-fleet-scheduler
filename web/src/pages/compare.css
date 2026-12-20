@@ -1,0 +1,101 @@
+.duel {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #173148;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.duel header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.duel h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.duel section {
+  background: white;
+  border-radius: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dfe8f2;
+  min-width: 0;
+}
+.duel p,
+.duel small {
+  color: #52677e;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.duel .maps,
+.duel .tiles {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.duel .tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.duel strong {
+  display: block;
+  font-size: 22px;
+  margin: 5px 0;
+}
+.duel strong span {
+  color: #386ab1;
+}
+.duel em {
+  font-style: normal;
+  color: #048575;
+}
+.duel .changes {
+  overflow: auto;
+}
+.duel .changes table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  margin-top: 10px;
+  white-space: nowrap;
+}
+.duel .changes :is(td, th) {
+  padding: 8px;
+  border-bottom: 1px solid #e5eef5;
+}
+.duel .changes th {
+  background: #eff5fa;
+}
+@media (max-width: 1100px) {
+  .duel .tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .duel .maps,
+  .duel .tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+.duel > *,
+.duel .maps > *,
+.expo > *,
+.exGrid > * {
+  min-width: 0;
+}
+.duel .ant-segmented,
+.expo .ant-segmented {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.duel details,
+.command p {
+  overflow-wrap: anywhere;
+}
+.duel summary {
+  cursor: pointer;
+  margin-block: 10px;
+  color: #075e59;
+}
