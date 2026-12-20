@@ -68,6 +68,14 @@ export default defineConfig({
       // API then sees another host than the one in the Origin header, and takes
       // every change for one from another site. The page's own host is passed on,
       // as nginx passes it on in the container stack.
+      "/lab/": {
+        target: process.env.LAB_URL ?? "http://127.0.0.1:8001",
+        configure(proxy) {
+          proxy.on("proxyReq", (req) => {
+            for (const name of ["cookie", "authorization", "x-csrf-token"]) req.removeHeader(name);
+          });
+        },
+      },
       "/api": { target: api },
       "/ws": { target: api.replace(/^http/, "ws"), ws: true },
     },

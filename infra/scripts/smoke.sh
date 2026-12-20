@@ -8,4 +8,7 @@ cd "$ROOT"
 source infra/scripts/lib/compose.sh
 
 ADDRESS="$(compose port web 80)"
+if [ -z "${PORTEV_STACK_COOKIE:-}" ]; then
+  export PORTEV_STACK_COOKIE="$(compose exec -T api printenv PORTEV_SESSION_COOKIE | tr -d '\r')"
+fi
 PORTEV_STACK_URL="http://${ADDRESS}" uv run --frozen pytest tests/test_stack_smoke.py -v "$@"

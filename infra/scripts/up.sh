@@ -16,7 +16,7 @@ source infra/scripts/lib/compose.sh
 
 # A .env file next to the repository root overrides the defaults. It is loaded here
 # because the build steps below do not go through Compose's variable substitution.
-if [ -f .env ]; then
+if [ -f .env ] && [ "${PORTEV_SKIP_DOTENV:-0}" != "1" ]; then
   set -a
   # shellcheck disable=SC1091
   . ./.env
@@ -24,7 +24,7 @@ if [ -f .env ]; then
 fi
 
 # Must match the `image:` entries in infra/compose.yaml.
-IMAGE_PREFIX="port-ev-fleet-scheduler"
+IMAGE_PREFIX="${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}"
 
 build_image() {
   local service="$1" dockerfile="$2" context="$3"
@@ -36,6 +36,7 @@ build_image db infra/docker/db.Dockerfile infra
 build_image api infra/docker/api.Dockerfile . ${PORTEV_PYPI_INDEX_URL:+--build-arg "PYPI_INDEX_URL=$PORTEV_PYPI_INDEX_URL"}
 build_image web infra/docker/web.Dockerfile . ${PORTEV_NPM_REGISTRY:+--build-arg "NPM_REGISTRY=$PORTEV_NPM_REGISTRY"}
 
+if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 compose up --no-build --wait --remove-orphans
 
 ADDRESS="$(compose port web 80)"

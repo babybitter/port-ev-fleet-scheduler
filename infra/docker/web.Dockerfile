@@ -21,7 +21,7 @@ RUN pnpm build
 FROM nginx:1.30.9-alpine
 # Variables substituted into the template below; NGINX_ENVSUBST_FILTER limits
 # substitution to names starting with API_ so nginx's own variables are left alone.
-ENV API_UPSTREAM=api:8000 \
+ENV API_UPSTREAM=api:8000 API_LAB_UPSTREAM=lab:8001 \
     NGINX_ENVSUBST_FILTER=^API_
 COPY infra/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/web/dist /usr/share/nginx/html

@@ -142,3 +142,9 @@ uv run pytest examples/charging_plugin/tests -v
 ```
 
 `assert_optimizer_conformance` 自动校验：协议属性、多边界场景（`standard` 与 `tight_capacity`）硬约束零违规、坏质量车辆屏蔽、同种子确定性、统一指标口径、过期 `deadline_ts` 立即返回 `timeout`，以及 `ProblemSource -> ChargingOptimizer -> PlanSink` 全链路贯通。
+
+## 求解状态与比较
+
+启发式插件输出可行方案，不声明最优。CP-SAT 默认相对间隙为 0。对每个电价段按充电区间与时段的交集计费，目标以 10,000 倍缩放。求解器必须证明上下界闭合并满足排充条件才报告最优。目标包含加权等待、逾期和未服务惩罚，不能用其替代实际电费。
+
+自动模式沿用接力链。单次显式求解可用请求头 `X-Charging-Fallback: 1` 启用接力。比较请求逐算法独立发出，记录请求算法、实际算法和 `fallback_from`。只使用通过独立约束检查的最优、可行或回退计划。超时、无解和异常分别展示，返回结构中的占位指标不得用于排名。异步作业属于创建会话，断网未确认结果时避免自动重复提交。

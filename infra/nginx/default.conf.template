@@ -9,6 +9,23 @@ server {
     gzip on;
     gzip_types text/plain text/css application/json application/javascript image/svg+xml;
 
+    # Never forward a business session to the comparison process.
+    location /lab/ {
+        resolver 127.0.0.11 valid=5s ipv6=off;
+        set $lab_backend "${API_LAB_UPSTREAM}";
+        proxy_pass http://$lab_backend;
+        proxy_set_header Cookie "";
+        proxy_set_header X-CSRF-Token "";
+        proxy_set_header Authorization "";
+        proxy_intercept_errors on;
+        proxy_read_timeout 30s;
+        error_page 502 = @lab_down;
+    }
+    location @lab_down {
+        default_type application/json;
+        return 503 '{"detail":"lab_unavailable"}';
+    }
+
     # REST API, interactive docs and the OpenAPI document.
     location /api/ {
         proxy_pass http://${API_UPSTREAM};

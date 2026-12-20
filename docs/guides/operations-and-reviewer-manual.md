@@ -22,6 +22,8 @@ cd port-ev-fleet-scheduler
 bash infra/scripts/bootstrap.sh
 ```
 
+若用于比赛演示，可直接按[隔离演示指南](comparison-and-demo.md)启动 8081 或 8082。下文主栈导入步骤适用于新建开发库。导入会替换同编号场景，已有业务数据的站点请另建隔离项目。
+
 ### 步骤 2：启动容器栈、迁移数据库并导入 30 场景数据集（约 5 分钟）
 
 ```bash
@@ -92,11 +94,13 @@ bash infra/scripts/offline-verify.sh dist/offline-bundle
 将 `dist/offline-bundle/` 拷贝到**断网演示机**后：
 
 ```bash
-# 校验 SHA-256 -> docker load 4 份镜像 -> 启动加固生产栈并自动迁移到 0006
-bash infra/scripts/offline-load.sh dist/offline-bundle
+# 校验 SHA-256 -> docker load 4 份镜像 -> 启动独立演示栈并自动迁移到 0007
+cd dist/offline-bundle
+bash infra/scripts/offline-load.sh . --no-start
+bash infra/scripts/demo.sh 8081 --no-build
 ```
 
-打开 `http://127.0.0.1:8080` 即可开始演示（如需导入数据集且断网机上有仓库 `docs/数据集` 目录，在宿主机运行 `uv run python -m portev.persistence import` 或经容器挂载/拷贝执行）。
+打开 [8081 指挥中心](http://127.0.0.1:8081/command/)。演示栈在空库自动导入镜像内的场景。重新打包请选择新输出目录。
 
 ### 3. PostgreSQL 备份与无损恢复
 
@@ -118,10 +122,12 @@ PORTEV_DATABASE_URL=postgresql+psycopg://portev:portev@127.0.0.1:5432/portev_res
 
 ### 体验者独立操作卡片（4 步 / 90 秒）
 
-1. **打开调度台（`/`）**：在顶部控制栏选择压力场景（如 `S006`）与策略 `rolling_heuristic`，点击 **「新建运行」** → 点击 **「推进整班」**，观察三维港区集卡移动与 KPI 指标条。
-2. **注入扰动并观察重排**：在右侧「扰动与数据质量注入」面板选择 `charger_outage`（充电桩停运），点击 **「发送命令」**，查看命令回执条变为 `acknowledged` 与审计轨迹更新。
-3. **展开决策理由与审批流**：在「调度决策理由」面板查看每项派单的候选车打分、排除原因与输入指纹；在「计划审批」面板点击 **「采纳」** 并填写审批原因，确认审计轨迹记录 `user_action`。
-4. **查看对比与评估报告**：点击 KPI 卡片展开事件溯源；切换至 **「评估实验室」**（`/evaluation`）点击 **「发起批量评估」**，查看 `rolling_heuristic` 相对 `fcfs_baseline` 的准时率、逾期与能耗配对差值。
+1. 在调度台选择 S006 和 20 分钟滚动启发式，点击“创建模拟运行”，再点“推进下一步”。记下当前 KPI。
+2. 在运行结束前选择“四类扰动注入”和“充电桩停运”，设置为当前时刻后 1 分钟生效，点击“提交模拟指令 (突发情况)”。看到受理回执后点击“推进 60 分钟”。
+3. 在“调度决策理由”中展开派单行，查看任务号、车辆、选择依据和候选。按任务号打开追踪，查看新计划与执行情况。
+4. 对照扰动前后的 KPI，点击指标查看事件账本。记录完成时间及派单理由是否可见。审批操作仅在需要采纳方案时进行，保留审批原因与审计轨迹。
+
+没有正式记录时保持 `KPI-08 = PENDING_HUMAN_TRIAL`。自动化演示与节费实验分别记录。
 
 ### 5 人可用性体验记录表模板（现场填写留档）
 
@@ -141,7 +147,7 @@ PORTEV_DATABASE_URL=postgresql+psycopg://portev:portev@127.0.0.1:5432/portev_res
 | 现象                                                          | 排查与处理                                                                                                                                                  |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `docker compose build` 报 `x-docker-expose-session-sharedkey` | 仓库路径含非 ASCII 字符，一律改用 `bash infra/scripts/up.sh` 或 `bash infra/scripts/prod-up.sh --build`                                                     |
-| `api` 容器健康检查失败或 `503`                                | 运行 `bash infra/scripts/logs.sh api`；确认数据库已迁移至 `0006`（生产档用 `prod-up.sh` 自动执行迁移）                                                      |
+| `api` 容器健康检查失败或 `503`                                | 运行 `bash infra/scripts/logs.sh api`；确认数据库已迁移至 `0007`（生产档用 `prod-up.sh` 自动执行迁移）                                                      |
 | `backup-db.sh` / `restore-db.sh` 报路径不存在                 | 确认通过 Git Bash 执行且脚本保留 `MSYS_NO_PATHCONV=1`（防止 Windows 改写容器内 `/tmp` 路径）                                                                |
 | `pnpm test:e2e` 提示浏览器不存在                              | 运行 `pnpm --dir web exec playwright install chromium`（慢网络可设 `PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST=https://registry.npmmirror.com/-/binary/playwright`） |
 | 端口 `8080` 或 `5432` 被占用                                  | 在根 `.env` 修改 `PORTEV_HTTP_PORT` / `PORTEV_DB_PORT`（模板见 `.env.example`）                                                                             |

@@ -223,7 +223,9 @@ class Protect:
             await self.app(scope, receive, send)
             return
 
-        session = self.sessions.get(cookie_parser(headers.get("cookie", "")).get(COOKIE_NAME))
+        session = self.sessions.get(
+            cookie_parser(headers.get("cookie", "")).get(self.settings.session_cookie)
+        )
         state["session"] = session
         refused = None if _is_liveness(scope) else self._refused_entry(scope, headers)
         refused = refused or self._refused_change(scope, headers, session)

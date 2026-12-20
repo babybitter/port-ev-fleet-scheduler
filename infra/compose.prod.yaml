@@ -18,7 +18,7 @@ x-logging: &default-logging
 
 services:
   db:
-    image: port-ev-fleet-scheduler-db:latest
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-db:latest
     restart: unless-stopped
     init: true
     security_opt:
@@ -43,7 +43,7 @@ services:
       start_period: 10s
 
   api:
-    image: port-ev-fleet-scheduler-api:latest
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-api:latest
     restart: unless-stopped
     init: true
     user: "10001:10001"
@@ -63,6 +63,7 @@ services:
       PORTEV_ALLOWED_HOSTS: ${PORTEV_ALLOWED_HOSTS:-}
       PORTEV_PROXY_KEY: ${PORTEV_PROXY_KEY:-}
       PORTEV_ADMIN_CODE: ${PORTEV_ADMIN_CODE:-}
+      PORTEV_SESSION_COOKIE: ${PORTEV_STACK_COOKIE:-portev_prod}
       PORTEV_SECURE_COOKIES: ${PORTEV_SECURE_COOKIES:-}
       PORTEV_MAX_WORKERS: ${PORTEV_MAX_WORKERS:-4}
     depends_on:
@@ -81,8 +82,34 @@ services:
       retries: 20
       start_period: 10s
 
+  lab:
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-api:latest
+    command: ["uvicorn", "portev.api.lab:app", "--host", "0.0.0.0", "--port", "8001"]
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    cpus: "${PORTEV_LAB_CPUS:-2.0}"
+    mem_limit: "${PORTEV_LAB_MEM:-1024m}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/lab/health', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *default-logging
+    restart: unless-stopped
+
   web:
-    image: port-ev-fleet-scheduler-web:latest
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-web:latest
     restart: unless-stopped
     init: true
     read_only: true

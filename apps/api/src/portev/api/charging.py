@@ -201,6 +201,7 @@ class ChargingJobStore:
     def __init__(self, *, max_workers: int = 2) -> None:
         self._lock = threading.Lock()
         self._jobs: dict[str, ChargingJob] = {}
+        self._owners: dict[str, str] = {}
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers),
             thread_name_prefix="portev-charging",
@@ -214,6 +215,7 @@ class ChargingJobStore:
         optimizer: ChargingOptimizer | None,
         config: dict[str, Any],
         registry: ChargingRegistry,
+        owner: str,
     ) -> ChargingAccepted:
         job_id = f"CHG-{uuid.uuid4().hex[:12]}"
         job = ChargingJob(
@@ -224,6 +226,7 @@ class ChargingJobStore:
         )
         with self._lock:
             self._jobs[job_id] = job
+            self._owners[job_id] = owner
         self._executor.submit(
             self._run_job,
             job_id,
@@ -281,9 +284,9 @@ class ChargingJobStore:
                 }
             )
 
-    def get(self, job_id: str) -> ChargingJob | None:
+    def get(self, job_id: str, owner: str) -> ChargingJob | None:
         with self._lock:
-            return self._jobs.get(job_id)
+            return self._jobs.get(job_id) if self._owners.get(job_id) == owner else None
 
     def shutdown(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
@@ -388,6 +391,7 @@ async def optimize_charging(
         store: ChargingJobStore = request.app.state.charging_jobs
         accepted = store.submit(
             body,
+            owner=_session.token,
             requested_algorithm=requested_algo,
             optimizer=selected,
             config=merged_config,
@@ -423,13 +427,13 @@ async def optimize_charging(
 @charging_router.get(
     "/jobs/{job_id}",
     response_model=ChargingJob,
-    responses=error_responses(404, 422),
+    responses=error_responses(401, 404, 422),
     summary="Get asynchronous charging optimization job status and result",
     description="Poll an asynchronous charging job queued by `POST /api/v1/charging/optimize`.",
 )
 def read_charging_job(job_id: str, request: Request) -> ChargingJob:
     store: ChargingJobStore = request.app.state.charging_jobs
-    job = store.get(job_id)
+    job = store.get(job_id, require_session(request).token)
     if job is None:
         raise ApiError(404, "not_found", f"There is no charging job {job_id!r}.")
     return job

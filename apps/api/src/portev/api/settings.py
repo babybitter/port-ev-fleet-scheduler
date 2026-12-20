@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     session_ttl_s: int = Field(default=24 * 60 * 60, gt=0)
     max_sessions: int = Field(default=1000, gt=0)
     """Sessions held at once, counted with the ones still valid."""
+    session_cookie: str = Field(default="portev_session", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     secure_cookies: bool = False
     """Send the session cookie over HTTPS only. Set it when the page is served over HTTPS."""
     admin_code: str | None = None

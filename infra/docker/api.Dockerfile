@@ -24,6 +24,8 @@ WORKDIR /app
 COPY --from=build --chown=app:app /app/.venv /app/.venv
 COPY --from=build --chown=app:app /app/apps /app/apps
 COPY --from=build --chown=app:app /app/libs /app/libs
+COPY --from=build --chown=app:app /app/docs /app/docs
+COPY --from=build --chown=app:app /app/uv.lock /app/uv.lock
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

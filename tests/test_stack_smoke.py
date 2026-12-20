@@ -139,7 +139,7 @@ def test_a_session_opens_from_the_origin_of_the_page_and_changes_need_its_token(
         assert opened.status_code == 200
         session = Session.model_validate(opened.json())
         assert session.role == "operator"
-        assert page.cookies.get("portev_session") is not None
+        assert page.cookies.get(os.environ.get("PORTEV_STACK_COOKIE", "portev_session")) is not None
 
         # A change from another site is refused, token or no token.
         other = page.delete(

@@ -6,7 +6,6 @@ from fastapi import APIRouter, Body, Request, Response
 
 from portev.api.errors import ApiError, error_responses
 from portev.api.security import (
-    COOKIE_NAME,
     OPERATOR,
     SCENARIO_ADMIN,
     Role,
@@ -50,7 +49,7 @@ def open_session(
     sessions: SessionStore = request.app.state.sessions
     session = sessions.open(role)
     response.set_cookie(
-        COOKIE_NAME,
+        settings.session_cookie,
         session.token,
         # For the whole site, so that the WebSocket sees the session too.
         max_age=settings.session_ttl_s,
@@ -81,5 +80,5 @@ def end_session(request: Request) -> Response:
     if session is not None:  # a request that changes something got this far only with one
         request.app.state.sessions.drop(session.token)
     answer = Response(status_code=204)
-    answer.delete_cookie(COOKIE_NAME, path="/")
+    answer.delete_cookie(request.app.state.settings.session_cookie, path="/")
     return answer

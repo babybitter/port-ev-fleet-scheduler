@@ -12,7 +12,7 @@ name: port-ev-fleet-scheduler
 
 services:
   db:
-    image: port-ev-fleet-scheduler-db
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-db
     build:
       context: .
       dockerfile: docker/db.Dockerfile
@@ -32,7 +32,7 @@ services:
       retries: 30
 
   api:
-    image: port-ev-fleet-scheduler-api
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-api
     build:
       context: ..
       dockerfile: infra/docker/api.Dockerfile
@@ -44,6 +44,7 @@ services:
       PORTEV_ALLOWED_HOSTS: ${PORTEV_ALLOWED_HOSTS:-}
       PORTEV_PROXY_KEY: ${PORTEV_PROXY_KEY:-}
       PORTEV_ADMIN_CODE: ${PORTEV_ADMIN_CODE:-}
+      PORTEV_SESSION_COOKIE: ${PORTEV_STACK_COOKIE:-portev_session}
       PORTEV_SECURE_COOKIES: ${PORTEV_SECURE_COOKIES:-}
     depends_on:
       db:
@@ -66,8 +67,32 @@ services:
       retries: 20
       start_period: 5s
 
+  lab:
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-api:latest
+    command: ["uvicorn", "portev.api.lab:app", "--host", "0.0.0.0", "--port", "8001"]
+    read_only: true
+    init: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    cpus: "${PORTEV_LAB_CPUS:-2.0}"
+    mem_limit: "${PORTEV_LAB_MEM:-1024m}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/lab/health', timeout=2)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   web:
-    image: port-ev-fleet-scheduler-web
+    image: ${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}-web
     build:
       context: ..
       dockerfile: infra/docker/web.Dockerfile

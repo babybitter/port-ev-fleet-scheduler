@@ -32,7 +32,7 @@ for arg in "$@"; do
 done
 
 export PORTEV_COMPOSE_FILE="infra/compose.prod.yaml"
-IMAGE_PREFIX="port-ev-fleet-scheduler"
+IMAGE_PREFIX="${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}"
 
 if [ "$DO_BUILD" -eq 1 ]; then
   docker build --file infra/docker/db.Dockerfile --tag "${IMAGE_PREFIX}-db:latest" infra

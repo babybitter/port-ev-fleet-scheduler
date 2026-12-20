@@ -6,7 +6,16 @@
 
 面向港口的班次调度与运营人员，以及想做调度算法对比的开发者和研究者。
 
-> **项目状态：第四阶段与全项目整体验收完成。** 7 项可自动化 KPI 全部达标（安全余量违规 0 次，480/480 数据质量用例全通过，`KPI-08` 人工评审脚本与记录表已就绪）；重排 P95 5.61 ms、满载并发 HTTP 读 P95 45.53 ms、API 2 分钟内存压测尾段斜率 -0.014 MiB/min；加固生产栈 `smoke.sh` 16/16 通过、离线包 SHA-256 校验与加载通过、备份恢复 8,640 行逐字段无损核对通过；全仓 Python（2,208 passed，分支覆盖率 95.64%）、前端单测（105 passed）、Playwright 端到端（19 passed）、示例充电插件（2 passed）与 CI KPI 门禁全绿。
+## 第六阶段入口
+
+主站保留[调度台](http://127.0.0.1:8080/)、[回放台](http://127.0.0.1:8080/replay)、[充电配置](http://127.0.0.1:8080/charging)和[评估实验室](http://127.0.0.1:8080/evaluation)。调度台默认空选，先创建或选择模拟运行。评估完成后可下载原四种格式、中文汇总 CSV 和离线 PDF。
+
+- [工程总览](http://127.0.0.1:8080/overview)提供 30 组存档、负荷筛选和反例。高峰组准时率下降 1.50 个百分点，可按相同种子重算。
+- [双算法对比](http://127.0.0.1:8080/compare)从开班比较两种策略，或在扰动生效后分叉。实验仿真在独立进程完成，不写入调度历史。
+- [指挥中心](http://127.0.0.1:8080/command/)支持双屏、跟车、首次分歧与重排审计。[比赛演示](http://127.0.0.1:8080/compare?show=1)预置 S006 急单与 C03 停运。
+- **实际节费实验结论**已由项目负责人确认。对应电费、综合成本金额和比例待同步。页面的调参测算、年度外推及旧批次能耗降幅分别列示。真人评审 KPI-08 仍为 `PENDING_HUMAN_TRIAL`。
+
+只做现场演示时，在仓库根目录执行 `bash infra/scripts/demo.sh 8081`，打开 [8081 指挥中心](http://127.0.0.1:8081/command/)。也可执行 `bash infra/scripts/demo.sh 8082` 打开 [8082 比赛演示](http://127.0.0.1:8082/compare?show=1)。两站可独立启动，原四页的操作写到各自的演示库。参阅[启动、离线交付、实验口径与回退](docs/guides/comparison-and-demo.md)。
 
 ## 功能特性
 
@@ -29,7 +38,7 @@
 | 滚动启发式             | `rolling_heuristic`：向前看 20 分钟，每一步在“任务、车辆、直去或先去哪个充电位”的全部做法里取打分最低的一个派出去；打分看晚几分钟（按任务优先级加权）、充电等待、能耗和完成时刻。移植自原型，在 30 个场景上的准时率 90.17%、平均逾期 2.194 分钟、单任务能耗 12.386 千瓦时，与原型一致；每次派单留下一句理由和被排除的候选。纯 Python    | 可用 |
 | KPI 计算               | 从一次运行的事件读出逐任务结果和充电会话，算出 KPI 契约的全部指标：完成与准时、平均逾期与 90 分位、充电次数与排队、能耗与单任务能耗、余量违规、未分配，以及电费、充电功率峰值、车辆利用率、重排时延、数据质量处理率。固定基线在 30 个场景上的汇总与逐任务结果同数据集的参考结果逐格一致；结果先按契约校验，再写入两张 KPI 表。纯 Python | 可用 |
 | 自动化测试             | 一条命令跑完全部测试：临时数据库、Hypothesis 不变量测试（含领域内核与数据库约束的对照）、浏览器端到端冒烟，以及 Python 与前端的覆盖率门槛                                                                                                                                                                                               | 可用 |
-| 业务页面               | 调度台（运行控制、2D/3D 态势、KPI 事件溯源、基线对比、决策理由、资源甘特、扰动注入、计划审批确认流与审计轨迹）、回放台、充电配置（资源管理、不可变版本、CSV 导入导出、分时电价编辑器、权重预设与在线试算）与评估实验室（多场景/多策略租约评估、配对差值与四格式导出）全部可用                                                           | 可用 |
+| 业务页面               | 调度台（运行控制、2D/3D 态势、KPI 事件溯源、基线对比、决策理由、资源甘特、扰动注入、计划审批确认流与审计轨迹）、回放台、充电配置（资源管理、不可变版本、CSV 导入导出、分时电价编辑器、权重预设与在线试算）与评估实验室（多场景/多策略租约评估、配对差值与多格式导出）全部可用                                                           | 可用 |
 | 联合调度               | `joint_rolling` 在同一周期结合充电插件回退链与硬约束预演完成派单与充电协同，0 余量违规，决策 P95 约 386 ms                                                                                                                                                                                                                              | 可用 |
 | 约束规划与强化学习     | `cpsat_rolling`（30 场景总准时率 91.33%、压力场景 83.00%、决策 P95 约 51–55 ms，超时/校验不过自动回退）与 `rl_policy`（Gymnasium 环境、MAPPO 确定性训练、`rl_model` 登记、决策 P95 约 5.5 ms `< 20 ms`、0 余量违规）均已交付                                                                                                            | 可用 |
 | 批量评估与验收         | 30 个场景、多策略与多种子并行批跑，支持数据库租约接管、按负荷分组、配对比较（含 P90 与不利差值保留）、CSV/JSON/Markdown 输出及三重指纹；内置全目标 KPI 自动化验收运行器（30 场景 × 5 策略、120 单扰动、复合扰动、480 数据质量与 10 种子 RL 重复性）与性能/非阻塞并发/长时内存压测套件                                                   | 可用 |
@@ -94,13 +103,13 @@ bash infra/scripts/up.sh
 [up] stop        bash infra/scripts/down.sh
 ```
 
-首次运行会构建三个镜像，需要几分钟，之后只重建有改动的部分。`bash infra/scripts/down.sh` 停止并移除容器，默认保留数据库的数据卷。
+首次运行会构建三个镜像。独立实验服务使用 API 镜像，四个容器分别运行数据库、业务 API、实验服务和网页代理。构建需要几分钟，之后只重建有改动的部分。`bash infra/scripts/down.sh` 停止并移除容器，默认保留数据库的数据卷。
 
 镜像、容器和数据卷里的数据不在仓库目录下，而在 Docker Desktop 的数据盘里：一个 `docker_data.vhdx` 文件，位置由 Docker Desktop 设置里的 Disk image location 决定。换盘用这一项设置来迁，不要手工移动那个文件。数据库的内容都在命名卷 `port-ev-fleet-scheduler_pgdata` 里，跟着数据盘走。本机把这个目录放在 `E:\DockerDesktopWSL`。
 
 ## 最小可用示例
 
-系统已完整交付环境自检、契约校验、开发与生产加固容器栈、会话与错误结构、数据库迁移与数据导入、领域与仿真内核、五档调度策略阶梯、外挂充电优化插件（含可运行示例）、KPI 计算与批量/全目标验收评估、异步作业/事件/WebSocket 链路，以及调度台、回放台、充电配置与评估实验室四大业务页面。
+系统提供环境自检、契约校验、开发与生产加固容器栈、会话与错误结构、数据库迁移与数据导入、领域与仿真内核、五档调度策略阶梯、外挂充电优化插件（含可运行示例）、KPI 计算与批量/全目标验收评估、异步作业/事件/WebSocket 链路，以及调度台、回放台、充电配置与评估实验室四大业务页面。
 
 **1. 运行测试，确认依赖完整：**
 
@@ -120,23 +129,7 @@ uv run pytest
 pnpm test:all
 ```
 
-全仓最终验收实测输出：
-
-```
-[test] stack at http://127.0.0.1:8080
-[test] database: bringing the database of the stack to its latest revision
-[migrate] portev is at 0006
-[test] python: every test, with the coverage floor
-================ 2208 passed, 1 skipped in 1193.39s (0:19:53) ================
-Required test coverage of 95.0% reached. Total coverage: 95.64%
-[test] frontend: the unit tests, with the coverage floor
- Test Files  22 passed (22)
-      Tests  105 passed (105)
-All files | 95.22% Stmts | 85.08% Branch | 93.75% Funcs | 96.01% Lines
-[test] frontend: end to end, in a browser, against the stack
-  19 passed (53.4s)
-[test] every test passed
-```
+全栈测试会迁移数据库并写入测试记录。请在独立项目和专用卷上执行。测试脚本在场景表为空时导入标准场景，已有场景不会被替换。服务启动、版本核对与停止方法见[演示指南](docs/guides/comparison-and-demo.md)。
 
 它先按当前代码构建镜像并启动容器栈（API 存活检查不依赖表已迁移，空卷亦可健康启动），把容器栈自己的数据库迁移到最新版本（已经迁移过的不会有变化），然后在栈上跑三样：Python 的全部测试（含冒烟测试和需要数据库的不变量测试，临时数据库建在容器栈的 PostgreSQL 上）、前端的单元测试、前端的端到端测试（在 Playwright 自带的 Chromium 里打开页面，经 nginx 访问 API）。前两样各带覆盖率门槛：Python 的分支覆盖不低于 95%，前端的语句、函数、行不低于 90%、分支不低于 85%，不到门槛就失败。任何一样失败就停。整条命令在 CI 上通常十余分钟，前端镜像需要重建时再多一分钟。前提是 Docker Desktop 在运行，并且端到端测试的浏览器已经下载，`bash infra/scripts/bootstrap.sh` 会做这件事。
 
@@ -159,7 +152,7 @@ bash infra/scripts/up.sh && uv run python -m portev.persistence upgrade
 ```
 
 ```
-[migrate] portev is at 0006
+[migrate] portev is at 0007
 ```
 
 API 启动时不迁移数据库，全新的容器栈起来后库是空的，所以迁移要先做一次，再做下一步的自检。数据库无论处在哪个版本，这条命令都把它带到最新版本，重复执行没有副作用；此后库里有 32 张表（11 张主数据表、9 张运行态表、6 张决策与审计表、6 张配置与评估模型表）。事件表只追加，配置版本不可修改，同一充电桩的活动预约时段不重叠，这些规则由数据库自己把关。`uv run python -m portev.persistence current` 打印当前版本，`downgrade base` 撤销全部迁移并删掉这些表。
@@ -174,7 +167,7 @@ bash infra/scripts/smoke.sh
 ============================= 16 passed in 1.08s ==============================
 ```
 
-这 16 项检查都经 nginx 访问：页面、它引用的脚本与图标、`/api/health`、`/api/ready`、交互文档与 OpenAPI 文档、找不到的路由、打开与结束会话、发送命令、被拒绝的主机名、本机设有代理时仍然直达容器栈，以及 WebSocket 握手与它被拒绝的情形。浏览器打开 <http://127.0.0.1:8080> 看到的是前端应用壳：左边的菜单通向四个页面，右上角是会话状态；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`；交互文档在 <http://127.0.0.1:8080/api/docs>。
+这 16 项检查都经 nginx 访问：页面、它引用的脚本与图标、`/api/health`、`/api/ready`、交互文档与 OpenAPI 文档、找不到的路由、打开与结束会话、发送命令、被拒绝的主机名、本机设有代理时仍然直达容器栈，以及 WebSocket 握手与它被拒绝的情形。浏览器打开 <http://127.0.0.1:8080> 看到的是前端应用壳：左边的菜单通向七个页面，右上角是会话状态；`/api/health` 返回 `{"status":"ok"}`，`/api/ready` 返回 `{"status":"ready","checks":{"database":"ok"}}`；交互文档在 <http://127.0.0.1:8080/api/docs>。
 
 **5. 打开一个会话，再看一个错误：**
 
@@ -223,6 +216,8 @@ pnpm dev
 
 ```bash
 uv run uvicorn portev.api.app:create_app --factory --reload
+# 另开终端启动只读实验服务
+uv run uvicorn portev.api.lab:app --host 127.0.0.1 --port 8001
 ```
 
 API 在运行时右上角是“操作员会话”，调度操作、扰动注入、配置保存与评估发起均可正常提交。API 没有启动时页面照常可看，右上角写“连不上 API：页面可以看，改动无法提交。”，并给出“重试”按钮。按 `Ctrl+C` 停止。前端自己的单元测试是 `pnpm test`；在浏览器里打开页面、对着容器栈跑的端到端测试是 `pnpm test:e2e`。
@@ -285,7 +280,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | 变量                                                     | 默认值                        | 说明                                                                                                       |
 | -------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `PORTEV_HTTP_BIND`                                       | `127.0.0.1`                   | nginx 绑定的地址；只让本机访问                                                                             |
-| `PORTEV_HTTP_PORT`                                       | `8080`                        | 页面、`/api`、`/ws` 的宿主端口                                                                             |
+| `PORTEV_HTTP_PORT`                                       | `8080`                        | 页面、`/api`、`/lab/`、`/ws` 的宿主端口                                                                    |
 | `PORTEV_ALLOWED_HOSTS`、`PORTEV_PROXY_KEY`               | API 的默认值                  | 让别的机器访问时设置，两个都要设；见[决策记录 0013](docs/adr/0013-api-assembly-errors-session-and-csrf.md) |
 | `PORTEV_ADMIN_CODE`、`PORTEV_SECURE_COOKIES`             | API 的默认值                  | 交给 API 容器                                                                                              |
 | `PORTEV_DB_PORT`                                         | `5432`                        | PostgreSQL 的宿主端口                                                                                      |
@@ -371,7 +366,7 @@ API 的设置都是 `PORTEV_` 开头的环境变量，也可以写在 API 工作
 | `examples/`          | 可运行扩展示例：`examples/charging_plugin/` 演示第三方充电优化插件与官方一致性测试                       |
 | `.github/workflows/` | 两条持续集成流水线：`python` 与 `web`                                                                    |
 
-`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出、`python -m portev.batch_eval.gate` CI KPI 回归门槛、`python -m portev.batch_eval.acceptance` 全目标 KPI 验收报告生成器及 `python -m portev.batch_eval.performance` 性能/并发/稳定性验证套件；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0006`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、四个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器、`/ws`（`events-v1`）客户端，以及按需懒加载的 `scene3d` 三维港区与集卡实时动画视图（调度台首页已挂载）。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
+`apps/` 与 `libs/` 下的主要模块已按依赖分层落地：`apps/api` 已有应用工厂、健康与就绪端点、会话与 CSRF 防护、统一错误、异步运行/作业/回放与能力路由、充电插件管理与优化/校验 REST 接口（`/api/v1/charging/*`，含超阈值 `202` 异步作业模式）、命令路由、Worker 进程池与监管、后台作业调度与 `disturbance.inject`/`observation.ingest`/`run.cancel` 命令处理器，以及 `LISTEN/NOTIFY` WebSocket 事件推送；`apps/worker` 已有独立于数据库和 API 的仿真子进程入口、JSON 行协议、状态投影和会话封装；`apps/batch-eval` 已有 `python -m portev.batch_eval` 多进程批量评估 CLI、配对/分组报告导出、`python -m portev.batch_eval.gate` CI KPI 回归门槛、`python -m portev.batch_eval.acceptance` 全目标 KPI 验收报告生成器及 `python -m portev.batch_eval.performance` 性能/并发/稳定性验证套件；`libs/contracts` 已有 24 份契约生成的数据模型，`libs/persistence` 已有 32 张表的模型、迁移（至 `0007`）、数据集导入、场景装配、运行与作业队列、整批原子落库、`observation_receipt` 台账与 `evaluation_job`/`evaluation_trial` 租约读写、事件与快照回放读函数和命令通道；`libs/domain` 已有场景、任务、车辆、充电位与路网的实体，带单位的度量，在构造时检查的不变量，以及能量模型；`libs/sim` 已有仿真内核，以及车辆、任务与充电位的状态机与扰动/数据质量处置；`libs/charging` 已有充电优化协议（`ChargingOptimizer`、`ProblemSource`、`PlanSink`）、插件注册表与时间片回退链、独立硬约束校验器、一致性测试套件、多档规模基准、`heuristic`/`milp_pulp`/`cpsat` 三款内置插件，以及按需注册的 `joint_rolling` 与 `cpsat_rolling` 联合调度策略；`libs/rl` 与 `apps/train` 已有 Gymnasium 离散事件环境封装（`PortEvFleetEnv`）、共享 MLP+Transformer MAPPO 训练器、确定性 checkpoint 存取、`python -m portev.train` 训练入口与 `rl_policy` 推理策略；`libs/dispatch` 已有固定基线策略、滚动启发式和按名字找策略的登记表；`libs/eval` 已有从一次运行的事件算出 KPI 的计算，并与 `libs/persistence` 的入库函数衔接。`web` 已有应用壳（布局与菜单、七个页面的入口、404 页、错误边界、按 OpenAPI 文档定类型的 API 客户端）、`WorldStore` 实时状态归并器、`/ws`（`events-v1`）客户端，以及按需懒加载的 `scene3d` 三维港区与集卡实时动画视图（调度台首页已挂载）。Python 包统一以 `portev.<名称>` 导入，例如 `portev.domain`。
 
 ## 常见问题
 

@@ -1,3 +1,22 @@
+# Only source required by the two root-context Dockerfiles may enter the build.
+*
+!apps/
+!libs/
+!web/
+!infra/
+!docs/
+docs/*
+!docs/数据集/
+!README.md
+!LICENSE
+!pyproject.toml
+!uv.lock
+!.python-version
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!.npmrc
+!.nvmrc
 # Keeps the image build context small and free of local state.
 .git
 .venv
@@ -9,6 +28,10 @@
 **/.pyright_cache
 **/dist
 **/coverage
+**/test-results
+**/playwright-report
+**/.coverage*
+**/*.tsbuildinfo
 .env
 .env.*
 *.log

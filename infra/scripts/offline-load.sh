@@ -29,4 +29,7 @@ if [ "$NO_START" -eq 1 ]; then
 fi
 
 echo "[offline-load] starting hardened production stack from loaded images..."
-bash "$(dirname "${BASH_SOURCE[0]}")/prod-up.sh"
+if [ -f "$BUNDLE_DIR/image-prefix" ]; then
+  export PORTEV_IMAGE_PREFIX="$(cat "$BUNDLE_DIR/image-prefix")"
+fi
+bash "$BUNDLE_DIR/infra/scripts/prod-up.sh"

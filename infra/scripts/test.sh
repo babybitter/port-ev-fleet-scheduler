@@ -97,6 +97,13 @@ export PORTEV_TEST_DATABASE_URL="$DATABASE_URL"
 log "database: bringing the database of the stack to its latest revision"
 PORTEV_DATABASE_URL="$DATABASE_URL" uv run --frozen python -m portev.persistence upgrade
 
+# The browser tests need the standard scenarios. Never re-import over existing data.
+SCENARIOS="$(compose exec -T db psql -U "${PORTEV_DB_USER:-portev}" -d "${PORTEV_DB_NAME:-portev}" -Atc 'SELECT count(*) FROM scenario' | tr -d '\r')"
+if [ "$SCENARIOS" = 0 ]; then
+  log "database: loading the standard scenarios into the empty stack"
+  PORTEV_DATABASE_URL="$DATABASE_URL" uv run --frozen python -m portev.persistence import
+fi
+
 log "python: every test, with the coverage floor"
 uv run --frozen pytest --cov
 

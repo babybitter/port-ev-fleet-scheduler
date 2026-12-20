@@ -28,7 +28,7 @@ for arg in "$@"; do
     WITH_DATASET=1
   fi
 done
-IMAGE_PREFIX="port-ev-fleet-scheduler"
+IMAGE_PREFIX="${PORTEV_IMAGE_PREFIX:-port-ev-fleet-scheduler}"
 IMAGES=(
   "${IMAGE_PREFIX}-db:latest"
   "${IMAGE_PREFIX}-api:latest"
@@ -53,7 +53,10 @@ if ! docker image inspect "postgres:17.12-bookworm" >/dev/null 2>&1; then
   docker pull postgres:17.12-bookworm
 fi
 
-rm -rf "$OUT_DIR"
+if [ -e "$OUT_DIR" ]; then
+  echo "[offline-pack] choose a new output directory, already exists: $OUT_DIR" >&2
+  exit 1
+fi
 mkdir -p "$OUT_DIR/infra" "$OUT_DIR/artifacts" "$OUT_DIR/dataset"
 
 echo "[offline-pack] exporting 4 Docker images to ${OUT_DIR}/images.tar..."
@@ -72,25 +75,32 @@ cp -R infra/scripts "$OUT_DIR/infra/scripts"
 mkdir -p "$OUT_DIR/contracts"
 cp contracts/openapi/openapi.json "$OUT_DIR/contracts/openapi.json"
 cp .env.example "$OUT_DIR/.env.example"
+cp docs/guides/comparison-and-demo.md "$OUT_DIR/START-HERE.md"
+printf '%s\n' "$IMAGE_PREFIX" > "$OUT_DIR/image-prefix"
 
 if command -v uv >/dev/null 2>&1; then
   uv export --frozen --no-dev --package portev-api --no-emit-workspace \
     --output-file "$OUT_DIR/artifacts/requirements-api.txt" >/dev/null 2>&1 || true
 fi
 
-DATASET_LINE='  "dataset_source": "docs/数据集 (read in place)",'
+DATASET_LINE='  "dataset_source": "API image /app/docs/数据集",'
 if [ "$WITH_DATASET" -eq 1 ]; then
   cp -R docs/数据集/. "$OUT_DIR/dataset/"
   DATASET_LINE='  "dataset_dir": "dataset",'
 fi
 
 GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+SOURCE_STATE="clean"
+if [ -n "$(git status --porcelain -- apps libs web infra contracts pyproject.toml uv.lock pnpm-lock.yaml .dockerignore)" ]; then
+  SOURCE_STATE="working-tree"
+fi
 CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cat > "$OUT_DIR/manifest.json" <<EOF
 {
   "bundle_version": "1.0",
   "project": "port-ev-fleet-scheduler",
   "git_commit": "${GIT_COMMIT}",
+  "source_state": "${SOURCE_STATE}",
   "created_at": "${CREATED_AT}",
   "images": [
     "${IMAGE_PREFIX}-db:latest",
@@ -105,7 +115,7 @@ EOF
 
 (
   cd "$OUT_DIR"
-  sha256sum images.tar manifest.json infra/compose.prod.yaml contracts/openapi.json > SHA256SUMS
+  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 
 echo "[offline-pack] bundle ready at ${OUT_DIR}"

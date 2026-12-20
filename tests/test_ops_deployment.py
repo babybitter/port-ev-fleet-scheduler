@@ -55,7 +55,7 @@ def test_prod_compose_hardening_named_volume_and_no_bind_mounts() -> None:
     assert list(doc["volumes"]) == ["pgdata"]
 
     services = doc["services"]
-    assert set(services) == {"db", "api", "web"}
+    assert set(services) == {"db", "api", "lab", "web"}
 
     for name, svc in services.items():
         assert svc["restart"] == "unless-stopped", f"{name} missing restart policy"
@@ -71,6 +71,11 @@ def test_prod_compose_hardening_named_volume_and_no_bind_mounts() -> None:
         assert "build" not in svc, f"{name} should use pre-built images, not compose build"
 
     assert services["db"]["volumes"] == ["pgdata:/var/lib/postgresql/data"]
+    assert services["lab"]["image"] == services["api"]["image"]
+    assert services["lab"]["read_only"] is True
+    assert "portev.api.lab:app" in services["lab"]["command"]
+    assert "PORTEV_DATABASE_URL" not in services["lab"].get("environment", {})
+    assert "ports" not in services["lab"]
     assert services["api"]["read_only"] is True
     assert services["api"]["user"] == "10001:10001"
     assert "ALL" in services["api"]["cap_drop"]
@@ -86,6 +91,7 @@ def test_all_infra_shell_scripts_pass_bash_syntax_and_avoid_compose_build() -> N
         "prod-down.sh",
         "offline-pack.sh",
         "offline-verify.sh",
+        "demo.sh",
         "offline-load.sh",
     }
     assert expected <= {path.name for path in scripts}

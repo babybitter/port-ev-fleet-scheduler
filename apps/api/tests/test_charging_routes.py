@@ -211,6 +211,8 @@ def test_optimize_async_202_mode_and_job_polling() -> None:
                 break
             time.sleep(0.02)
         assert final2["status"] == "completed"
+        _auth_headers(client)
+        assert client.get(f"/api/v1/charging/jobs/{job_id2}").status_code == 404
 
 
 class _InvalidResultPlugin(HeuristicChargingOptimizer):
@@ -286,3 +288,31 @@ def test_optimize_blocks_invalid_plan_and_records_failed_async_job() -> None:
         unknown_res = client.post("/api/v1/charging/optimize", json=prob_unknown, headers=headers)
         assert unknown_res.status_code == 422
         assert error_of(unknown_res)["code"] == "validation_error"
+
+
+def test_exception_is_distinct_from_timeout_and_session_scope_is_enforced() -> None:
+    class Broken(HeuristicChargingOptimizer):
+        def solve(self, problem, options, *, deadline_ts):
+            raise RuntimeError("failed")
+
+    app = make_app(charging_algorithm="heuristic", session_cookie="isolated_charge")
+    reg = ChargingRegistry(discover_entry_points=False)
+    reg.register(Broken)
+    app.state.charging_registry = reg
+    body = conformance_scenarios()["standard"].model_dump(mode="json")
+    body["options"].update(algorithm="heuristic", time_limit_ms=1000)
+    with TestClient(app) as client:
+        response = client.post("/api/v1/session", json={})
+        assert "isolated_charge" in client.cookies and COOKIE_NAME not in client.cookies
+        headers = {"x-csrf-token": response.json()["csrf_token"]}
+        url = "/api/v1/charging/optimize"
+        assert client.post(url, json=body, headers=headers).status_code == 422
+        fallback = client.post(url, json=body, headers={**headers, "X-Charging-Fallback": "1"})
+        assert fallback.json()["status"] == "error"
+        assert "RuntimeError" in fallback.json()["warnings"][0]
+        assert (
+            client.post(url, json=body, headers={**headers, "X-Charging-Fallback": "x"}).status_code
+            == 422
+        )
+        assert client.delete("/api/v1/session", headers=headers).status_code == 204
+        assert "isolated_charge" not in client.cookies
