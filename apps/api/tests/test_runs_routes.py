@@ -420,6 +420,19 @@ def test_worker_pool_reuse_evict_reap_exhaustion_and_capabilities_cache() -> Non
     with pytest.raises(WorkerError, match="Timed out waiting for worker capabilities"):
         pool.ask_capabilities()
 
+    # EOF on a read-only capability probe is retried exactly once. Refusals and
+    # business operations are never replayed. The new worker must answer for itself.
+    attempts = []
+
+    def _flaky_probe() -> WorkerHandle:
+        attempts.append(1)
+        return _spawn_eof() if len(attempts) == 1 else _spawn_caps()
+
+    pool._settings = cfg
+    pool._spawn = _flaky_probe  # type: ignore[method-assign]
+    assert CapabilitiesCache(pool).policy_version("fcfs_baseline") == "1.0.0"
+    assert len(attempts) == 2
+
     # Release with kill=True and reap warm worker branches.
     pool.release("R-BUSY-1", kill=True)
     pool.release("R-BUSY-2")
@@ -555,3 +568,17 @@ def test_event_hub_subscriber_bounds_dedup_and_catching_up_buffer() -> None:
         assert hub.subscriber_count() == 0
 
     asyncio.run(_run())
+
+
+def test_run_cannot_take_over_a_busy_warm_worker() -> None:
+    clock = _Clock(50.0)
+    pool = WorkerPool(settings(max_workers=1), clock=clock)
+    warm, _, _ = _fake_handle(clock, pid=4500)
+    warm.mark_busy()
+    pool._warm.append(warm)
+    with pytest.raises(PoolExhaustedError):
+        pool.acquire_for_run("busy")
+    assert pool._warm == [warm] and warm.alive
+    warm.mark_idle()
+    assert pool.acquire_for_run("after") == (warm, True)
+    pool.shutdown()

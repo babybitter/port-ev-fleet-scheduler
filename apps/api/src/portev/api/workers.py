@@ -60,6 +60,10 @@ class WorkerError(RuntimeError):
     """Base error for failures talking to a simulation worker child process."""
 
 
+class _ProbeDisconnected(WorkerError):
+    """The worker closed the pipe before the initial, read-only handshake."""
+
+
 class PoolExhaustedError(WorkerError):
     """All worker slots are currently busy running jobs."""
 
@@ -302,8 +306,10 @@ class WorkerPool:
                     return existing, False
                 stale = self._by_run.pop(run_id)
 
-            while self._warm:
-                candidate = self._warm.pop()
+            for candidate in reversed(self._warm.copy()):
+                if candidate.busy:
+                    continue
+                self._warm.remove(candidate)
                 if candidate.alive and not candidate.is_stalled(self._clock()):
                     handle = candidate
                     break
@@ -397,10 +403,19 @@ class WorkerPool:
             return handle.worker_view(self._clock())
 
     def ask_capabilities(self) -> CapabilitiesReply:
-        """Query one worker for ``worker.capabilities`` and return its typed reply."""
+        """Retry a lost, read-only handshake once within its original deadline."""
+        deadline = self._clock() + self._settings.worker_first_reply_timeout_s
+        try:
+            return self._probe(deadline)
+        except _ProbeDisconnected:
+            if self._clock() >= deadline:
+                raise
+            LOG.warning("Worker disconnected during capabilities probe, retrying once")
+            return self._probe(deadline)
+
+    def _probe(self, deadline: float) -> CapabilitiesReply:
         borrowed: WorkerHandle | None = None
         ephemeral = False
-        reusable_warm = False
         with self._lock:
             for candidate in self._warm:
                 if (
@@ -416,15 +431,13 @@ class WorkerPool:
                 borrowed.mark_busy()
                 if self._total_unlocked() < self._settings.max_workers:
                     self._warm.append(borrowed)
-                    reusable_warm = True
                 else:
                     ephemeral = True
 
         req_id = f"CAP-{uuid.uuid4().hex[:8]}"
         try:
             if not borrowed.send(WorkerCapabilities(request_id=req_id, op="worker.capabilities")):
-                raise WorkerError("Worker pipe closed before answering capabilities.")
-            deadline = self._clock() + self._settings.worker_first_reply_timeout_s
+                raise _ProbeDisconnected("Worker pipe closed before answering capabilities.")
             while True:
                 remaining = deadline - self._clock()
                 if remaining <= 0:
@@ -435,13 +448,13 @@ class WorkerPool:
                         raise WorkerError("Worker stalled before answering capabilities.")
                     continue
                 if reply is EOF:
-                    raise WorkerError("Worker died before answering capabilities.")
+                    raise _ProbeDisconnected("Worker died before answering capabilities.")
                 if isinstance(reply, CapabilitiesReply) and reply.request_id == req_id:
                     return reply
                 if isinstance(reply, Refused) and reply.request_id == req_id:
                     raise WorkerError(f"Worker refused capabilities: {reply.message}")
         except Exception:
-            if reusable_warm:
+            if not ephemeral:
                 with self._lock:
                     if borrowed in self._warm:
                         self._warm.remove(borrowed)
