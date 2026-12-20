@@ -316,12 +316,22 @@ class FleetWorld:
                 locked.add(vehicle.work[0].assignment.task_id)
         return frozenset(locked)
 
-    def inject(self, disturbance: Disturbance, line: Line) -> None:
+    def reopen_unstarted(self, line: Line) -> None:
+        """Release the unstarted suffix, preserving active work and its bookings."""
+        locked = self.locked_task_ids()
+        for vehicle in self.vehicles.values():
+            if vehicle.work:
+                head = vehicle.work[0].assignment.task_id
+                keep = int(head in locked or vehicle.activity != Activity.IDLE)
+                if len(vehicle.work) > keep:
+                    self._release_work(vehicle, keep, line, first_charge_reason=PLAN_SUPERSEDED)
+
+    def inject(self, disturbance: Disturbance, line: Line, *, surprise: bool = False) -> None:
         """Let one of the four supported disturbances into the run.
 
         It is announced at once; charger outages reserve their stretch immediately,
-        while travel-time surges, urgent-task surges, and vehicle delays take effect
-        when their scheduled minute arrives. Refused requests leave the world unchanged.
+        unless surprise is requested. Travel-time surges, urgent-task surges, and vehicle delays
+        take effect when their scheduled minute arrives. Refused requests leave the world unchanged.
         """
         if disturbance.duration_min <= 0.0:
             raise SimError(
@@ -380,7 +390,7 @@ class FleetWorld:
             tag=tag,
         )
         self.let_in[disturbance.event_id] = disturbance
-        if charger is not None:
+        if charger is not None and not surprise:
             charger.outages[disturbance.event_id] = Window(
                 disturbance.start_min, disturbance.end_min
             )
@@ -1108,6 +1118,9 @@ class FleetWorld:
         self.active_disturbances.add(disturbance.event_id)
         if disturbance.event_type is DisturbanceType.CHARGER_OUTAGE:
             charger = self.chargers[disturbance.target_id]
+            # Announced outages were booked at injection. A surprise only becomes
+            # visible here, before reconciling existing bookings.
+            charger.outages[event.entity] = Window(disturbance.start_min, disturbance.end_min)
             charger.status = charger.following(OUTAGE)
             line.say(
                 OUTAGE,

@@ -194,8 +194,13 @@ test.describe("full-stack operational regression", () => {
     await expect(dist).toBeVisible({ timeout: 15_000 });
 
     // 1. Dropdown select vehicle_delay -> check auto event_id_1
-    await dist.getByRole("combobox", { name: "扰动类型" }).click();
-    await page.locator(".ant-select-item-option", { hasText: "车辆临时延误" }).first().click();
+    await expect(page.getByTestId("run-control-bar")).toContainText("72.0 / 480 分钟");
+    const typePicker = dist.getByRole("combobox", { name: "扰动类型" });
+    await typePicker.click();
+    await expect(typePicker).toHaveAttribute("aria-expanded", "true");
+    await typePicker.press("ArrowUp");
+    await typePicker.press("Enter");
+    await expect(dist.getByLabel("事件编号")).toHaveValue(/^DIST-VEHICLE_DELAY-/);
     await expect(dist.getByLabel("目标实体")).toHaveValue("S006-V01");
     const eventId1 = await dist.getByLabel("事件编号").inputValue();
 
@@ -242,8 +247,13 @@ test.describe("full-stack operational regression", () => {
     });
 
     // 2. Dropdown switch to urgent_task_surge -> auto event_id MUST advance to a new distinct ID!
-    await dist.getByRole("combobox", { name: "扰动类型" }).click();
-    await page.locator(".ant-select-item-option", { hasText: "紧急任务集中到达" }).first().click();
+    // The prior submission already advanced the vehicle-delay ID. Check the
+    // selected preset before clearing its target, even during a panel reflow.
+    await typePicker.click();
+    await expect(typePicker).toHaveAttribute("aria-expanded", "true");
+    await typePicker.press("ArrowUp");
+    await typePicker.press("Enter");
+    await expect(dist.getByLabel("事件编号")).toHaveValue(/^DIST-URGENT_TASK_SURGE-/);
     await dist.getByLabel("目标实体").fill("");
     const eventId2 = await dist.getByLabel("事件编号").inputValue();
     expect(eventId2).not.toBe(eventId1);
