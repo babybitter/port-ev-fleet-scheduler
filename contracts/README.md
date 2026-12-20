@@ -90,3 +90,13 @@ Python 侧从 `portev.contracts` 导入，例如 `Scenario`、`parse_event`；Ty
 - 每个字段都写 `description`，它会进入生成的代码。
 
 取舍的理由见[决策记录 0008](../docs/adr/0008-contract-layout-and-code-generation.md)。
+
+## 独立对比接口 v1.0
+
+接口由 `portev.api.lab:app` 单独提供。运行时 `GET /lab/openapi.json` 描述查询参数，`GET /lab/health` 返回版本。主 API 的生成快照仅记录业务路由。前端客户端为 `web/src/shared/api/comparison.ts`，响应类型见 `web/src/features/lab/model.ts`。
+
+`GET /lab/compare?sid=S006&seed=42&kind=1&at=130&count=5&mode=branch&charger=3` 在内存执行两次仿真。默认模式为 `dual`，其余示例值为默认值。场景限 S001 至 S030，整数种子范围 0 至 2147483647，时刻为 1 至 450 分钟，急单 1 至 12 项，桩号 1 至 3。`kind` 取 -1 无事件、0 停桩、1 急单、2 通行变慢、3 车辆延误。分叉模式必须有事件。
+
+成功响应包含 `version`、`source`、场景、种子、模式、事件、`rule`、`window_min`、节点、道路、桩位和 `left/right`。每侧提供起止策略、版本、`summary`、按序的 `events`（序号 seq、分钟 t、类型 k、主体 id、载荷 p）、`decisions`（event_seq 关联事件）、`scores`（首行为真实已选，余行为候选）、`timings`（分钟、决策数、推进整步毫秒数）和 `replans`。重排以生效或恢复事件序号关联，`releases`、`cancellations`、`assignments` 存储关联事件序号。完工事件的 `with_travel_kwh` 包含任务关联空驶。无样本时展示空值。
+
+错误使用 JSON 的 `detail`，参数校验失败可为 FastAPI 的字段错误列表。404 场景不存在，409 事件或决策前缀不一致，422 参数无效，429 并发上限，499 客户端断开，503 数据集或上游不可用，504 仿真超时。调用端遇到非 JSON、未知版本或缺少任务能耗时停止展示。回归入口为 `apps/api/tests/test_lab.py` 与 `apps/batch-eval/tests/test_comparison.py`。
