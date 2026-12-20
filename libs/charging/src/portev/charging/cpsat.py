@@ -30,6 +30,7 @@ from portev.contracts import ChargingPlan, ChargingProblem
 from portev.contracts.generated.charging_plan_v1 import Algorithm, Rejection, Session, Solver
 from portev.contracts.generated.charging_problem_v1 import Charger, Vehicle
 
+OBJECTIVE_SCALE = 10_000
 TIME_SCALE = 10
 """Fixed-point scale converting minutes into tenths of a minute (0.1 min) for CP-SAT."""
 POWER_SCALE = 10
@@ -97,7 +98,7 @@ class CpsatChargingOptimizer:
     """CP-SAT charging scheduler using OptionalIntervalVar + NoOverlap + Cumulative."""
 
     name = "cpsat"
-    version = "1.0.0"
+    version = "1.0.1"
     capabilities = frozenset(
         {
             "tariff",
@@ -120,7 +121,7 @@ class CpsatChargingOptimizer:
                 "type": "number",
                 "minimum": 0.0,
                 "maximum": 1.0,
-                "default": 0.02,
+                "default": 0.0,
             },
         },
     }
@@ -206,7 +207,7 @@ class CpsatChargingOptimizer:
         cfg = self._effective_config(options)
         cfg_hash = compute_config_hash(cfg)
         num_workers = int(cfg.get("num_workers", 1))
-        rel_gap = float(cfg.get("relative_gap_limit", 0.02))
+        rel_gap = float(cfg.get("relative_gap_limit", 0.0))
 
         if time.perf_counter() >= deadline_ts:
             return self._timeout_plan(problem, cfg_hash, 0.0)
@@ -311,9 +312,9 @@ class CpsatChargingOptimizer:
                     cum_demands.append(math.ceil(b_kw * POWER_SCALE))
 
         w_tardy, w_wait, w_cost, _w_peak = _weights_of(options)
-        w_tardy_i = max(0, round(w_tardy * 100.0 / TIME_SCALE))
-        w_wait_i = max(0, round(w_wait * 100.0 / TIME_SCALE))
-        unserved_pen = 500_000
+        w_tardy_i = max(0, round(w_tardy * OBJECTIVE_SCALE / TIME_SCALE))
+        w_wait_i = max(0, round(w_wait * OBJECTIVE_SCALE / TIME_SCALE))
+        unserved_pen = 5_000 * OBJECTIVE_SCALE
 
         candidates: list[_ModeCandidate] = []
         by_vehicle: dict[str, list[_ModeCandidate]] = {}
@@ -423,7 +424,7 @@ class CpsatChargingOptimizer:
                     obj_terms.append(w_wait_i * wait_var)
 
                 if len(tariff_segs) == 1:
-                    fixed_cost = round(w_cost * min_kwh * tariff_segs[0][2] * 100.0)
+                    fixed_cost = round(w_cost * min_kwh * tariff_segs[0][2] * OBJECTIVE_SCALE)
                     if fixed_cost > 0:
                         obj_terms.append(fixed_cost * tier_active)
                 else:
@@ -434,32 +435,30 @@ class CpsatChargingOptimizer:
                         max_ov = min(dur_scaled, pb - pa)
                         ov_len = model.NewIntVar(0, max_ov, f"ol_{v_idx}_{t_idx}_{p_idx}")
                         model.Add(ov_len == 0).OnlyEnforceIf(tier_active.Not())
-                        # Pure linear 3-regime model avoids OR-Tools 9.15 lin_max presolve bug.
-                        regimes: list[cp_model.IntVar] = []
-                        if pa - dur_scaled < pa:
-                            c_l = model.NewBoolVar(f"cl_{v_idx}_{t_idx}_{p_idx}")
-                            model.Add(st >= pa - dur_scaled).OnlyEnforceIf(c_l)
-                            model.Add(st <= pa).OnlyEnforceIf(c_l)
-                            model.Add(ov_len == st + dur_scaled - pa).OnlyEnforceIf(
-                                [tier_active, c_l]
-                            )
-                            regimes.append(c_l)
-                        if pa < pb - dur_scaled:
-                            c_m = model.NewBoolVar(f"cm_{v_idx}_{t_idx}_{p_idx}")
-                            model.Add(st >= pa).OnlyEnforceIf(c_m)
-                            model.Add(st <= pb - dur_scaled).OnlyEnforceIf(c_m)
-                            model.Add(ov_len == dur_scaled).OnlyEnforceIf([tier_active, c_m])
-                            regimes.append(c_m)
-                        if pb - dur_scaled < pb:
-                            c_r = model.NewBoolVar(f"cr_{v_idx}_{t_idx}_{p_idx}")
-                            model.Add(st >= pb - dur_scaled).OnlyEnforceIf(c_r)
-                            model.Add(st <= pb).OnlyEnforceIf(c_r)
-                            model.Add(ov_len == pb - st).OnlyEnforceIf([tier_active, c_r])
-                            regimes.append(c_r)
-                        if regimes:
-                            model.Add(sum(regimes) == tier_active)
+                        # Exact intersection of [st, en) and [pa, pb), including a
+                        # session missing the period or covering both boundaries.
+                        # Use linear cases to avoid the lin_max presolve issue.
+                        regimes = []
+                        for label, lo, hi, length in (
+                            ("before", g_min_st, pa - dur_scaled, 0),
+                            ("enter", pa - dur_scaled, min(pa, pb - dur_scaled), en - pa),
+                            ("inside", pa, pb - dur_scaled, dur_scaled),
+                            ("cover", pb - dur_scaled, pa, pb - pa),
+                            ("leave", max(pa, pb - dur_scaled), pb, pb - st),
+                            ("after", pb, g_max_st, 0),
+                        ):
+                            if max(lo, g_min_st) > min(hi, g_max_st):
+                                continue
+                            flag = model.NewBoolVar(f"{label}_{v_idx}_{t_idx}_{p_idx}")
+                            model.Add(st >= lo).OnlyEnforceIf(flag)
+                            model.Add(st <= hi).OnlyEnforceIf(flag)
+                            model.Add(ov_len == length).OnlyEnforceIf(flag)
+                            regimes.append(flag)
+                        model.Add(sum(regimes) == tier_active)
                         ov_lens.append(ov_len)
-                        coeff_price = round(w_cost * rate_kw * price / (60.0 * TIME_SCALE) * 100.0)
+                        coeff_price = round(
+                            w_cost * rate_kw * price / (60.0 * TIME_SCALE) * OBJECTIVE_SCALE
+                        )
                         if coeff_price > 0:
                             obj_terms.append(coeff_price * ov_len)
                     if ov_lens:
@@ -503,6 +502,9 @@ class CpsatChargingOptimizer:
             cap_scaled = max(0, math.floor(float(problem.station.max_power_kw) * POWER_SCALE))
             model.AddCumulative(cum_intervals, cum_demands, cap_scaled)
 
+        # Do not mistake the optional all-unserved solution for proof of
+        # infeasibility when a schedule exists but carries a high objective.
+        model.Add(sum(candidate.sel for candidate in candidates) >= 1)
         model.Minimize(sum(obj_terms) + sum(unserved_penalties))
 
         remaining_s = deadline_ts - time.perf_counter()
@@ -518,6 +520,8 @@ class CpsatChargingOptimizer:
             solver.parameters.relative_gap_limit = rel_gap
 
         res_code = solver.Solve(model)
+        if res_code == cp_model.MODEL_INVALID:
+            raise ValueError("Invalid CP-SAT charging model")
         wall_ms = round((time.perf_counter() - started) * 1000.0, 3)
 
         if res_code not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -585,16 +589,16 @@ class CpsatChargingOptimizer:
         station_load = build_station_load(sessions)
         metrics = compute_plan_metrics(problem, sessions, station_load=station_load)
         is_opt = res_code == cp_model.OPTIMAL
-        obj_val = float(solver.ObjectiveValue()) / 100.0
-        bound_val = float(solver.BestObjectiveBound()) / 100.0
-        gap = round(abs(obj_val - bound_val) / max(1.0, abs(obj_val)), 6)
+        obj_val = float(solver.ObjectiveValue()) / OBJECTIVE_SCALE
+        bound_val = float(solver.BestObjectiveBound()) / OBJECTIVE_SCALE
+        gap = abs(obj_val - bound_val) / max(1.0, abs(obj_val))
 
         if not sessions and rejected:
             status = "infeasible" if is_opt else "timeout"
         elif any(r.reason in {"no_capacity", "energy_infeasible"} for r in rejected):
             status = "feasible"
         else:
-            status = "optimal" if is_opt else "feasible"
+            status = "optimal" if is_opt and abs(obj_val - bound_val) < 1e-8 else "feasible"
 
         return ChargingPlan(
             request_id=problem.request_id,
@@ -607,7 +611,7 @@ class CpsatChargingOptimizer:
             ),
             solver=Solver(
                 engine="cp_sat",
-                status=solver.StatusName(res_code),
+                status=status.upper(),
                 objective=round(obj_val, 4),
                 best_bound=round(bound_val, 4),
                 gap=gap,

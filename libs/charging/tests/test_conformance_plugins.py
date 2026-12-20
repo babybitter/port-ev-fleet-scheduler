@@ -16,6 +16,7 @@ from portev.charging import (
     MilpPulpChargingOptimizer,
     OrtoolsLinearSolver,
     assert_optimizer_conformance,
+    conformance_scenarios,
     create,
     solve_with_fallback,
     validate_plan,
@@ -132,6 +133,26 @@ def test_hand_calculated_small_example_and_tariff_optimization() -> None:
     assert m_plan.metrics.energy_cost == pytest.approx(12.0)
     assert m_plan.metrics.energy_cost < h_plan.metrics.energy_cost
     assert validate_plan(problem, m_plan).valid is True
+
+    # A 30 minute charge can miss entire periods, span a short middle one,
+    # and end exactly on a boundary. Constrain the start for hand verification.
+    for start, expected in [(0, 30.0), (30, 20.0), (45, 15.0), (90, 60.0)]:
+        raw = problem.model_dump()
+        raw["vehicles"][0].update(free_from_min=start, free_to_min=start + 30)
+        middle = (0.25, 0.75) if start == 30 else (0.5, 0.5)
+        raw["tariff"] = [
+            {"start_min": a, "end_min": b, "price_per_kwh": price, "period_type": "flat"}
+            for a, b, price in [(0, 40, 1), (40, 50, middle[0]), (50, 90, middle[1]), (90, 120, 2)]
+        ]
+        case = ChargingProblem.model_validate(raw)
+        plan = create("cpsat").solve(case, case.options, deadline_ts=time.perf_counter() + 2)
+        assert len(plan.sessions) == 1
+        assert validate_plan(case, plan).valid
+        assert plan.metrics.energy_cost == pytest.approx(expected)
+        assert plan.status == "optimal" and plan.solver is not None
+        assert plan.solver.objective == pytest.approx(expected)
+        assert plan.solver.best_bound == plan.solver.objective
+        assert plan.solver.gap == 0
 
 
 def test_throttled_site_limit_and_contract_example_solve_cleanly() -> None:
@@ -780,3 +801,17 @@ def test_charging_edge_branches_for_cpsat_and_milp(monkeypatch: pytest.MonkeyPat
         prob, algorithm="raising_p", registry=fb_reg, fallback_chain=("raising_p", "valid_infeas")
     )
     assert fb_plan.status == "infeasible" and fb_plan.algorithm.fallback_from == "raising_p"
+
+
+def test_nonzero_bound_gap_does_not_claim_optimality(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ortools.sat.python import cp_model
+
+    problem = conformance_scenarios()["standard"]
+    # CP-SAT may return OPTIMAL after meeting its configured relative tolerance.
+    monkeypatch.setattr(
+        cp_model.CpSolver, "BestObjectiveBound", lambda self: self.ObjectiveValue() - 1
+    )
+    plan = create("cpsat").solve(problem, problem.options, deadline_ts=time.perf_counter() + 4)
+    assert plan.sessions and validate_plan(problem, plan).valid
+    assert plan.status == "feasible" and plan.solver is not None
+    assert plan.solver.status == "FEASIBLE" and plan.solver.gap and plan.solver.gap > 0
