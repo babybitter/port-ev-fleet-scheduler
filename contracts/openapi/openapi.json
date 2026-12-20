@@ -2234,6 +2234,22 @@
               "title": "Async Mode"
             },
             "description": "Force asynchronous 202 execution and return a charging job handle."
+          },
+          {
+            "name": "X-Charging-Fallback",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string",
+              "description": "1 enables validated solver fallback.",
+              "default": "0",
+              "title": "X-Charging-Fallback"
+            },
+            "description": "1 enables validated solver fallback."
           }
         ],
         "requestBody": {

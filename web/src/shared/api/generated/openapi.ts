@@ -4390,7 +4390,10 @@ export interface operations {
                 /** @description Force asynchronous 202 execution and return a charging job handle. */
                 async_mode?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description 1 enables validated solver fallback. */
+                "X-Charging-Fallback"?: "0" | "1";
+            };
             path?: never;
             cookie?: never;
         };

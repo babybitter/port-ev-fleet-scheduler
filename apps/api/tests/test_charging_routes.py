@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import json
+import threading
 import time
 from pathlib import Path
 from typing import Any, ClassVar
@@ -34,11 +36,13 @@ class _SlowHangingPlugin(HeuristicChargingOptimizer):
     """Plugin intentionally sleeping longer than the budget to verify timeout handling."""
 
     name = "heuristic"
+    finished = threading.Event()
     version = "0.0.1-slow"
     options_schema: ClassVar[dict[str, Any]] = {"type": "object", "additionalProperties": False}
 
     def solve(self, problem: ChargingProblem, options: Any, *, deadline_ts: float) -> ChargingPlan:
         time.sleep(0.35)
+        self.finished.set()
         return super().solve(problem, options, deadline_ts=deadline_ts)
 
 
@@ -72,7 +76,7 @@ def test_optimize_sync_explicit_algorithm_di_and_validate_route() -> None:
         res_di = client.post("/api/v1/charging/optimize", json=prob, headers=headers)
         assert res_di.status_code == 200
         plan_di = res_di.json()
-        assert plan_di["status"] == "optimal"
+        assert plan_di["status"] == "feasible"
         assert plan_di["algorithm"]["name"] == "heuristic"
         assert plan_di["metrics"]["reserve_violations"] == 0
 
@@ -136,6 +140,10 @@ def test_optimize_timeout_returns_timeout_status_without_hanging() -> None:
 
     with TestClient(app) as client:
         headers = _auth_headers(client)
+        # Reclaim cyclic garbage from previous suites before the timed request.
+        # Leave GC enabled and measure the complete HTTP round trip, including dispatch.
+        gc.collect()
+        _SlowHangingPlugin.finished.clear()
         started = time.perf_counter()
         res = client.post("/api/v1/charging/optimize", json=prob, headers=headers)
         elapsed_ms = (time.perf_counter() - started) * 1000.0
@@ -144,6 +152,7 @@ def test_optimize_timeout_returns_timeout_status_without_hanging() -> None:
         assert res.json()["status"] == "timeout"
         # Strictly shorter than the plugin's 350ms sleep while allowing OS thread-pool jitter.
         assert elapsed_ms < 345.0
+        assert not _SlowHangingPlugin.finished.is_set()
 
 
 def test_optimize_async_202_mode_and_job_polling() -> None:
@@ -216,6 +225,27 @@ class _InvalidResultPlugin(HeuristicChargingOptimizer):
         return plan.model_copy(
             update={"sessions": [plan.sessions[0].model_copy(update={"charger_id": "NO_SUCH"})]}
         )
+
+
+def test_single_request_can_recover_without_masking_comparison_failure() -> None:
+    from portev.charging import CpsatChargingOptimizer
+
+    reg = ChargingRegistry(discover_entry_points=False)
+    reg.register(_InvalidResultPlugin)
+    reg.register(CpsatChargingOptimizer)
+    app = make_app(charging_algorithm="heuristic")
+    app.state.charging_registry = reg
+    prob = conformance_scenarios()["standard"].model_dump(mode="json")
+    prob["options"].update(algorithm="heuristic", time_limit_ms=1500)
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+        url = "/api/v1/charging/optimize"
+        assert client.post(url, json=prob, headers=headers).status_code == 422
+        result = client.post(url, json=prob, headers={**headers, "X-Charging-Fallback": "1"})
+        assert result.status_code == 200
+        assert result.json()["status"] == "fallback"
+        assert result.json()["algorithm"]["name"] == "cpsat"
+        assert result.json()["algorithm"]["fallback_from"] == "heuristic"
 
 
 def test_optimize_blocks_invalid_plan_and_records_failed_async_job() -> None:

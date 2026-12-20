@@ -113,7 +113,7 @@ def test_hand_calculated_small_example_and_tariff_optimization() -> None:
     h_plan = create("heuristic").solve(
         problem, problem.options, deadline_ts=time.perf_counter() + 2.0
     )
-    assert h_plan.status == "optimal"
+    assert h_plan.status == "feasible"
     assert len(h_plan.sessions) == 1
     assert h_plan.sessions[0].start_min == pytest.approx(0.0)
     assert h_plan.sessions[0].end_min == pytest.approx(30.0)
@@ -205,7 +205,7 @@ def test_throttled_site_limit_and_contract_example_solve_cleanly() -> None:
         plan = create(algo).solve(
             throttled, throttled.options, deadline_ts=time.perf_counter() + 2.0
         )
-        assert plan.status == "optimal"
+        assert plan.status == ("feasible" if algo == "heuristic" else "optimal")
         assert len(plan.sessions) == 1
         assert plan.metrics.peak_power_kw <= 45.001
         assert validate_plan(throttled, plan).valid is True
@@ -218,7 +218,7 @@ def test_throttled_site_limit_and_contract_example_solve_cleanly() -> None:
         plan = create(algo).solve(
             example_problem, example_problem.options, deadline_ts=time.perf_counter() + 2.0
         )
-        assert plan.status == "optimal"
+        assert plan.status == ("feasible" if algo == "heuristic" else "optimal")
         assert len(plan.sessions) == 1
         assert plan.sessions[0].charger_id == "S003-C02"
         assert plan.sessions[0].energy_kwh == pytest.approx(69.7)

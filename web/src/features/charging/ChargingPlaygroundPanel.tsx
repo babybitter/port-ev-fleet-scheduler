@@ -82,6 +82,86 @@ interface AlgorithmCompareRow {
   rejectedCount: number;
   wallTimeMs: number | null;
   valid: boolean;
+  usable: boolean;
+  detail: string;
+}
+
+function usablePlan(plan: ChargingPlanOutput | null, valid?: boolean) {
+  return !!plan && !!valid && ["feasible", "optimal", "fallback"].includes(plan.status);
+}
+function warningText(text: string) {
+  const match = text.match(/^(\w+) failed \(status=(\w+)\)$/);
+  if (match)
+    return (
+      chargingAlgoLabel(match[1]!) + " · " + statusLabelZh(match[2] as ChargingPlanOutput["status"])
+    );
+  if (text.includes("validation failed"))
+    return chargingAlgoLabel(text.split(" ")[0]!) + " · 方案未通过独立约束检查";
+  if (text.includes(" raised ")) return chargingAlgoLabel(text.split(" ")[0]!) + " · 求解异常";
+  if (text.includes("time_limit_ms") || text.includes("deadline") || text.includes("time budget"))
+    return "已达到求解时限，请增加计算时间后重试。";
+  return text;
+}
+function diagnose(problem: ChargingProblem, plan: ChargingPlanOutput) {
+  const groups = new Map<string, string[]>();
+  for (const rejected of plan.rejected) {
+    const ids = groups.get(rejected.reason) ?? [];
+    ids.push(rejected.vehicle_id);
+    groups.set(rejected.reason, ids);
+  }
+  const advice: Record<string, string> = {
+    quality_invalid: "请核对车辆电量和数据质量标记",
+    horizon_exceeded: "请核对车辆空闲时间与试算区间是否相交",
+    energy_infeasible: "请核对电池容量、目标电量和可用时段内能补充的电量",
+    no_capacity: "请检查充电桩预约、停运时间和站点剩余功率",
+    timeout: "请增加时限或减少参与车辆",
+  };
+  const notes: string[] = [];
+  if (plan.status === "timeout") notes.push("时限内未确认可用结果，无法据此判断问题无解。");
+  if (plan.status === "error") notes.push("求解或约束检查出错，请检查输入并重试。");
+  if (plan.status === "infeasible") {
+    if (!problem.chargers.some((c) => c.status === "available")) {
+      notes.push("当前没有可用充电桩，请恢复可用桩或更换场景。");
+      for (const reason of ["no_capacity", "energy_infeasible"]) {
+        const ids = groups.get(reason);
+        if (ids) notes.push("受影响车辆 " + ids.join("、"));
+        groups.delete(reason);
+      }
+    } else notes.push("当前算法未能安排充电。请核对下列约束，或选用其他算法交叉验证。");
+  }
+  for (const [reason, ids] of groups) {
+    if (reason === "energy_infeasible") {
+      const unresolved: string[] = [];
+      for (const id of ids) {
+        const v = problem.vehicles.find((vehicle) => vehicle.vehicle_id === id);
+        if (!v) {
+          unresolved.push(id);
+          continue;
+        }
+        const cap = (Math.max(0, v.target_soc_pct - v.soc_pct) * v.battery_capacity_kwh) / 100;
+        const need = v.energy_need_kwh ?? cap;
+        if (need > cap + 0.0001)
+          notes.push(
+            id +
+              " 需要 " +
+              need.toFixed(2) +
+              " kWh，按目标电量最多可补 " +
+              cap.toFixed(2) +
+              " kWh。请核对补电目标。",
+          );
+        else unresolved.push(id);
+      }
+      if (unresolved.length)
+        notes.push(
+          unresolved.join("、") + " · 未找到满足补电量的连续时段，请核对空闲时间、预约与充电功率。",
+        );
+      continue;
+    }
+    notes.push(
+      ids.join("、") + " · " + rejectionReasonLabel(reason) + "。" + (advice[reason] ?? ""),
+    );
+  }
+  return notes.join("　");
 }
 
 type AsyncJobUiState = {
@@ -417,6 +497,8 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       setManualJson(null);
       setSourceMode("scenario");
     } catch (err) {
+      if (currentPlan && usablePlan(currentPlan, validation?.valid)) setBaselinePlan(currentPlan);
+      setCurrentPlan(null);
       setSolveError(formatUserError(err, "加载数据失败，请稍后重试。"));
     }
   };
@@ -498,7 +580,9 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     setSolveError(null);
     setAsyncJob(null);
     try {
-      const res = await runWithSession(() => optimizeCharging(problem, { asyncMode }));
+      const res = await runWithSession(() =>
+        optimizeCharging(problem, { asyncMode, fallback: true }),
+      );
       let plan: ChargingPlanOutput;
       if (res.kind === "accepted") {
         setAsyncJob({ jobId: res.accepted.job_id, owner: "single", status: "polling" });
@@ -508,7 +592,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
       }
 
       const check = await runWithSession(() => validateChargingPlan(problem, plan));
-      if (currentPlan) {
+      if (currentPlan && usablePlan(currentPlan, validation?.valid)) {
         setBaselinePlan(currentPlan);
       }
       setCurrentPlan(plan);
@@ -545,26 +629,49 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
           request_id: `${base.request_id}-${algo}`,
           options: { ...base.options, algorithm: algo, time_limit_ms: effectiveCompareTimeLimitMs },
         };
-        const res = await runWithSession(() => optimizeCharging(prob));
-        let plan: ChargingPlanOutput;
-        if (res.kind === "accepted") {
-          plan = (await pollAsyncJob(res.accepted.job_id, "compare"))!;
-        } else {
-          plan = res.plan;
+        try {
+          const res = await runWithSession(() => optimizeCharging(prob));
+          let plan: ChargingPlanOutput;
+          if (res.kind === "accepted") {
+            plan = (await pollAsyncJob(res.accepted.job_id, "compare"))!;
+          } else {
+            plan = res.plan;
+          }
+          const check = await runWithSession(() => validateChargingPlan(prob, plan));
+          rows.push({
+            algorithm: algo,
+            status: plan.status,
+            fallbackFrom: plan.algorithm.fallback_from ?? null,
+            energyCost: plan.metrics.energy_cost,
+            peakPowerKw: plan.metrics.peak_power_kw,
+            totalWaitMin: plan.metrics.total_wait_min,
+            servedCount: plan.sessions.length,
+            rejectedCount: plan.rejected.length,
+            wallTimeMs: plan.solver?.wall_time_ms ?? null,
+            valid: check.valid,
+            usable: usablePlan(plan, check.valid),
+            detail: !check.valid
+              ? "独立约束检查失败。" + check.violations.join("、")
+              : diagnose(prob, plan),
+          });
+        } catch (error) {
+          const message = formatUserError(error, "本次计算失败，请检查参数或重新试算。");
+          rows.push({
+            algorithm: algo,
+            status: "error",
+            fallbackFrom: null,
+            energyCost: 0,
+            peakPowerKw: 0,
+            totalWaitMin: 0,
+            servedCount: 0,
+            rejectedCount: 0,
+            wallTimeMs: null,
+            valid: false,
+            usable: false,
+            detail: message,
+          });
+          setCompareError(message);
         }
-        const check = await runWithSession(() => validateChargingPlan(prob, plan));
-        rows.push({
-          algorithm: algo,
-          status: plan.status,
-          fallbackFrom: plan.algorithm.fallback_from ?? null,
-          energyCost: plan.metrics.energy_cost,
-          peakPowerKw: plan.metrics.peak_power_kw,
-          totalWaitMin: plan.metrics.total_wait_min,
-          servedCount: plan.sessions.length,
-          rejectedCount: plan.rejected.length,
-          wallTimeMs: plan.solver?.wall_time_ms ?? null,
-          valid: check.valid,
-        });
       }
       setCompareRows(rows);
       setCompareMeta({
@@ -579,9 +686,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
     }
   };
 
+  const usable = usablePlan(currentPlan, validation?.valid);
+  const diagnosis =
+    lastSolvedProblem && currentPlan ? diagnose(lastSolvedProblem, currentPlan) : "";
   const diffSummary = useMemo(
-    () => (currentPlan ? diffChargingPlans(baselinePlan, currentPlan) : null),
-    [baselinePlan, currentPlan],
+    () => (currentPlan ? diffChargingPlans(usable ? baselinePlan : null, currentPlan) : null),
+    [baselinePlan, currentPlan, usable],
   );
 
   const powerChartOption = useMemo(() => {
@@ -861,6 +971,9 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
           )}
         </Space>
 
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          单次试算失败时自动尝试备用算法，显示实际采用的方案。横向对比各自独立求解，未取得有效方案的指标显示为「—」。
+        </Typography.Text>
         <div
           data-testid="playground-input-summary"
           style={{
@@ -971,9 +1084,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
             {/* Status, fallback_from, and independent hard-constraint validation banner */}
             <Alert
               type={
-                currentPlan.status === "fallback" ||
-                currentPlan.status === "timeout" ||
-                !validation.valid
+                currentPlan.status === "fallback" || !usable || !validation.valid
                   ? "warning"
                   : "success"
               }
@@ -985,12 +1096,14 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     {statusLabelZh(currentPlan.status)}
                   </Tag>
                   <Typography.Text strong>
-                    算法：{currentPlan.algorithm.name} v{currentPlan.algorithm.version}
+                    算法：{chargingAlgoLabel(currentPlan.algorithm.name)} v
+                    {currentPlan.algorithm.version}
                   </Typography.Text>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    请求算法：{chargingAlgoLabel(lastSolvedProblem?.options.algorithm ?? "auto")} ·
                     请求号：{currentPlan.request_id}
                   </Typography.Text>
-                  {currentPlan.algorithm.fallback_from && (
+                  {currentPlan.status === "fallback" && currentPlan.algorithm.fallback_from && (
                     <Tag color="orange" data-testid="plan-fallback-tag">
                       回退自：{currentPlan.algorithm.fallback_from}
                     </Tag>
@@ -1002,17 +1115,20 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                       </Typography.Text>
                     )}
                   <Tag
-                    color={validation.valid ? "success" : "error"}
-                    icon={validation.valid ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
+                    color={usable ? "success" : "error"}
+                    icon={usable ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
                     data-testid="plan-validate-tag"
                   >
-                    {validation.valid
-                      ? "安全与功率约束检查通过（0 余量违规）"
-                      : `独立校验失败 (${validation.violations.length} 项违规)`}
+                    {!usable && validation.valid
+                      ? "无有效方案可供执行"
+                      : validation.valid
+                        ? "安全与功率约束检查通过（0 余量违规）"
+                        : `独立校验失败 (${validation.violations.length} 项违规)`}
                   </Tag>
                   <Button
                     size="small"
                     icon={<PushpinOutlined />}
+                    disabled={!usable}
                     data-testid="pin-baseline-btn"
                     onClick={() => setBaselinePlan(currentPlan)}
                   >
@@ -1021,12 +1137,14 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 </Space>
               }
               description={
+                diagnosis ||
                 (currentPlan.warnings && currentPlan.warnings.length > 0) ||
                 validation.violations.length > 0 ? (
                   <Space orientation="vertical" size={2}>
+                    {diagnosis && <Typography.Text type="warning">{diagnosis}</Typography.Text>}
                     {currentPlan.warnings?.map((w) => (
                       <Typography.Text key={w} type="warning">
-                        <WarningOutlined /> {w}
+                        <WarningOutlined /> {warningText(w)}
                       </Typography.Text>
                     ))}
                     {validation.violations.map((v) => (
@@ -1058,10 +1176,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                         {m.label}
                       </Typography.Text>
                       <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>
-                        {m.after.toFixed(1)} {m.unit}
+                        {usable ? m.after.toFixed(1) + " " + m.unit : "—"}
                       </div>
                       <Space size={6} style={{ marginTop: 2 }}>
-                        {diffSummary.hasBaseline ? (
+                        {!usable ? (
+                          "暂无有效指标"
+                        ) : diffSummary.hasBaseline ? (
                           <>
                             <Tag color={tagColor} style={{ marginInlineEnd: 0 }}>
                               {prefix}
@@ -1090,7 +1210,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   各时段站点总充电功率与分时电价（{currentPlan.sessions.length} 辆车已排充 ·{" "}
                   {currentPlan.rejected.length} 辆未排入）
                 </Typography.Text>
-                {powerChartOption ? (
+                {usable && powerChartOption ? (
                   <div aria-label="各时段站点总充电功率与电价图">
                     <EChartPanel option={powerChartOption} height={260} testId="plan-power-chart" />
                   </div>
@@ -1122,7 +1242,7 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   pagination={false}
                   scroll={{ x: "max-content" }}
                   data-testid="plan-sessions-diff-table"
-                  dataSource={diffSummary.sessions}
+                  dataSource={usable ? diffSummary.sessions : []}
                   onRow={(record) => ({
                     style: { background: DIFF_ROW_BG[record.kind] },
                   })}
@@ -1181,7 +1301,11 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                     </Typography.Text>
                     {currentPlan.rejected.map((rej) => (
                       <Tag key={rej.vehicle_id} color="red" style={{ marginLeft: 4 }}>
-                        {rej.vehicle_id}（{rejectionReasonLabel(rej.reason)}）
+                        {rej.vehicle_id}（
+                        {rej.reason === "energy_infeasible"
+                          ? "补电需求未满足"
+                          : rejectionReasonLabel(rej.reason)}
+                        ）
                       </Tag>
                     ))}
                   </div>
@@ -1204,6 +1328,18 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                 </Tag>
               )}
             </Space>
+            {compareRows
+              .filter((row) => row.detail)
+              .map((row) => (
+                <Alert
+                  key={row.algorithm}
+                  type="warning"
+                  showIcon
+                  style={{ marginTop: 6 }}
+                  title={chargingAlgoLabel(row.algorithm)}
+                  description={row.detail}
+                />
+              ))}
             <Table<AlgorithmCompareRow>
               rowKey="algorithm"
               size="small"
@@ -1232,24 +1368,25 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   title: "电费 (元)",
                   dataIndex: "energyCost",
                   width: 90,
-                  render: (v: number) => v.toFixed(1),
+                  render: (v: number, r) => (r.usable ? v.toFixed(1) : "—"),
                 },
                 {
                   title: "最高功率 (kW)",
                   dataIndex: "peakPowerKw",
                   width: 105,
-                  render: (v: number) => v.toFixed(0),
+                  render: (v: number, r) => (r.usable ? v.toFixed(0) : "—"),
                 },
                 {
                   title: "总排队 (分钟)",
                   dataIndex: "totalWaitMin",
                   width: 105,
-                  render: (v: number) => v.toFixed(1),
+                  render: (v: number, r) => (r.usable ? v.toFixed(1) : "—"),
                 },
                 {
                   title: "已排充 / 未排入",
                   width: 112,
-                  render: (_v, r) => `${r.servedCount} / ${r.rejectedCount}`,
+                  render: (_v, r) =>
+                    r.status === "error" ? "—" : `${r.servedCount} / ${r.rejectedCount}`,
                 },
                 {
                   title: "计算用时 (ms)",
@@ -1261,9 +1398,12 @@ export function ChargingPlaygroundPanel({ draft, runWithSession }: ChargingPlayg
                   title: "约束检查",
                   dataIndex: "valid",
                   width: 96,
-                  render: (ok: boolean) => (
-                    <Tag color={ok ? "green" : "red"}>{ok ? "通过" : "违规"}</Tag>
-                  ),
+                  render: (ok: boolean, r) =>
+                    !r.usable && (ok || r.status === "error") ? (
+                      "—"
+                    ) : (
+                      <Tag color={ok ? "green" : "red"}>{ok ? "通过" : "违规"}</Tag>
+                    ),
                 },
               ]}
             />

@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 import anyio
 from anyio import to_thread
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -172,7 +172,16 @@ def _execute_charging_solve(
             registry=registry,
         )
     else:
-        plan = optimizer.solve(problem, problem.options, deadline_ts=deadline_ts)
+        try:
+            plan = optimizer.solve(problem, problem.options, deadline_ts=deadline_ts)
+        except Exception as exc:
+            raise ApiError(
+                422,
+                "validation_error",
+                f"{requested_algorithm} solver failed ({type(exc).__name__}).",
+            ) from exc
+    if time.perf_counter() > deadline_ts and plan.status != "timeout":
+        return _timeout_plan(problem, requested_algorithm, config)
 
     if plan.status in {"optimal", "feasible", "fallback"}:
         check = validate_plan(problem, plan)
@@ -202,7 +211,7 @@ class ChargingJobStore:
         problem: ChargingProblem,
         *,
         requested_algorithm: str,
-        optimizer: ChargingOptimizer,
+        optimizer: ChargingOptimizer | None,
         config: dict[str, Any],
         registry: ChargingRegistry,
     ) -> ChargingAccepted:
@@ -231,7 +240,7 @@ class ChargingJobStore:
         job_id: str,
         problem: ChargingProblem,
         requested_algorithm: str,
-        optimizer: ChargingOptimizer,
+        optimizer: ChargingOptimizer | None,
         config: dict[str, Any],
         registry: ChargingRegistry,
     ) -> None:
@@ -357,6 +366,10 @@ async def optimize_charging(
     request: Request,
     _session: Annotated[Session, Depends(require_session)],
     optimizer: Annotated[ChargingOptimizer, Depends(get_optimizer)],
+    fallback: Annotated[
+        Literal["0", "1"],
+        Header(alias="X-Charging-Fallback", description="1 enables validated solver fallback."),
+    ] = "0",
     async_mode: Annotated[
         bool,
         Query(description="Force asynchronous 202 execution and return a charging job handle."),
@@ -369,13 +382,14 @@ async def optimize_charging(
     if body.options.plugin_options:
         merged_config.update(body.options.plugin_options)
 
+    selected = None if fallback == "1" else optimizer
     sync_limit_ms = int(request.app.state.settings.charging_sync_limit_ms)
     if async_mode or int(body.options.time_limit_ms) > sync_limit_ms:
         store: ChargingJobStore = request.app.state.charging_jobs
         accepted = store.submit(
             body,
             requested_algorithm=requested_algo,
-            optimizer=optimizer,
+            optimizer=selected,
             config=merged_config,
             registry=registry,
         )
@@ -393,7 +407,7 @@ async def optimize_charging(
             lambda: _execute_charging_solve(
                 body,
                 requested_algorithm=requested_algo,
-                optimizer=optimizer,
+                optimizer=selected,
                 config=merged_config,
                 registry=registry,
                 deadline_ts=deadline_ts,

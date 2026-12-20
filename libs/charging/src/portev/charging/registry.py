@@ -187,6 +187,7 @@ def solve_with_fallback(
     primary = chain[0]
     warnings: list[str] = []
     last_plan: ChargingPlan | None = None
+    solver_error = False
     started_before_deadline = time.perf_counter() < deadline
 
     for idx, algo_name in enumerate(chain):
@@ -216,7 +217,8 @@ def solve_with_fallback(
         )
         try:
             plan = opt.solve(problem, problem.options, deadline_ts=stage_deadline)
-        except Exception as exc:  # pragma: no cover - defensive fallback guard
+        except Exception as exc:
+            solver_error = True
             warnings.append(f"{algo_name} raised {type(exc).__name__}: {exc}")
             continue
 
@@ -241,6 +243,8 @@ def solve_with_fallback(
         warnings.append(f"{algo_name} failed ({reason})")
         if validation.valid:
             last_plan = plan
+        else:
+            solver_error = True
 
     if last_plan is not None:
         merged_warnings = [*warnings, *(last_plan.warnings or [])]
@@ -251,7 +255,7 @@ def solve_with_fallback(
 
     return ChargingPlan(
         request_id=problem.request_id,
-        status="timeout",
+        status="error" if solver_error else "timeout",
         algorithm=Algorithm(
             name=primary,
             version="0.0.0",
@@ -260,7 +264,9 @@ def solve_with_fallback(
         ),
         solver=None,
         sessions=[],
-        rejected=[Rejection(vehicle_id=v.vehicle_id, reason="timeout") for v in problem.vehicles],
+        rejected=[]
+        if solver_error
+        else [Rejection(vehicle_id=v.vehicle_id, reason="timeout") for v in problem.vehicles],
         station_load=[],
         metrics=Metrics(
             total_energy_kwh=0.0,

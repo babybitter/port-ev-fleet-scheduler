@@ -30,7 +30,7 @@ class HeuristicChargingOptimizer:
     """Greedy earliest-completion charging optimizer respecting hard constraints."""
 
     name = "heuristic"
-    version = "1.0.0"
+    version = "1.0.1"
     capabilities = frozenset(
         {
             "earliest_available",
@@ -302,10 +302,9 @@ class HeuristicChargingOptimizer:
             for r in rejected
         ):
             status = "infeasible"
-        elif any(r.reason in {"no_capacity", "energy_infeasible"} for r in rejected):
-            status = "feasible"
         else:
-            status = "optimal"
+            # A greedy construction gives no objective bound.
+            status = "feasible"
 
         return ChargingPlan(
             request_id=problem.request_id,

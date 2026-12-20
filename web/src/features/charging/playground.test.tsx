@@ -317,6 +317,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
 
   it("edits TOU templates, 24h hourly grid, weight presets, sync/async optimize, algorithm compare, and scenario/run assembly", async () => {
     let optimizeCall = 0;
+    const fallbackHeaders: (string | null)[] = [];
     let asyncPollCount = 0;
     const plan1 = makePlan({
       status: "fallback",
@@ -456,6 +457,7 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
           return okJson(SAMPLE_RUN_STATE);
         }
         if (url.pathname === "/api/v1/charging/optimize") {
+          fallbackHeaders.push((input as Request).headers.get("X-Charging-Fallback"));
           const urlObj = new URL(raw, "http://localhost");
           if (urlObj.searchParams.get("async_mode") === "true") {
             return okJson({ job_id: "CHG-ASYNC-1", request_id: "REQ-1", status: "queued" }, 202);
@@ -568,6 +570,8 @@ describe("TariffEditorPanel, WeightsPresetPanel & ChargingPlaygroundPanel on Cha
     expect(screen.getByTestId("algo-compare-section").textContent).toContain(
       "OR-Tools CP-SAT（综合约束优化）",
     );
+
+    expect(fallbackHeaders).toEqual(["1", "1", "1", null, null, null]);
 
     // 8. Assemble from scenario, keep scenario when switching algorithm, show stale banner when draft changes, assemble from run state, and validate bad JSON
     fireEvent.click(screen.getByTestId("toggle-json-editor-btn"));

@@ -504,11 +504,12 @@ export async function listChargingAlgorithms(): Promise<ChargingAlgorithmsRespon
 /** Run charging optimization synchronously (200) or enqueue an async job (202). */
 export async function optimizeCharging(
   problem: ChargingProblem,
-  options: { asyncMode?: boolean } = {},
+  options: { asyncMode?: boolean; fallback?: boolean } = {},
 ): Promise<
   { kind: "plan"; plan: ChargingPlanOutput } | { kind: "accepted"; accepted: ChargingAccepted }
 > {
   const result = await api.POST("/api/v1/charging/optimize", {
+    headers: options.fallback ? { "X-Charging-Fallback": "1" } : {},
     params: { query: options.asyncMode ? { async_mode: true } : {} },
     body: problem,
   });
